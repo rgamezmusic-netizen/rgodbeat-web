@@ -7,7 +7,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useInstalledApp } from '@/hooks/useAppInstallation';
 import {
   BeatAnalysisResult,
   BeatData,
@@ -70,7 +69,6 @@ import { LoadBeatModal } from './LoadBeatModal';
 import { getCatalogBeatId } from '@/lib/studio/audio/catalogBeat';
 import { CountInOverlay } from './CountInOverlay';
 import { useStudioVisualMode } from '@/hooks/useStudioVisualMode';
-import { hasSeenInstallGuide } from '@/lib/browser/install-guide';
 import { maintainScreenWakeLock } from '@/lib/browser/screen-wake-lock';
 import { SignatureCollageBackdrop } from './SignatureCollageBackdrop';
 import {
@@ -113,7 +111,6 @@ const BeatFXModal = dynamic(() => import('./BeatFXModal').then(mod => mod.BeatFX
 const LoopModal = dynamic(() => import('./LoopModal').then(mod => mod.LoopModal));
 const ExportModal = dynamic(() => import('./ExportModal').then(mod => mod.ExportModal));
 const UnlockPassModal = dynamic(() => import('./UnlockPassModal').then(mod => mod.UnlockPassModal));
-const InstallAppModal = dynamic(() => import('./InstallAppModal').then(mod => mod.InstallAppModal));
 const StudioSettingsModal = dynamic(() => import('./StudioSettingsModal').then(mod => mod.StudioSettingsModal));
 const CloudProjectGalleryModal = dynamic(() => import('./CloudProjectGalleryModal').then(mod => mod.CloudProjectGalleryModal));
 const CloudProjectSaveModal = dynamic(() => import('./CloudProjectSaveModal').then(mod => mod.CloudProjectSaveModal));
@@ -314,7 +311,6 @@ export default function App() {
   // Vocal Tracks with 2 Leads (Applying user's saved channel FX templates)
   const [tracks, setTracks] = useState<VocalTrack[]>(() => applyUserFXTemplatesToTracks(initialTracks, null));
   const tracksRef = useRef<VocalTrack[]>(tracks);
-  const isInstalledApp = useInstalledApp();
   const { lightVisuals, setLightVisuals } = useStudioVisualMode();
   const [showAppSettings, setShowAppSettings] = useState(false);
   const projectMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -335,7 +331,6 @@ export default function App() {
   const startupResolvedRef = useRef(false);
   useEffect(() => { startupResolvedRef.current = isStartupResolved; }, [isStartupResolved]);
   const [needsFirstBeat, setNeedsFirstBeat] = useState(false);
-  const openBeatsAfterInstallRef = useRef(false);
 
   // Covers the whole visible session, including the export/upload modal.
   useEffect(() => maintainScreenWakeLock({ document, window, navigator }), []);
@@ -343,9 +338,6 @@ export default function App() {
   // Fixed latency presets; actual Bluetooth delay depends on the device.
   const [bluetoothSyncEnabled, setBluetoothSyncEnabled] = useState<boolean>(false);
   const [bluetoothOffsetMs] = useState<number>(185);
-  const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
-  const [installWasOpened, setInstallWasOpened] = useState(false);
-  if (showInstallModal && !installWasOpened) setInstallWasOpened(true);
 
   const handleToggleBluetoothSync = () => {
     if (isRecordingRef.current) return;
@@ -999,20 +991,15 @@ export default function App() {
   const [showLoadBeatModal, setShowLoadBeatModal] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
 
-  // Only an empty workspace needs onboarding. Existing projects open directly.
+  // Open beat selector directly on an empty workspace; existing projects open directly.
   useEffect(() => {
     if (!isStartupResolved || !needsFirstBeat) return;
     const timer = setTimeout(() => {
       setNeedsFirstBeat(false);
-      if (!isInstalledApp && !hasSeenInstallGuide()) {
-        openBeatsAfterInstallRef.current = true;
-        setShowInstallModal(true);
-      } else {
-        setShowLoadBeatModal(true);
-      }
+      setShowLoadBeatModal(true);
     }, 0);
     return () => clearTimeout(timer);
-  }, [isStartupResolved, needsFirstBeat, isInstalledApp]);
+  }, [isStartupResolved, needsFirstBeat]);
 
   // Initialize AudioEngine
   const sessionSettingsRef = useRef({ loopSettings, currentTime, beatVolume: beatFX.volume });
@@ -3251,7 +3238,6 @@ export default function App() {
         redoCount={redoStack.length}
         currentBeatTitle={currentBeat?.title}
         currentBeatBpm={currentBeat?.bpm}
-        onOpenInstallModal={isInstalledApp ? undefined : () => setShowInstallModal(true)}
         onOpenSettings={() => setShowAppSettings(true)}
         projectMenuTriggerRef={projectMenuTriggerRef}
         accessStatus={accessStatus}
@@ -3693,23 +3679,12 @@ export default function App() {
         }}
       />}
 
-      {/* Guide modal on how to install PWA on Android & iOS */}
       {showAppSettings && <StudioSettingsModal lightVisuals={lightVisuals} onChangeLightVisuals={setLightVisuals}
         returnFocusRef={projectMenuTriggerRef}
         busyReason={isRecording ? 'Termina la grabación antes de limpiar.'
           : isPlaying ? 'Pausa la reproducción antes de limpiar.'
           : isLoadingCloud || isOpeningDeviceProject || isStartingNewProject || !isStartupResolved ? 'Espera a que el proyecto esté listo antes de limpiar.' : null}
         onClose={() => setShowAppSettings(false)} />}
-      {installWasOpened && <InstallAppModal
-        isOpen={showInstallModal}
-        onClose={() => {
-          setShowInstallModal(false);
-          if (openBeatsAfterInstallRef.current) {
-            openBeatsAfterInstallRef.current = false;
-            setShowLoadBeatModal(true);
-          }
-        }}
-      />}
 
     </div>
   );
