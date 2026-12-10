@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { href: "/admin/studio-deliveries", label: "Voces Studio", exact: false },
   { href: "/admin/studio-passes", label: "Studio Passes", exact: false },
   { href: "/admin/youtube", label: "YouTube", exact: false },
+  { href: "/admin/registros", label: "Registros", exact: false },
 ];
 
 export function AdminNav() {
