@@ -24,6 +24,14 @@ import {
   makeVocalSaturationCurve,
   type VocalPresetDspProfile,
 } from './vocalPresets';
+import {
+  linearToDbfs,
+  type AudioHealthStatus,
+  type AudioInputMeter,
+  type AudioInterruptionReason,
+  type InputChannelMode,
+  type LatencyCalibrationResult,
+} from './audioDevices';
 
 interface VocalChannelNodes {
   lowCut: BiquadFilterNode;
@@ -84,6 +92,7 @@ export interface AudioEngineCallbacks {
   onRecordingAborted: () => void;
   onRecordingCheckpoint?: (checkpoint: RecordingCheckpoint) => void;
   onError: (msg: string) => void;
+  onAudioStateChange?: (status: AudioHealthStatus) => void;
 }
 
 // 1-second silent WAV base64 data URI (valid PCM 16-bit 44.1kHz mono silence)
@@ -153,6 +162,8 @@ export class AudioEngine {
   private microphoneRequest: Promise<MediaStream> | null = null;
   private microphoneRequestId = 0;
   private micSource: MediaStreamAudioSourceNode | null = null;
+  private micChannelSplitter: ChannelSplitterNode | null = null;
+  private micChannelMerger: ChannelMergerNode | null = null;
   private micHighPassFilter: BiquadFilterNode | null = null;
   private micInputGain: GainNode | null = null;
   private micInputGainValue = 1.65;
@@ -167,6 +178,16 @@ export class AudioEngine {
   private isMonitoringEnabled: boolean = false;
   private monitoringVolume: number = 1.0;
   private preferPhoneMic: boolean = false;
+  private selectedInputDeviceId: string = '';
+  private selectedOutputDeviceId: string = '';
+  private inputChannelMode: InputChannelMode = 'ch1';
+  private proInterfaceMode: boolean = false;
+  private autoLatencyCompensation: boolean = true;
+  private isInputPreviewActive: boolean = false;
+  private isCalibratingLatency: boolean = false;
+  private lastInterruptionReason: AudioInterruptionReason = null;
+  private currentRecordingChannels: 1 | 2 = 1;
+  private recordedPCMChunksR: Float32Array[] = [];
   private scriptProcessor: ScriptProcessorNode | null = null;
   private pcmRecorder: AudioWorkletNode | null = null;
   private recorderModule: Promise<void> | null = null;
@@ -234,22 +255,86 @@ export class AudioEngine {
       }
       this.setupMasterGraph();
 
-      // Listen for mobile OS hardware interruptions (incoming phone calls, Siri, alarms)
+      if (this.selectedOutputDeviceId) {
+        void this.applyOutputSinkId(this.selectedOutputDeviceId);
+      }
+
+      // Listen for mobile OS hardware interruptions (incoming phone calls, Siri, alarms, Bluetooth switches)
       this.ctx.onstatechange = () => {
         if (!this.ctx) return;
-        if ((this.ctx.state as string) === 'interrupted' || this.ctx.state === 'suspended') {
+        const stateStr = this.ctx.state as string;
+        if (stateStr === 'interrupted' || stateStr === 'suspended') {
+          if (this.isRecording || this.isPlaying) {
+            this.lastInterruptionReason = 'call_or_os';
+          }
           if (this.isRecording) {
             this.stopRecording();
           } else if (this.isPlaying) {
             this.pause();
           }
+        } else if (stateStr === 'running') {
+          this.lastInterruptionReason = null;
         }
+        this.emitAudioHealth();
       };
+      this.emitAudioHealth();
     }
     if (resume && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
       await this.ctx.resume();
+      if (this.ctx.state === 'running') {
+        this.lastInterruptionReason = null;
+      }
+      this.emitAudioHealth();
     }
     return this.ctx;
+  }
+
+  private emitAudioHealth() {
+    if (!this.callbacks.onAudioStateChange) return;
+    if (!this.ctx) {
+      this.callbacks.onAudioStateChange({
+        state: 'idle',
+        sampleRate: 48000,
+        interruptionReason: this.lastInterruptionReason,
+      });
+      return;
+    }
+    const rawState = this.ctx.state as string;
+    const state: AudioHealthStatus['state'] =
+      rawState === 'running'
+        ? 'running'
+        : rawState === 'interrupted'
+        ? 'interrupted'
+        : 'suspended';
+    this.callbacks.onAudioStateChange({
+      state,
+      sampleRate: this.ctx.sampleRate,
+      interruptionReason: this.lastInterruptionReason,
+    });
+  }
+
+  public getAudioHealth(): AudioHealthStatus {
+    if (!this.ctx) {
+      return { state: 'idle', sampleRate: 48000, interruptionReason: this.lastInterruptionReason };
+    }
+    const rawState = this.ctx.state as string;
+    return {
+      state: rawState === 'running' ? 'running' : rawState === 'interrupted' ? 'interrupted' : 'suspended',
+      sampleRate: this.ctx.sampleRate,
+      interruptionReason: this.lastInterruptionReason,
+    };
+  }
+
+  public async recoverAudioSession(): Promise<boolean> {
+    try {
+      await this.ensureAudioContext({ resume: true });
+      this.lastInterruptionReason = null;
+      this.emitAudioHealth();
+      return this.ctx?.state === 'running';
+    } catch {
+      this.emitAudioHealth();
+      return false;
+    }
   }
 
   /**
@@ -1457,19 +1542,20 @@ export class AudioEngine {
     this.animationFrameId = requestAnimationFrame(trackLoop);
   }
 
-  public playClick(freq: number = 880, duration: number = 0.05) {
+  public playClick(freq: number = 880, duration: number = 0.05, when?: number) {
     if (!this.ctx) return;
     try {
+      const startAt = typeof when === 'number' ? Math.max(this.ctx.currentTime, when) : this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-      gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+      osc.frequency.setValueAtTime(freq, startAt);
+      gain.gain.setValueAtTime(0.5, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + duration);
+      osc.start(startAt);
+      osc.stop(startAt + duration);
     } catch {
       // ignore
     }
@@ -1526,8 +1612,9 @@ export class AudioEngine {
     }
 
     let stream: MediaStream;
-    let targetDeviceId: string | undefined = undefined;
-    if (this.preferPhoneMic && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+    let exactDeviceId: string | undefined = this.selectedInputDeviceId || undefined;
+    let idealDeviceId: string | undefined = undefined;
+    if (!exactDeviceId && this.preferPhoneMic && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const audioInputs = devices.filter((d) => d.kind === 'audioinput');
@@ -1542,7 +1629,7 @@ export class AudioEngine {
           return isPhone && !isExternal;
         });
         if (builtIn?.deviceId) {
-          targetDeviceId = builtIn.deviceId;
+          idealDeviceId = builtIn.deviceId;
         }
       } catch (err) {
         console.warn('Could not enumerate audio devices for built-in mic preference:', err);
@@ -1558,21 +1645,40 @@ export class AudioEngine {
         legacyGetUserMedia.call(navigator, { audio: true }, resolve, reject);
       });
     } else {
+      const deviceConstraint = exactDeviceId
+        ? { exact: exactDeviceId }
+        : idealDeviceId
+          ? { ideal: idealDeviceId }
+          : undefined;
       try {
+        // Strict studio-grade capture: disable all browser voice-call DSP
+        // (echoCancellation, noiseSuppression, autoGainControl) and request stereo
+        // capability so Channel 1 / Channel 2 / Stereo routing works on any USB/Thunderbolt interface.
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            channelCount: 1,
+            ...(deviceConstraint ? { deviceId: deviceConstraint } : {}),
             echoCancellation: false,
             noiseSuppression: false,
             autoGainControl: false,
-            ...(targetDeviceId ? { deviceId: { ideal: targetDeviceId } } : {}),
+            channelCount: { ideal: 2 },
           },
         });
       } catch (error) {
         // Retry only unsupported constraints, never permission/hardware failures.
-        if (!(error instanceof DOMException) || error.name !== 'OverconstrainedError'
+        if (!(error instanceof DOMException) || (error.name !== 'OverconstrainedError' && error.name !== 'NotFoundError')
           || this.disposed || requestId !== this.microphoneRequestId) throw error;
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        exactDeviceId = undefined;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
       }
     }
     if (this.disposed || requestId !== this.microphoneRequestId) {
@@ -1582,7 +1688,10 @@ export class AudioEngine {
     this.micStream = stream;
     for (const track of stream.getAudioTracks()) {
       track.onended = () => {
-        if (this.micStream !== stream || !this.isRecording) return;
+        if (this.micStream !== stream) return;
+        this.lastInterruptionReason = 'device_disconnected';
+        this.emitAudioHealth();
+        if (!this.isRecording) return;
         this.callbacks.onError('El micrófono se desconectó. Se conservará la voz recibida.');
         void this.stopRecording();
       };
@@ -1627,15 +1736,19 @@ export class AudioEngine {
   public releaseMicrophone() {
     if (this.isFinalizingRecording && !this.disposed) return;
     ++this.microphoneRequestId;
+    this.isInputPreviewActive = false;
     if (this.scriptProcessor) this.scriptProcessor.onaudioprocess = null;
     if (this.pcmRecorder) this.pcmRecorder.port.onmessage = null;
-    for (const node of [this.micSource, this.micHighPassFilter, this.micInputGain,
+    for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
+      this.micHighPassFilter, this.micInputGain,
       this.micAnalyser, this.monitoringHpFilter, this.monitoringPresenceFilter,
       this.monitoringCompressor, this.monitoringGainNode, this.scriptProcessor,
       this.pcmRecorder, this.recorderSilentGain]) {
       try { node?.disconnect(); } catch { /* Already disconnected. */ }
     }
     this.micSource = null;
+    this.micChannelSplitter = null;
+    this.micChannelMerger = null;
     this.micHighPassFilter = null;
     this.micInputGain = null;
     this.micAnalyser = null;
@@ -1673,14 +1786,17 @@ export class AudioEngine {
     }
   }
 
-  private collectPCM(samples: Float32Array, frame: number) {
+  private collectPCM(samples: Float32Array, frame: number, samplesR?: Float32Array) {
     if (!this.ctx || !Number.isFinite(this.captureStartFrame) || !Number.isFinite(frame)) return;
     const earliest = Math.max(this.captureStartFrame,
       Math.ceil((this.recordingTimelineOrigin - this.takeLatencyCompensation) * this.ctx.sampleRate));
     const from = Math.max(frame, earliest, this.captureNextFrame ?? earliest);
     const to = Math.min(frame + samples.length, this.captureEndFrame);
     if (to <= from) return;
-    samples = samples.slice(from - frame, to - frame);
+    const sliceStart = from - frame;
+    const sliceEnd = to - frame;
+    samples = samples.slice(sliceStart, sliceEnd);
+    const rightSamples = samplesR ? samplesR.slice(sliceStart, sliceEnd) : undefined;
     // Keep the capture clock fixed for the whole recording, including late worklet messages.
     if (this.capturedFirstFrame === null) {
       this.capturedFirstFrame = from;
@@ -1691,16 +1807,32 @@ export class AudioEngine {
       let remaining = from - this.captureNextFrame;
       while (remaining > 0) {
         const length = Math.min(4096, remaining);
-        this.appendPCMChunk(new Float32Array(length));
+        this.appendPCMChunk(new Float32Array(length), this.currentRecordingChannels === 2 ? new Float32Array(length) : undefined);
         remaining -= length;
       }
     }
     this.captureNextFrame = to;
     let peak = 0;
-    for (const value of samples) {
-      const abs = Math.abs(value);
-      if (abs > peak) peak = abs;
+    for (let i = 0; i < samples.length; i++) {
+      const absL = Math.abs(samples[i]);
+      if (absL > peak) peak = absL;
+      if (rightSamples) {
+        const absR = Math.abs(rightSamples[i]);
+        if (absR > peak) peak = absR;
+      }
     }
+    if (this.proInterfaceMode) {
+      // Pro Interface Mode (Unity Gain): never alter preamp gain or apply artificial soft-clipping.
+      if (peak >= 0.98) {
+        this.micIsClipping = true;
+        this.micClipTimestamp = Date.now();
+      } else if (Date.now() - this.micClipTimestamp > 1400) {
+        this.micIsClipping = false;
+      }
+      this.appendPCMChunk(samples, rightSamples);
+      return;
+    }
+
     if (peak >= 0.85) {
       this.micIsClipping = true;
       this.micClipTimestamp = Date.now();
@@ -1728,15 +1860,25 @@ export class AudioEngine {
       for (let i = 0; i < samples.length; i++) {
         saturated[i] = softSaturateSample(samples[i]);
       }
-      this.appendPCMChunk(saturated);
+      let saturatedR: Float32Array | undefined;
+      if (rightSamples) {
+        saturatedR = new Float32Array(rightSamples.length);
+        for (let i = 0; i < rightSamples.length; i++) {
+          saturatedR[i] = softSaturateSample(rightSamples[i]);
+        }
+      }
+      this.appendPCMChunk(saturated, saturatedR);
     } else {
-      this.appendPCMChunk(samples);
+      this.appendPCMChunk(samples, rightSamples);
     }
   }
 
-  private appendPCMChunk(samples: Float32Array) {
+  private appendPCMChunk(samples: Float32Array, samplesR?: Float32Array) {
     if (!this.ctx) return;
     this.recordedPCMChunks.push(samples);
+    if (this.currentRecordingChannels === 2) {
+      this.recordedPCMChunksR.push(samplesR ?? samples);
+    }
     if (this.recordingTrackId) this.callbacks.onRecordingCheckpoint?.({
       takeId: this.recordingTakeId, trackId: this.recordingTrackId,
       start: this.recordingStartBeatTime, sampleRate: this.ctx.sampleRate,
@@ -1747,6 +1889,7 @@ export class AudioEngine {
   private async setupPCMRecorder() {
     if (!this.ctx || !this.micInputGain) throw new Error('Micrófono no inicializado.');
     const ctx = this.ctx;
+    const channels: 1 | 2 = this.currentRecordingChannels;
     this.recorderSilentGain = ctx.createGain();
     this.recorderSilentGain.gain.value = 0;
     this.recorderSilentGain.connect(ctx.destination);
@@ -1756,10 +1899,15 @@ export class AudioEngine {
         await this.recorderModule;
         if (this.disposed || !this.isRecording) return;
         this.pcmRecorder = new AudioWorkletNode(ctx, 'rgodbeat-pcm-recorder', {
-          channelCount: 1, numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+          channelCount: channels,
+          channelCountMode: 'explicit',
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [channels],
+          processorOptions: { channels },
         });
         this.pcmRecorder.port.onmessage = ({ data }) => {
-          if (data.type === 'chunk') this.collectPCM(data.samples, data.frame);
+          if (data.type === 'chunk') this.collectPCM(data.samples, data.frame, data.samplesR);
           else if (data.type === 'ack') {
             this.recorderAcks.get(data.id)?.(data.frame);
             this.recorderAcks.delete(data.id);
@@ -1777,14 +1925,19 @@ export class AudioEngine {
         console.warn('AudioWorklet unavailable; using PCM compatibility capture:', error);
       }
     }
-    this.scriptProcessor = ctx.createScriptProcessor(4096, 1, 1);
+    this.scriptProcessor = ctx.createScriptProcessor(4096, channels, channels);
     this.scriptProcessor.onaudioprocess = (event) => {
       if (!this.isRecording && !this.isFinalizingRecording) return;
-      const input = event.inputBuffer.getChannelData(0);
-      const frame = Math.round((event.playbackTime - input.length / ctx.sampleRate) * ctx.sampleRate);
+      const inputL = event.inputBuffer.getChannelData(0);
+      const inputR = channels === 2 && event.inputBuffer.numberOfChannels > 1
+        ? event.inputBuffer.getChannelData(1)
+        : undefined;
+      const frame = Math.round((event.playbackTime - inputL.length / ctx.sampleRate) * ctx.sampleRate);
       const skip = Math.max(0, this.captureStartFrame - frame);
-      if (skip < input.length) this.collectPCM(input.slice(skip), frame + skip);
-      if (frame + input.length >= this.captureEndFrame) this.compatibilityStopAck?.();
+      if (skip < inputL.length) {
+        this.collectPCM(inputL.slice(skip), frame + skip, inputR ? inputR.slice(skip) : undefined);
+      }
+      if (frame + inputL.length >= this.captureEndFrame) this.compatibilityStopAck?.();
     };
     this.micInputGain.connect(this.scriptProcessor);
     this.scriptProcessor.connect(this.recorderSilentGain);
@@ -1817,39 +1970,62 @@ export class AudioEngine {
     });
   }
 
-  private commitRecordedPCM(trackId: VocalTrackId, start: number, chunks: Float32Array[], takeId = this.recordingTakeId, maximumLength = Infinity) {
+  private commitRecordedPCM(
+    trackId: VocalTrackId,
+    start: number,
+    chunks: Float32Array[],
+    takeId = this.recordingTakeId,
+    maximumLength = Infinity,
+    chunksR: Float32Array[] = []
+  ) {
     if (!this.ctx) return;
     const length = Math.min(maximumLength, chunks.reduce((sum, chunk) => sum + chunk.length, 0));
     if (!length) return;
-    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-    const output = buffer.getChannelData(0);
+    const isStereo = this.currentRecordingChannels === 2 && chunksR.length > 0;
+    const buffer = this.ctx.createBuffer(isStereo ? 2 : 1, length, this.ctx.sampleRate);
+    const outputL = buffer.getChannelData(0);
     let offset = 0;
     for (const chunk of chunks) {
       const retained = chunk.subarray(0, Math.max(0, length - offset));
-      output.set(retained, offset);
+      outputL.set(retained, offset);
       offset += retained.length;
       if (offset === length) break;
     }
-
-    // Smart Vocal Auto-Compensation & True-Peak Protection:
-    // 1. If the recorded take is genuinely quiet (peak between 0.005 and 0.35, e.g. whisper or distant mic),
-    // automatically level it up to ~0.75 so the vocals sit clearly against the beat without manual boosting.
-    // Takes that are already well-balanced (peak >= 0.35) are left untouched.
-    let peak = 0;
-    for (let i = 0; i < length; i++) {
-      const abs = Math.abs(output[i]);
-      if (abs > peak) peak = abs;
-    }
-    if (peak > 0.005 && peak < 0.35) {
-      const targetPeak = 0.75;
-      const autoCompensationGain = Math.min(3.0, targetPeak / peak);
-      for (let i = 0; i < length; i++) {
-        output[i] = softSaturateSample(output[i] * autoCompensationGain);
+    const outputR = isStereo ? buffer.getChannelData(1) : null;
+    if (outputR) {
+      let offsetR = 0;
+      for (const chunk of chunksR) {
+        const retained = chunk.subarray(0, Math.max(0, length - offsetR));
+        outputR.set(retained, offsetR);
+        offsetR += retained.length;
+        if (offsetR === length) break;
       }
-    } else if (peak > 0.92) {
-      // 2. If the take had extreme peaks, ensure absolute safety margin under -0.5 dBFS
+    }
+
+    // In Pro Interface Mode (Unity Gain), keep the exact preamp signal untouched.
+    // In mobile/standard mode, apply smart auto-compensation for quiet mics & true-peak safety.
+    if (!this.proInterfaceMode) {
+      let peak = 0;
       for (let i = 0; i < length; i++) {
-        output[i] = softSaturateSample(output[i]);
+        const absL = Math.abs(outputL[i]);
+        if (absL > peak) peak = absL;
+        if (outputR) {
+          const absR = Math.abs(outputR[i]);
+          if (absR > peak) peak = absR;
+        }
+      }
+      if (peak > 0.005 && peak < 0.35) {
+        const targetPeak = 0.75;
+        const autoCompensationGain = Math.min(3.0, targetPeak / peak);
+        for (let i = 0; i < length; i++) {
+          outputL[i] = softSaturateSample(outputL[i] * autoCompensationGain);
+          if (outputR) outputR[i] = softSaturateSample(outputR[i] * autoCompensationGain);
+        }
+      } else if (peak > 0.92) {
+        for (let i = 0; i < length; i++) {
+          outputL[i] = softSaturateSample(outputL[i]);
+          if (outputR) outputR[i] = softSaturateSample(outputR[i]);
+        }
       }
     }
 
@@ -1866,6 +2042,102 @@ export class AudioEngine {
       id: this.recordingTakeId, name: 'Toma en curso', buffer, tunedBuffer: null,
       startBeatOffset: this.recordingStartBeatTime, duration: buffer.duration, isLocked: true,
     } };
+  }
+
+  private buildMicInputGraph(stream: MediaStream) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+
+    // Tear down any previous mic DSP nodes while keeping stream alive
+    for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
+      this.micHighPassFilter, this.micInputGain, this.micAnalyser,
+      this.monitoringHpFilter, this.monitoringPresenceFilter,
+      this.monitoringCompressor, this.monitoringGainNode]) {
+      try { node?.disconnect(); } catch { /* ignore */ }
+    }
+
+    this.micSource = ctx.createMediaStreamSource(stream);
+    this.micChannelSplitter = ctx.createChannelSplitter(2);
+    this.micSource.connect(this.micChannelSplitter);
+
+    this.micHighPassFilter = ctx.createBiquadFilter();
+    this.micHighPassFilter.type = 'highpass';
+    this.micHighPassFilter.frequency.value = this.proInterfaceMode ? 20 : 35;
+    this.micHighPassFilter.Q.value = 0.7071;
+
+    this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.65;
+    this.micInputGain = ctx.createGain();
+    this.micInputGain.gain.setValueAtTime(this.micInputGainValue, ctx.currentTime);
+
+    if (this.inputChannelMode === 'stereo') {
+      this.micChannelMerger = ctx.createChannelMerger(2);
+      this.micChannelSplitter.connect(this.micChannelMerger, 0, 0);
+      this.micChannelSplitter.connect(this.micChannelMerger, 1, 1);
+      this.micChannelMerger.connect(this.micHighPassFilter);
+      this.micHighPassFilter.channelCount = 2;
+      this.micHighPassFilter.channelCountMode = 'explicit';
+      this.micInputGain.channelCount = 2;
+      this.micInputGain.channelCountMode = 'explicit';
+    } else {
+      this.micChannelMerger = null;
+      const sourceChannel = this.inputChannelMode === 'ch2' ? 1 : 0;
+      this.micChannelSplitter.connect(this.micHighPassFilter, sourceChannel, 0);
+      this.micHighPassFilter.channelCount = 1;
+      this.micHighPassFilter.channelCountMode = 'explicit';
+      this.micInputGain.channelCount = 1;
+      this.micInputGain.channelCountMode = 'explicit';
+    }
+
+    this.micAnalyser = ctx.createAnalyser();
+    this.micAnalyser.fftSize = 2048;
+    this.micHighPassFilter.connect(this.micInputGain);
+    this.micInputGain.connect(this.micAnalyser);
+
+    // Direct Live Voice Monitoring (ON/OFF — keep OFF when monitoring through UA Console / hardware direct monitor)
+    if (this.masterGainNode) {
+      this.monitoringHpFilter = ctx.createBiquadFilter();
+      this.monitoringHpFilter.type = 'highpass';
+      this.monitoringHpFilter.frequency.setValueAtTime(85, ctx.currentTime);
+      this.monitoringHpFilter.Q.setValueAtTime(0.7071, ctx.currentTime);
+
+      this.monitoringPresenceFilter = ctx.createBiquadFilter();
+      this.monitoringPresenceFilter.type = 'peaking';
+      this.monitoringPresenceFilter.frequency.setValueAtTime(3200, ctx.currentTime);
+      this.monitoringPresenceFilter.Q.setValueAtTime(1.0, ctx.currentTime);
+      this.monitoringPresenceFilter.gain.setValueAtTime(this.proInterfaceMode ? 0 : 3.5, ctx.currentTime);
+
+      this.monitoringCompressor = ctx.createDynamicsCompressor();
+      this.monitoringCompressor.threshold.setValueAtTime(-18, ctx.currentTime);
+      this.monitoringCompressor.knee.setValueAtTime(10, ctx.currentTime);
+      this.monitoringCompressor.ratio.setValueAtTime(this.proInterfaceMode ? 1.5 : 3.2, ctx.currentTime);
+      this.monitoringCompressor.attack.setValueAtTime(0.004, ctx.currentTime);
+      this.monitoringCompressor.release.setValueAtTime(0.14, ctx.currentTime);
+
+      this.monitoringGainNode = ctx.createGain();
+      const monitorFactor = this.proInterfaceMode ? 1.0 : 1.35;
+      const initialGain = this.isMonitoringEnabled ? this.monitoringVolume * monitorFactor : 0;
+      this.monitoringGainNode.gain.setValueAtTime(initialGain, ctx.currentTime);
+
+      this.micInputGain.connect(this.monitoringHpFilter);
+      this.monitoringHpFilter.connect(this.monitoringPresenceFilter);
+      this.monitoringPresenceFilter.connect(this.monitoringCompressor);
+      this.monitoringCompressor.connect(this.monitoringGainNode);
+      this.monitoringGainNode.connect(this.masterGainNode);
+    }
+  }
+
+  private getEffectiveLatencyCompensationSec(): number {
+    if (!this.autoLatencyCompensation || !this.ctx) {
+      return this.recordingLatencyCompensation;
+    }
+    const base = typeof this.ctx.baseLatency === 'number' && Number.isFinite(this.ctx.baseLatency) ? this.ctx.baseLatency : 0;
+    const output = typeof (this.ctx as AudioContext & { outputLatency?: number }).outputLatency === 'number'
+      && Number.isFinite((this.ctx as AudioContext & { outputLatency?: number }).outputLatency)
+      ? (this.ctx as AudioContext & { outputLatency?: number }).outputLatency!
+      : 0;
+    // Hardware round-trip compensation: negate reported output/base latency plus user fine offset
+    const hwCompensation = -(base + output);
+    return hwCompensation + this.recordingLatencyCompensation;
   }
 
   public async startRecording(trackId: VocalTrackId, vocalTracks: VocalTrack[], withCountIn = true): Promise<boolean> {
@@ -1901,77 +2173,37 @@ export class AudioEngine {
       this.recordingTrackId = trackId;
       this.recordingTakeId = `take-${crypto.randomUUID()}`;
       this.isRecording = true;
+      this.currentRecordingChannels = this.inputChannelMode === 'stereo' ? 2 : 1;
       this.recordedPCMChunks = [];
+      this.recordedPCMChunksR = [];
       this.capturedFirstFrame = null;
       this.captureNextFrame = null;
       this.captureEndFrame = Infinity;
       this.captureStartFrame = Infinity;
-      this.micInputGainValue = 1.65;
+      this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.65;
       this.micIsClipping = false;
       this.micClipTimestamp = 0;
       if (withCountIn && !wasPlaying) {
-        const interval = 60000 / this.beatData.bpm;
-        const countStart = performance.now();
+        const intervalSec = 60 / this.beatData.bpm;
+        const countOriginCtx = this.ctx.currentTime + 0.03;
+        // Sample-accurate scheduling on the WebAudio hardware clock (zero main-thread jitter)
+        for (let beat = 1; beat <= 4; beat++) {
+          this.playClick(beat === 1 ? 1200 : 800, 0.06, countOriginCtx + (beat - 1) * intervalSec);
+        }
         for (let beat = 1; beat <= 4; beat++) {
           if (requestId !== this.recordingRequestId || !this.isRecording) return false;
           this.callbacks.onCountInBeat(beat);
-          this.playClick(beat === 1 ? 1200 : 800, 0.06);
-          while (performance.now() < countStart + beat * interval) {
+          const beatEndCtx = countOriginCtx + beat * intervalSec;
+          while (this.ctx && this.ctx.currentTime < beatEndCtx - 0.008) {
             if (requestId !== this.recordingRequestId || !this.isRecording) return false;
-            await new Promise(resolve => setTimeout(resolve, 15));
+            const remainingMs = Math.max(4, Math.min(25, (beatEndCtx - this.ctx.currentTime) * 1000));
+            await new Promise(resolve => setTimeout(resolve, remainingMs));
           }
         }
       }
       this.callbacks.onCountInBeat(0);
       if (requestId !== this.recordingRequestId || !this.isRecording) return false;
-      this.micSource = this.ctx.createMediaStreamSource(stream);
-      this.micHighPassFilter = this.ctx.createBiquadFilter();
-      this.micHighPassFilter.type = 'highpass';
-      this.micHighPassFilter.frequency.value = 35;
-      this.micHighPassFilter.Q.value = 0.7071;
-      this.micInputGain = this.ctx.createGain();
-      this.micInputGain.gain.setValueAtTime(this.micInputGainValue, this.ctx.currentTime);
-      this.micAnalyser = this.ctx.createAnalyser();
-      this.micAnalyser.fftSize = 2048;
-      this.micSource.connect(this.micHighPassFilter);
-      this.micHighPassFilter.connect(this.micInputGain);
-      this.micInputGain.connect(this.micAnalyser);
-
-      // Direct Live Voice Monitoring (BandLab style zero-latency headphone feedback with studio compensation)
-      if (this.masterGainNode) {
-        // 1. High-pass filter at 85 Hz: clears headphone sub-rumble, wind & cable handling friction
-        this.monitoringHpFilter = this.ctx.createBiquadFilter();
-        this.monitoringHpFilter.type = 'highpass';
-        this.monitoringHpFilter.frequency.setValueAtTime(85, this.ctx.currentTime);
-        this.monitoringHpFilter.Q.setValueAtTime(0.7071, this.ctx.currentTime);
-
-        // 2. Vocal presence peaking filter at 3.2 kHz (+3.5 dB): gives immediate clarity and cuts through the beat
-        this.monitoringPresenceFilter = this.ctx.createBiquadFilter();
-        this.monitoringPresenceFilter.type = 'peaking';
-        this.monitoringPresenceFilter.frequency.setValueAtTime(3200, this.ctx.currentTime);
-        this.monitoringPresenceFilter.Q.setValueAtTime(1.0, this.ctx.currentTime);
-        this.monitoringPresenceFilter.gain.setValueAtTime(3.5, this.ctx.currentTime);
-
-        // 3. Studio vocal compressor: evens out vocal dynamics without pulling up room hiss
-        this.monitoringCompressor = this.ctx.createDynamicsCompressor();
-        this.monitoringCompressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
-        this.monitoringCompressor.knee.setValueAtTime(10, this.ctx.currentTime);
-        this.monitoringCompressor.ratio.setValueAtTime(3.2, this.ctx.currentTime);
-        this.monitoringCompressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
-        this.monitoringCompressor.release.setValueAtTime(0.14, this.ctx.currentTime);
-
-        // 4. Monitoring makeup gain & user volume node
-        this.monitoringGainNode = this.ctx.createGain();
-        const initialGain = this.isMonitoringEnabled ? this.monitoringVolume * 1.35 : 0;
-        this.monitoringGainNode.gain.setValueAtTime(initialGain, this.ctx.currentTime);
-
-        // Connect the monitoring graph in series into master output
-        this.micInputGain.connect(this.monitoringHpFilter);
-        this.monitoringHpFilter.connect(this.monitoringPresenceFilter);
-        this.monitoringPresenceFilter.connect(this.monitoringCompressor);
-        this.monitoringCompressor.connect(this.monitoringGainNode);
-        this.monitoringGainNode.connect(this.masterGainNode);
-      }
+      this.buildMicInputGraph(stream);
 
       await this.setupPCMRecorder();
       if (requestId !== this.recordingRequestId || !this.isRecording) return false;
@@ -1982,7 +2214,7 @@ export class AudioEngine {
       if (requestId !== this.recordingRequestId || !this.isRecording) return false;
       const start = Math.max(this.ctx.currentTime, this.playbackStartCtxTime + this.currentPlaybackPosition);
       this.recordingTimelineOrigin = this.playbackStartCtxTime;
-      this.takeLatencyCompensation = this.recordingLatencyCompensation;
+      this.takeLatencyCompensation = this.getEffectiveLatencyCompensationSec();
       this.captureStartFrame = Math.ceil(start * this.ctx.sampleRate);
       this.recordingStartBeatTime = Math.max(0, start - this.recordingTimelineOrigin + this.takeLatencyCompensation);
       this.pcmRecorder?.port.postMessage({ type: 'start', startFrame: this.captureStartFrame });
@@ -2016,8 +2248,10 @@ export class AudioEngine {
       if (!this.isRecording || this.isFinalizingRecording) return false;
       const start = this.recordingStartBeatTime;
       const chunks = this.recordedPCMChunks;
+      const chunksR = this.recordedPCMChunksR;
       const takeId = this.recordingTakeId;
       this.recordedPCMChunks = [];
+      this.recordedPCMChunksR = [];
       this.capturedFirstFrame = null;
       this.captureNextFrame = null;
       this.recordingTrackId = newTrackId;
@@ -2025,7 +2259,7 @@ export class AudioEngine {
       this.recordingStartBeatTime = Math.max(0, boundary / this.ctx.sampleRate - this.recordingTimelineOrigin + this.takeLatencyCompensation);
       this.clearTrackSources(newTrackId);
       this.latestVocalTracks = vocalTracks;
-      this.commitRecordedPCM(previousTrackId, start, chunks, takeId);
+      this.commitRecordedPCM(previousTrackId, start, chunks, takeId, Infinity, chunksR);
       return true;
     } finally { this.switchingRecording = false; }
   }
@@ -2067,17 +2301,31 @@ export class AudioEngine {
       await this.flushRecorder('stop');
       this.recordingTrackId = null;
       const chunks = this.recordedPCMChunks;
+      const chunksR = this.recordedPCMChunksR;
       this.recordedPCMChunks = [];
+      this.recordedPCMChunksR = [];
       if (trackId && chunks.some(chunk => chunk.length > 0)) {
         this.commitRecordedPCM(trackId, this.recordingStartBeatTime, chunks, this.recordingTakeId,
-          this.capturedFirstFrame === null ? 0 : Math.max(0, this.captureEndFrame - this.capturedFirstFrame));
+          this.capturedFirstFrame === null ? 0 : Math.max(0, this.captureEndFrame - this.capturedFirstFrame), chunksR);
       } else {
         this.callbacks.onRecordingAborted();
       }
     } finally {
       this.captureStartFrame = Infinity;
       this.isFinalizingRecording = false;
-      this.releaseMicrophone();
+      if (this.isInputPreviewActive && !this.disposed) {
+        // Detach recorder nodes only; keep mic stream & analyser alive for live pre-roll metering.
+        if (this.scriptProcessor) this.scriptProcessor.onaudioprocess = null;
+        if (this.pcmRecorder) this.pcmRecorder.port.onmessage = null;
+        for (const node of [this.scriptProcessor, this.pcmRecorder, this.recorderSilentGain]) {
+          try { node?.disconnect(); } catch { /* ignore */ }
+        }
+        this.scriptProcessor = null;
+        this.pcmRecorder = null;
+        this.recorderSilentGain = null;
+      } else {
+        this.releaseMicrophone();
+      }
     }
   }
 
@@ -2879,6 +3127,381 @@ export class AudioEngine {
 
   public setLatencyCompensation(ms: number) {
     this.recordingLatencyCompensation = ms / 1000;
+  }
+
+  public setAutoLatencyCompensation(enabled: boolean) {
+    this.autoLatencyCompensation = enabled;
+  }
+
+  public getHardwareLatencyInfo(): {
+    sampleRate: number;
+    baseLatencyMs: number;
+    outputLatencyMs: number;
+    estimatedRoundTripMs: number;
+    manualOffsetMs: number;
+    effectiveOffsetMs: number;
+  } {
+    const sampleRate = this.ctx?.sampleRate ?? 48000;
+    const baseSec = this.ctx && typeof this.ctx.baseLatency === 'number' && Number.isFinite(this.ctx.baseLatency)
+      ? this.ctx.baseLatency
+      : 0;
+    const outSec = this.ctx && typeof (this.ctx as AudioContext & { outputLatency?: number }).outputLatency === 'number'
+      && Number.isFinite((this.ctx as AudioContext & { outputLatency?: number }).outputLatency)
+      ? (this.ctx as AudioContext & { outputLatency?: number }).outputLatency!
+      : 0;
+    const baseLatencyMs = Math.round(baseSec * 1000 * 10) / 10;
+    const outputLatencyMs = Math.round(outSec * 1000 * 10) / 10;
+    const estimatedRoundTripMs = Math.round((baseSec + outSec) * 1000 * 10) / 10;
+    const manualOffsetMs = Math.round(this.recordingLatencyCompensation * 1000);
+    const effectiveOffsetMs = Math.round(this.getEffectiveLatencyCompensationSec() * 1000);
+    return {
+      sampleRate,
+      baseLatencyMs,
+      outputLatencyMs,
+      estimatedRoundTripMs,
+      manualOffsetMs,
+      effectiveOffsetMs,
+    };
+  }
+
+  public async setInputDevice(deviceId: string): Promise<void> {
+    if (this.selectedInputDeviceId === deviceId) return;
+    this.selectedInputDeviceId = deviceId;
+    if (this.isRecording) return;
+    const wasPreviewing = this.isInputPreviewActive;
+    if (this.micStream) {
+      this.releaseMicrophone();
+    }
+    if (wasPreviewing) {
+      await this.startInputPreview();
+    }
+  }
+
+  public getInputDeviceId(): string {
+    return this.selectedInputDeviceId;
+  }
+
+  private async applyOutputSinkId(deviceId: string): Promise<boolean> {
+    if (!this.ctx) return false;
+    const ctxWithSink = this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof ctxWithSink.setSinkId !== 'function') return false;
+    try {
+      await ctxWithSink.setSinkId(deviceId || '');
+      return true;
+    } catch (err) {
+      console.warn('Could not switch audio output device (setSinkId):', err);
+      return false;
+    }
+  }
+
+  public async setOutputDevice(deviceId: string): Promise<boolean> {
+    this.selectedOutputDeviceId = deviceId;
+    if (!this.ctx) return true;
+    return this.applyOutputSinkId(deviceId);
+  }
+
+  public setInputChannelMode(mode: InputChannelMode): void {
+    if (this.inputChannelMode === mode) return;
+    this.inputChannelMode = mode;
+    if (!this.isRecording && this.isInputPreviewActive && this.micStream && this.ctx) {
+      this.buildMicInputGraph(this.micStream);
+    }
+  }
+
+  public getInputChannelMode(): InputChannelMode {
+    return this.inputChannelMode;
+  }
+
+  public setProInterfaceMode(enabled: boolean): void {
+    if (this.proInterfaceMode === enabled) return;
+    this.proInterfaceMode = enabled;
+    this.micInputGainValue = enabled ? 1.0 : 1.65;
+    if (this.ctx && this.micInputGain) {
+      this.micInputGain.gain.setTargetAtTime(this.micInputGainValue, this.ctx.currentTime, 0.015);
+    }
+    if (!this.isRecording && this.isInputPreviewActive && this.micStream && this.ctx) {
+      this.buildMicInputGraph(this.micStream);
+    }
+  }
+
+  public setMasterVolume(volume: number): void {
+    if (!this.ctx || !this.masterGainNode) return;
+    const clamped = Math.max(0, Math.min(1.25, volume));
+    this.masterGainNode.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.02);
+  }
+
+  /**
+   * Arms the audio interface input for real-time Peak/RMS metering and optional
+   * Direct Monitoring BEFORE recording, so preamp gain can be dialed in cleanly.
+   */
+  public async startInputPreview(): Promise<boolean> {
+    if (this.disposed) return false;
+    if (this.isInputPreviewActive && this.micStream?.active && this.micAnalyser) return true;
+    try {
+      await this.ensureAudioContext({ resume: true });
+      const stream = await this.getMicrophoneStream();
+      if (this.disposed || !this.ctx) return false;
+      this.isInputPreviewActive = true;
+      this.buildMicInputGraph(stream);
+      return true;
+    } catch (error) {
+      this.isInputPreviewActive = false;
+      if (error instanceof DOMException && error.name === 'AbortError') return false;
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+      this.callbacks.onError(
+        denied
+          ? 'Permiso de micrófono denegado. Permite el acceso en los ajustes del navegador.'
+          : `No se pudo activar la entrada de audio: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return false;
+    }
+  }
+
+  public stopInputPreview(): void {
+    this.isInputPreviewActive = false;
+    if (!this.isRecording && !this.isFinalizingRecording) {
+      this.releaseMicrophone();
+    }
+  }
+
+  public getIsInputPreviewActive(): boolean {
+    return this.isInputPreviewActive || this.isRecording;
+  }
+
+  /**
+   * Zero-allocation Peak & RMS input level meter for requestAnimationFrame UI loops.
+   */
+  public getInputMeter(): AudioInputMeter {
+    if (!this.micAnalyser) {
+      return { peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false };
+    }
+    this.micAnalyser.getFloatTimeDomainData(this.micLevelSamples);
+    let peak = 0;
+    let sumSq = 0;
+    const len = this.micLevelSamples.length;
+    for (let i = 0; i < len; i++) {
+      const sample = this.micLevelSamples[i];
+      const abs = Math.abs(sample);
+      if (abs > peak) peak = abs;
+      sumSq += sample * sample;
+    }
+    const rms = Math.sqrt(sumSq / len);
+    const clipping = peak >= 0.98 || this.micIsClipping;
+    return {
+      peak,
+      rms,
+      peakDb: linearToDbfs(peak),
+      rmsDb: linearToDbfs(rms),
+      clipping,
+    };
+  }
+
+  /**
+   * 1-Click Acoustic Loopback Latency Calibrator:
+   * Plays 3 crisp 10ms high-contrast pulses scheduled on ctx.currentTime while
+   * recording incoming audio to measure exact round-trip latency (ideal for
+   * Bluetooth earbuds, wired headsets, and external audio interfaces).
+   */
+  public async calibrateRoundTripLatency(): Promise<LatencyCalibrationResult> {
+    if (this.isRecording || this.isPlaying || this.isCalibratingLatency || this.disposed) {
+      return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'busy' };
+    }
+    this.isCalibratingLatency = true;
+    const wasPreviewing = this.isInputPreviewActive;
+    let tempSource: MediaStreamAudioSourceNode | null = null;
+    let tempSplitter: ChannelSplitterNode | null = null;
+    let tempWorklet: AudioWorkletNode | null = null;
+    let tempScript: ScriptProcessorNode | null = null;
+    let tempSilent: GainNode | null = null;
+
+    try {
+      const ctx = await this.ensureAudioContext({ resume: true });
+      const stream = await this.getMicrophoneStream();
+      if (this.disposed) {
+        return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'unavailable' };
+      }
+
+      const sr = ctx.sampleRate;
+      const chunks: Array<{ frame: number; samples: Float32Array }> = [];
+
+      tempSource = ctx.createMediaStreamSource(stream);
+      tempSplitter = ctx.createChannelSplitter(2);
+      tempSource.connect(tempSplitter);
+      const sourceCh = this.inputChannelMode === 'ch2' ? 1 : 0;
+
+      tempSilent = ctx.createGain();
+      tempSilent.gain.value = 0;
+      tempSilent.connect(ctx.destination);
+
+      let captureReady = false;
+      if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+        try {
+          this.recorderModule ??= ctx.audioWorklet.addModule('/studio/pcm-recorder.js');
+          await this.recorderModule;
+          tempWorklet = new AudioWorkletNode(ctx, 'rgodbeat-pcm-recorder', {
+            channelCount: 1,
+            channelCountMode: 'explicit',
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+            processorOptions: { channels: 1 },
+          });
+          tempWorklet.port.onmessage = ({ data }) => {
+            if (data.type === 'chunk' && data.samples) {
+              chunks.push({ frame: data.frame, samples: data.samples });
+            }
+          };
+          tempSplitter.connect(tempWorklet, sourceCh, 0);
+          tempWorklet.connect(tempSilent);
+          captureReady = true;
+        } catch {
+          tempWorklet = null;
+        }
+      }
+
+      if (!captureReady) {
+        tempScript = ctx.createScriptProcessor(1024, 1, 1);
+        tempScript.onaudioprocess = (ev) => {
+          const input = ev.inputBuffer.getChannelData(0);
+          const frame = Math.round((ev.playbackTime - input.length / sr) * sr);
+          chunks.push({ frame, samples: input.slice() });
+        };
+        tempSplitter.connect(tempScript, sourceCh, 0);
+        tempScript.connect(tempSilent);
+      }
+
+      const startTime = ctx.currentTime + 0.14;
+      const startFrame = Math.floor(ctx.currentTime * sr);
+      tempWorklet?.port.postMessage({ type: 'start', startFrame });
+
+      // Schedule 3 short 10ms high-contrast pulses spaced 420ms apart
+      const pulseTimes = [startTime + 0.15, startTime + 0.57, startTime + 0.99];
+      for (const pTime of pulseTimes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(2200, pTime);
+        osc.frequency.exponentialRampToValueAtTime(1100, pTime + 0.01);
+        gain.gain.setValueAtTime(0.0001, pTime);
+        gain.gain.linearRampToValueAtTime(0.85, pTime + 0.0015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, pTime + 0.012);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(pTime);
+        osc.stop(pTime + 0.015);
+      }
+
+      // Wait until 360ms after final pulse
+      const totalWaitMs = Math.ceil((pulseTimes[pulseTimes.length - 1] + 0.36 - ctx.currentTime) * 1000);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(200, totalWaitMs)));
+
+      if (tempWorklet) {
+        await new Promise<void>((resolve) => {
+          const done = setTimeout(resolve, 250);
+          const prevHandler = tempWorklet!.port.onmessage;
+          tempWorklet!.port.onmessage = (ev) => {
+            prevHandler?.call(tempWorklet!.port, ev);
+            if (ev.data?.type === 'ack') {
+              clearTimeout(done);
+              resolve();
+            }
+          };
+          tempWorklet!.port.postMessage({ type: 'stop', id: 999999 });
+        });
+      }
+
+      if (!chunks.length) {
+        return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'no_signal' };
+      }
+
+      // Stitch into contiguous timeline starting at minFrame
+      const minFrame = chunks[0].frame;
+      const maxFrame = chunks.reduce((m, c) => Math.max(m, c.frame + c.samples.length), minFrame);
+      const totalSamples = maxFrame - minFrame;
+      if (totalSamples <= 0 || totalSamples > sr * 6) {
+        return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'no_signal' };
+      }
+      const timeline = new Float32Array(totalSamples);
+      for (const c of chunks) {
+        const idx = c.frame - minFrame;
+        if (idx >= 0 && idx + c.samples.length <= timeline.length) {
+          timeline.set(c.samples, idx);
+        }
+      }
+
+      // Measure ambient noise floor before first pulse
+      const firstPulseIdx = Math.round(pulseTimes[0] * sr) - minFrame;
+      const baselineStart = Math.max(0, firstPulseIdx - Math.round(0.12 * sr));
+      const baselineEnd = Math.max(baselineStart + 1, firstPulseIdx - Math.round(0.01 * sr));
+      let noisePeak = 0;
+      for (let i = baselineStart; i < Math.min(timeline.length, baselineEnd); i++) {
+        const a = Math.abs(timeline[i]);
+        if (a > noisePeak) noisePeak = a;
+      }
+      const threshold = Math.max(0.025, noisePeak * 4.0);
+
+      // Measure round-trip delay for each of the 3 pulses
+      const measuredMsList: number[] = [];
+      for (const pTime of pulseTimes) {
+        const pIdx = Math.round(pTime * sr) - minFrame;
+        const winStart = Math.max(0, pIdx + Math.round(0.005 * sr));
+        const winEnd = Math.min(timeline.length, pIdx + Math.round(0.35 * sr));
+        let maxVal = 0;
+        let maxIdx = -1;
+        for (let i = winStart; i < winEnd; i++) {
+          const a = Math.abs(timeline[i]);
+          if (a > maxVal) {
+            maxVal = a;
+            maxIdx = i;
+          }
+        }
+        if (maxIdx >= 0 && maxVal >= threshold) {
+          // Walk back slightly to find onset edge (35% of peak) for sharper transient accuracy
+          const onsetLevel = maxVal * 0.35;
+          let onsetIdx = maxIdx;
+          const lookbackLimit = Math.max(winStart, maxIdx - Math.round(0.015 * sr));
+          for (let i = maxIdx; i >= lookbackLimit; i--) {
+            if (Math.abs(timeline[i]) >= onsetLevel) onsetIdx = i;
+          }
+          const delayMs = ((onsetIdx - pIdx) / sr) * 1000;
+          if (delayMs >= 4 && delayMs <= 340) {
+            measuredMsList.push(delayMs);
+          }
+        }
+      }
+
+      if (measuredMsList.length === 0) {
+        return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'no_signal' };
+      }
+
+      measuredMsList.sort((a, b) => a - b);
+      const medianMs = measuredMsList[Math.floor(measuredMsList.length / 2)];
+      const roundedMs = Math.round(medianMs);
+      const recommendedOffsetMs = Math.max(-250, Math.min(50, -roundedMs));
+      return {
+        ok: true,
+        measuredRoundTripMs: roundedMs,
+        recommendedOffsetMs,
+        pulsesDetected: measuredMsList.length,
+      };
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError';
+      return {
+        ok: false,
+        measuredRoundTripMs: 0,
+        recommendedOffsetMs: 0,
+        pulsesDetected: 0,
+        reason: denied ? 'permission_denied' : 'unavailable',
+      };
+    } finally {
+      for (const node of [tempSource, tempSplitter, tempWorklet, tempScript, tempSilent]) {
+        try { node?.disconnect(); } catch { /* ignore */ }
+      }
+      this.isCalibratingLatency = false;
+      if (!wasPreviewing && !this.isRecording) {
+        this.releaseMicrophone();
+      }
+    }
   }
 
   /**

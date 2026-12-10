@@ -1,10 +1,27 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { Check, CheckCircle2, Globe, HardDrive, Leaf, Loader2, Settings2, Sparkles, Trash2, X } from 'lucide-react';
+import { Activity, Check, CheckCircle2, Globe, HardDrive, Headphones, Leaf, Loader2, Mic, RefreshCw, Settings2, SlidersHorizontal, Sparkles, Trash2, Volume2, X } from 'lucide-react';
 import { useModalFocus } from '@/hooks/useModalFocus';
 import { clearStudioUICache } from '@/lib/browser/studio-settings';
 import { useStudioI18n } from '@/lib/studio/i18n';
+import {
+  supportsOutputDeviceSelection,
+  type AudioDeviceInfo,
+  type AudioHardwareConfig,
+  type AudioInputMeter,
+  type InputChannelMode,
+  type LatencyCalibrationResult,
+} from '@/lib/studio/audio/audioDevices';
+
+interface HardwareLatencyTelemetry {
+  sampleRate: number;
+  baseLatencyMs: number;
+  outputLatencyMs: number;
+  estimatedRoundTripMs: number;
+  manualOffsetMs: number;
+  effectiveOffsetMs: number;
+}
 
 interface Props {
   lightVisuals: boolean;
@@ -12,21 +29,123 @@ interface Props {
   busyReason: string | null;
   returnFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
+  audioHardwareConfig?: AudioHardwareConfig;
+  audioInputDevices?: AudioDeviceInfo[];
+  audioOutputDevices?: AudioDeviceInfo[];
+  hasAudioDeviceLabels?: boolean;
+  onRefreshAudioDevices?: (requestPermission?: boolean) => Promise<void>;
+  onUpdateAudioHardware?: (patch: Partial<AudioHardwareConfig>) => void;
+  monitoringEnabled?: boolean;
+  onToggleMonitoring?: () => void;
+  inputPreviewActive?: boolean;
+  onToggleInputPreview?: () => void;
+  getInputMeter?: () => AudioInputMeter;
+  latencyTelemetry?: HardwareLatencyTelemetry | null;
+  onCalibrateLatency?: () => Promise<LatencyCalibrationResult>;
+  isRecording?: boolean;
 }
 
-export function StudioSettingsModal({ lightVisuals, onChangeLightVisuals, busyReason, returnFocusRef, onClose }: Props) {
+export function StudioSettingsModal({
+  lightVisuals,
+  onChangeLightVisuals,
+  busyReason,
+  returnFocusRef,
+  onClose,
+  audioHardwareConfig,
+  audioInputDevices = [],
+  audioOutputDevices = [],
+  hasAudioDeviceLabels = false,
+  onRefreshAudioDevices,
+  onUpdateAudioHardware,
+  monitoringEnabled = false,
+  onToggleMonitoring,
+  inputPreviewActive = false,
+  onToggleInputPreview,
+  getInputMeter,
+  latencyTelemetry,
+  onCalibrateLatency,
+  isRecording = false,
+}: Props) {
   const { locale, setLocale, t } = useStudioI18n();
+  const isEn = locale === 'en';
   const dialog = useRef<HTMLElement>(null);
   const modeId = useId();
   const langId = useId();
   const [clearing, setClearing] = useState(false);
+  const [refreshingDevices, setRefreshingDevices] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
+  const [calibrationNotice, setCalibrationNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const [meter, setMeter] = useState<AudioInputMeter>({ peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false });
+  const canSelectOutput = supportsOutputDeviceSelection();
   const clearingRef = useRef(false);
   const mountedRef = useRef(false);
   const [cacheNotice, setCacheNotice] = useState('');
   const [cacheError, setCacheError] = useState(false);
-  const [preferenceNotice, setPreferenceNotice] = useState('Se aplican al instante.');
+  const [preferenceNotice, setPreferenceNotice] = useState(isEn ? 'Applied immediately.' : 'Se aplican al instante.');
   const [preferenceSaved, setPreferenceSaved] = useState<boolean | null>(null);
   useModalFocus(true, dialog, onClose, returnFocusRef);
+
+  const getInputMeterRef = useRef(getInputMeter);
+  useEffect(() => {
+    getInputMeterRef.current = getInputMeter;
+  }, [getInputMeter]);
+
+  useEffect(() => {
+    if (!inputPreviewActive && !isRecording) return;
+    let rafId = 0;
+    let lastTs = 0;
+    const loop = (ts: number) => {
+      if (ts - lastTs >= 33 && getInputMeterRef.current) {
+        lastTs = ts;
+        setMeter(getInputMeterRef.current());
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [inputPreviewActive, isRecording]);
+
+  const handleRefreshDevices = async (requestPermission = false) => {
+    if (!onRefreshAudioDevices || refreshingDevices) return;
+    setRefreshingDevices(true);
+    try {
+      await onRefreshAudioDevices(requestPermission);
+    } finally {
+      if (mountedRef.current) setRefreshingDevices(false);
+    }
+  };
+
+  const handleCalibrateLatency = async () => {
+    if (!onCalibrateLatency || calibrating || isRecording) return;
+    setCalibrating(true);
+    setCalibrationNotice(null);
+    try {
+      const res = await onCalibrateLatency();
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        setCalibrationNotice({
+          ok: true,
+          text: isEn
+            ? `Calibrated: ${res.recommendedOffsetMs} ms (${res.pulsesDetected}/3 pulses detected)`
+            : `Calibrado: ${res.recommendedOffsetMs} ms (${res.pulsesDetected}/3 pulsos detectados)`,
+        });
+      } else if (res.reason === 'permission_denied') {
+        setCalibrationNotice({
+          ok: false,
+          text: isEn ? 'Microphone permission required to calibrate.' : 'Permite acceso al micrófono para calibrar.',
+        });
+      } else {
+        setCalibrationNotice({
+          ok: false,
+          text: isEn
+            ? 'Could not hear test pulse. Hold one earbud near the mic or raise volume and retry.'
+            : 'No se escuchó el pulso. Acerca un audífono al micrófono o sube el volumen y reintenta.',
+        });
+      }
+    } finally {
+      if (mountedRef.current) setCalibrating(false);
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -122,6 +241,273 @@ export function StudioSettingsModal({ lightVisuals, onChangeLightVisuals, busyRe
             })}
           </div>
         </fieldset>
+
+        {/* Audio Interface / Hardware Section */}
+        {audioHardwareConfig && onUpdateAudioHardware && (
+          <section aria-labelledby="studio-audio-hw-title" className="border-t border-white/10 pt-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal size={16} aria-hidden="true" className="text-amber-400" />
+                <h3 id="studio-audio-hw-title" className="text-sm font-semibold text-zinc-100">
+                  {isEn ? 'Audio Interface & Hardware' : 'Interfaz de Audio y Hardware'}
+                </h3>
+              </div>
+              {onRefreshAudioDevices && (
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshDevices(!hasAudioDeviceLabels)}
+                  disabled={refreshingDevices || isRecording}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-400/60 hover:text-amber-200 disabled:opacity-45 cursor-pointer"
+                >
+                  <RefreshCw size={12} className={refreshingDevices ? 'animate-spin' : ''} />
+                  <span>{hasAudioDeviceLabels ? (isEn ? 'Refresh' : 'Actualizar') : (isEn ? 'Detect devices' : 'Detectar placas')}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-zinc-700/80 bg-zinc-900/45 p-3.5 space-y-3.5">
+              {/* Input device */}
+              <div>
+                <label htmlFor="studio-input-device" className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 mb-1.5">
+                  <Mic size={13} className="text-amber-400" />
+                  <span>{isEn ? 'Audio Input (Interface / Mic)' : 'Entrada de audio (Placa / Micrófono)'}</span>
+                </label>
+                <select
+                  id="studio-input-device"
+                  value={audioHardwareConfig.inputDeviceId}
+                  disabled={isRecording}
+                  onChange={(e) => onUpdateAudioHardware({ inputDeviceId: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none disabled:opacity-50"
+                >
+                  <option value="">{isEn ? 'System Default Input' : 'Predeterminado del sistema'}</option>
+                  {audioInputDevices.map((dev) => (
+                    <option key={dev.deviceId} value={dev.deviceId}>
+                      {dev.label}
+                    </option>
+                  ))}
+                </select>
+                {!hasAudioDeviceLabels && (
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    {isEn
+                      ? 'Click "Detect devices" to grant mic permission and display exact interface names (Apollo, Scarlett, etc.).'
+                      : 'Toca "Detectar placas" para dar permiso y ver el nombre real de tu interfaz (Apollo, Scarlett, Behringer, etc.).'}
+                  </p>
+                )}
+              </div>
+
+              {/* Output device (Chrome/Edge setSinkId) */}
+              <div>
+                <label htmlFor="studio-output-device" className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 mb-1.5">
+                  <Volume2 size={13} className="text-amber-400" />
+                  <span>{isEn ? 'Audio Output (Monitors / Headphones)' : 'Salida de audio (Monitores / Audífonos)'}</span>
+                </label>
+                {canSelectOutput ? (
+                  <select
+                    id="studio-output-device"
+                    value={audioHardwareConfig.outputDeviceId}
+                    onChange={(e) => onUpdateAudioHardware({ outputDeviceId: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+                  >
+                    <option value="">{isEn ? 'System Default Output' : 'Predeterminado del sistema'}</option>
+                    {audioOutputDevices.map((dev) => (
+                      <option key={dev.deviceId} value={dev.deviceId}>
+                        {dev.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-[11px] text-zinc-400 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                    {isEn
+                      ? 'This browser routes output through macOS/OS System Sound settings.'
+                      : 'Este navegador usa la salida configurada en Ajustes de Sonido de macOS / sistema.'}
+                  </p>
+                )}
+              </div>
+
+              {/* Channel selector: CH 1 (Mono) | CH 2 (Mono) | Stereo */}
+              <div>
+                <span className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  {isEn ? 'Input Channel Routing' : 'Canal de grabación'}
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { mode: 'ch1' as InputChannelMode, label: 'CH 1 (Mono)', sub: isEn ? 'Mic / Preamp 1' : 'Mic / Preamp 1' },
+                    { mode: 'ch2' as InputChannelMode, label: 'CH 2 (Mono)', sub: isEn ? 'Inst / Hi-Z' : 'Inst / Mic 2' },
+                    { mode: 'stereo' as InputChannelMode, label: 'CH 1+2', sub: isEn ? 'Stereo' : 'Estéreo' },
+                  ]).map((item) => {
+                    const active = audioHardwareConfig.channelMode === item.mode;
+                    return (
+                      <button
+                        key={item.mode}
+                        type="button"
+                        disabled={isRecording}
+                        onClick={() => onUpdateAudioHardware({ channelMode: item.mode })}
+                        className={`rounded-xl border px-2 py-2 text-center transition-all cursor-pointer disabled:opacity-45 ${
+                          active
+                            ? 'border-amber-400/70 bg-amber-400/10 text-amber-200'
+                            : 'border-zinc-700 bg-zinc-950/70 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="text-xs font-bold font-mono">{item.label}</div>
+                        <div className="text-[10px] opacity-75">{item.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Pro Interface Unity Gain & Direct Monitoring */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isRecording}
+                  onClick={() => onUpdateAudioHardware({ proInterfaceMode: !audioHardwareConfig.proInterfaceMode })}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer disabled:opacity-45 ${
+                    audioHardwareConfig.proInterfaceMode
+                      ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-200'
+                      : 'border-zinc-700 bg-zinc-950/60 text-zinc-300 hover:border-zinc-500'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-semibold">{isEn ? 'Pro Interface (0 dB)' : 'Modo Interfaz (0 dB)'}</div>
+                    <div className="text-[10px] text-zinc-400">
+                      {isEn ? 'Unity gain, no auto-level' : 'Ganancia pura sin auto-nivel'}
+                    </div>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${audioHardwareConfig.proInterfaceMode ? 'bg-emerald-500 text-black' : 'bg-zinc-800 text-zinc-400'}`}>
+                    {audioHardwareConfig.proInterfaceMode ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                {onToggleMonitoring && (
+                  <button
+                    type="button"
+                    onClick={onToggleMonitoring}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer ${
+                      monitoringEnabled
+                        ? 'border-purple-500/60 bg-purple-500/15 text-purple-200'
+                        : 'border-zinc-700 bg-zinc-950/60 text-zinc-300 hover:border-zinc-500'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-semibold flex items-center gap-1">
+                        <Headphones size={12} />
+                        <span>{isEn ? 'App Monitor' : 'Monitor en App'}</span>
+                      </div>
+                      <div className="text-[10px] text-zinc-400">
+                        {isEn ? 'OFF if using UA Console' : 'OFF si monitoreas en placa'}
+                      </div>
+                    </div>
+                    <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${monitoringEnabled ? 'bg-purple-500 text-white' : 'bg-zinc-800 text-zinc-400'}`}>
+                      {monitoringEnabled ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Live Input Test Meter (Peak + RMS) */}
+              {onToggleInputPreview && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-zinc-300 flex items-center gap-1.5">
+                      <Activity size={13} className={inputPreviewActive || isRecording ? 'text-emerald-400' : 'text-zinc-500'} />
+                      <span>
+                        {isEn ? 'Live Input Meter' : 'Medidor de Entrada'}
+                        {(inputPreviewActive || isRecording) && ` · ${meter.peakDb <= -90 ? '-∞ dB' : `${Math.round(meter.peakDb)} dBFS`}`}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isRecording}
+                      onClick={onToggleInputPreview}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer disabled:opacity-45 ${
+                        inputPreviewActive
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
+                          : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                      }`}
+                    >
+                      {inputPreviewActive ? (isEn ? 'Stop test' : 'Detener prueba') : (isEn ? 'Test input' : 'Probar entrada')}
+                    </button>
+                  </div>
+                  <div className="relative h-2 w-full rounded-full overflow-hidden bg-zinc-900 border border-zinc-800">
+                    <div
+                      className={`absolute inset-y-0 left-0 transition-all duration-75 ${
+                        meter.clipping ? 'bg-red-500' : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500'
+                      }`}
+                      style={{ width: `${(inputPreviewActive || isRecording) ? Math.min(100, meter.peak * 100) : 0}%` }}
+                    />
+                    <div
+                      className="absolute inset-y-0 left-0 bg-white/35 transition-all duration-75"
+                      style={{ width: `${(inputPreviewActive || isRecording) ? Math.min(100, meter.rms * 100) : 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Latency Compensation & Telemetry */}
+              <div className="space-y-2 border-t border-zinc-800 pt-2.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-zinc-300 font-medium">
+                    {isEn ? 'Recording Latency Offset' : 'Compensación de latencia'}
+                  </span>
+                  <span className="font-mono text-amber-300">
+                    {audioHardwareConfig.latencyOffsetMs > 0 ? `+${audioHardwareConfig.latencyOffsetMs}` : audioHardwareConfig.latencyOffsetMs} ms
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-150}
+                  max={50}
+                  step={1}
+                  value={audioHardwareConfig.latencyOffsetMs}
+                  disabled={isRecording}
+                  onChange={(e) => onUpdateAudioHardware({ latencyOffsetMs: Number(e.target.value) })}
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={audioHardwareConfig.autoLatencyCompensation}
+                      disabled={isRecording}
+                      onChange={(e) => onUpdateAudioHardware({ autoLatencyCompensation: e.target.checked })}
+                      className="accent-amber-400"
+                    />
+                    <span>{isEn ? 'Auto hardware latency' : 'Auto-latencia hardware'}</span>
+                  </label>
+                  {latencyTelemetry && (
+                    <span>
+                      {(latencyTelemetry.sampleRate / 1000).toFixed(1)} kHz · HW {latencyTelemetry.estimatedRoundTripMs} ms
+                    </span>
+                  )}
+                </div>
+
+                {onCalibrateLatency && (
+                  <div className="pt-1 space-y-1.5">
+                    <button
+                      type="button"
+                      disabled={calibrating || isRecording || Boolean(busyReason)}
+                      onClick={() => void handleCalibrateLatency()}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-45 cursor-pointer transition-all"
+                    >
+                      {calibrating ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
+                      <span>
+                        {calibrating
+                          ? (isEn ? 'Measuring round-trip latency…' : 'Midiendo latencia real…')
+                          : (isEn ? 'Auto-Calibrate Latency (1-Click)' : 'Calibrar latencia automático (1 clic)')}
+                      </span>
+                    </button>
+                    {calibrationNotice && (
+                      <p className={`text-[11px] leading-snug ${calibrationNotice.ok ? 'text-emerald-300' : 'text-amber-200'}`}>
+                        {calibrationNotice.text}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         <fieldset>
           <legend className="text-sm font-semibold text-zinc-100">{t.settings.visualPerformance}</legend>

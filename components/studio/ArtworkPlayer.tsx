@@ -14,11 +14,14 @@ import {
   Radio,
   Smartphone,
   AlertTriangle,
+  SlidersHorizontal,
+  Activity,
 } from 'lucide-react';
 import { BeatData, LoopSettings, MusicalKey, ScaleMode, VocalTrack, VocalTrackId } from '@/lib/studio/types/audio';
 import { parseKeyAndGetRelative, getRelativeKey, NOTE_NAMES } from '@/lib/studio/audio/beatAnalyzer';
 import { MAIN_SCALES } from '@/lib/studio/audio/pitchCorrection';
 import { useStudioI18n } from '@/lib/studio/i18n';
+import type { AudioHealthStatus, AudioInputMeter, InputChannelMode } from '@/lib/studio/audio/audioDevices';
 
 interface ArtworkPlayerProps {
   lightVisuals?: boolean;
@@ -58,6 +61,16 @@ interface ArtworkPlayerProps {
   onToggleRecArmed?: () => void;
   getMicLevel?: () => number;
   getMicStatus?: () => { level: number; isSaturated: boolean; gainReductionDb: number };
+  getInputMeter?: () => AudioInputMeter;
+  inputChannelMode?: InputChannelMode;
+  onCycleInputChannelMode?: () => void;
+  inputPreviewActive?: boolean;
+  onToggleInputPreview?: () => void;
+  activeInputLabel?: string;
+  onOpenAudioSettings?: () => void;
+  audioHealth?: AudioHealthStatus;
+  bluetoothDetected?: boolean;
+  onRecoverAudio?: () => void;
 }
 
 export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
@@ -93,26 +106,42 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
   onToggleRecArmed,
   getMicLevel,
   getMicStatus,
+  getInputMeter,
+  inputChannelMode = 'ch1',
+  onCycleInputChannelMode,
+  inputPreviewActive = false,
+  onToggleInputPreview,
+  activeInputLabel,
+  onOpenAudioSettings,
+  audioHealth,
+  bluetoothDetected = false,
+  onRecoverAudio,
 }) => {
-  const { t } = useStudioI18n();
+  const { t, locale } = useStudioI18n();
+  const isEn = locale === 'en';
   const progressBarRef = useRef<HTMLDivElement>(null);
   const [isEditingBpm, setIsEditingBpm] = useState(false);
   const [tempBpm, setTempBpm] = useState('');
 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
+  const [rmsLevel, setRmsLevel] = useState(0);
+  const [peakDb, setPeakDb] = useState(-100);
   const [isSaturated, setIsSaturated] = useState(false);
   const getMicStatusRef = useRef(getMicStatus);
   const getMicLevelRef = useRef(getMicLevel);
+  const getInputMeterRef = useRef(getInputMeter);
   useEffect(() => {
     getMicStatusRef.current = getMicStatus;
     getMicLevelRef.current = getMicLevel;
-  }, [getMicStatus, getMicLevel]);
+    getInputMeterRef.current = getInputMeter;
+  }, [getMicStatus, getMicLevel, getInputMeter]);
 
   useEffect(() => {
     let animId: number | null = null;
+    const active = isRecording || inputPreviewActive;
 
-    if (isRecording) {
+    if (active) {
       const start = Date.now();
       let lastUpdate = -Infinity;
 
@@ -120,14 +149,22 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         // Meter updates at 20 Hz leave more main-thread time for mobile editing and storage.
         if (timestamp - lastUpdate >= 50) {
           lastUpdate = timestamp;
-          setElapsedSec(Math.floor((Date.now() - start) / 1000));
-          if (getMicStatusRef.current) {
+          if (isRecording) setElapsedSec(Math.floor((Date.now() - start) / 1000));
+          if (getInputMeterRef.current) {
+            const m = getInputMeterRef.current();
+            setMicLevel(m.peak);
+            setRmsLevel(m.rms);
+            setPeakDb(m.peakDb);
+            setIsSaturated(m.clipping);
+          } else if (getMicStatusRef.current) {
             const status = getMicStatusRef.current();
             setMicLevel(status.level);
+            setRmsLevel(status.level * 0.7);
             setIsSaturated(status.isSaturated);
           } else if (getMicLevelRef.current) {
             const lvl = getMicLevelRef.current();
             setMicLevel(lvl);
+            setRmsLevel(lvl * 0.7);
             setIsSaturated(lvl >= 0.88);
           }
         }
@@ -139,7 +176,9 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
     return () => {
       if (animId) cancelAnimationFrame(animId);
     };
-  }, [isRecording]);
+  }, [isRecording, inputPreviewActive]);
+
+  const channelLabel = inputChannelMode === 'ch2' ? 'CH2' : inputChannelMode === 'stereo' ? 'ST' : 'CH1';
 
   const formatElapsed = (sec: number) => {
     const mins = Math.floor(sec / 60);
@@ -721,25 +760,111 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           </div>
         </div>
 
-        {/* Dynamic Mic Level Meter line when recording */}
-        {isRecording && (
-          <div className="w-full max-w-[280px] mt-2 flex flex-col items-center gap-1 animate-in fade-in duration-200">
-            <div className="w-full h-1.5 rounded-full overflow-hidden bg-zinc-950 border border-zinc-850">
+        {/* Compact Audio Interface & Input Strip (Interface selector + Sample Rate / Health + Channel + Live Meter Arm) */}
+        {(onOpenAudioSettings || onCycleInputChannelMode || onToggleInputPreview) && (
+          <div className="w-full max-w-[320px] mt-2 flex items-center justify-between gap-1.5 rounded-full bg-zinc-950/75 border border-black/30 px-2 py-1 text-[10px] font-mono text-zinc-200">
+            {audioHealth?.interruptionReason || audioHealth?.state === 'interrupted' ? (
+              <button
+                type="button"
+                onClick={onRecoverAudio}
+                className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
+                title={isEn ? 'Audio interrupted by OS/call/Bluetooth — tap to resume' : 'Audio interrumpido por llamada/Bluetooth — toca para reanudar'}
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+                <span className="truncate font-bold">
+                  {audioHealth?.interruptionReason === 'device_disconnected'
+                    ? (isEn ? 'Mic disconnected · Tap' : 'Mic desconectado · Reanudar')
+                    : (isEn ? 'Audio paused · Tap to resume' : 'Audio pausado · Reanudar')}
+                </span>
+              </button>
+            ) : (
+              onOpenAudioSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenAudioSettings}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-amber-300 transition-colors cursor-pointer"
+                  title={isEn ? 'Select audio interface & hardware settings' : 'Seleccionar placa de audio y ajustes de hardware'}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${audioHealth?.state === 'running' ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+                  <SlidersHorizontal className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="truncate">{activeInputLabel || (isEn ? 'Audio Interface' : 'Interfaz de Audio')}</span>
+                  {audioHealth && (
+                    <span className="text-[9px] text-zinc-400 shrink-0">
+                      {(audioHealth.sampleRate / 1000).toFixed(audioHealth.sampleRate % 1000 === 0 ? 0 : 1)}k{bluetoothDetected ? '·BT' : ''}
+                    </span>
+                  )}
+                </button>
+              )
+            )}
+            <div className="flex items-center gap-1 shrink-0">
+              {onCycleInputChannelMode && (
+                <button
+                  type="button"
+                  disabled={isRecording}
+                  onClick={onCycleInputChannelMode}
+                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold transition-all cursor-pointer disabled:opacity-45 ${
+                    inputChannelMode === 'stereo'
+                      ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
+                      : inputChannelMode === 'ch2'
+                      ? 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
+                      : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
+                  }`}
+                  title={isEn ? 'Input channel: CH1 (Mono) / CH2 (Mono) / Stereo' : 'Canal de entrada: CH1 (Mono) / CH2 (Mono) / Estéreo'}
+                >
+                  {channelLabel}
+                </button>
+              )}
+              {onToggleInputPreview && (
+                <button
+                  type="button"
+                  disabled={isRecording}
+                  onClick={onToggleInputPreview}
+                  className={`p-1 rounded-full transition-all cursor-pointer disabled:opacity-45 ${
+                    inputPreviewActive
+                      ? 'bg-emerald-500 text-black'
+                      : 'bg-zinc-800 text-zinc-300 hover:text-white'
+                  }`}
+                  title={
+                    isEn
+                      ? (inputPreviewActive ? 'Stop input level meter' : 'Test input level (Peak/RMS)')
+                      : (inputPreviewActive ? 'Detener medidor de entrada' : 'Probar nivel de entrada (Peak/RMS)')
+                  }
+                >
+                  <Activity className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Dynamic Peak + RMS Mic Level Meter when recording or testing input */}
+        {(isRecording || inputPreviewActive) && (
+          <div className="w-full max-w-[310px] mt-1.5 flex flex-col items-center gap-0.5 animate-in fade-in duration-200">
+            <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-zinc-950 border border-zinc-800">
               <div
-                className={`h-full transition-all duration-75 ${
+                className={`absolute inset-y-0 left-0 transition-all duration-75 ${
                   isSaturated
                     ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]'
-                    : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-emerald-400'
+                    : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500'
                 }`}
-                style={{ width: `${Math.min(100, Math.max(8, micLevel * 100))}%` }}
+                style={{ width: `${Math.min(100, Math.max(2, micLevel * 100))}%` }}
+              />
+              <div
+                className="absolute inset-y-0 left-0 bg-white/35 transition-all duration-75"
+                style={{ width: `${Math.min(100, Math.max(0, rmsLevel * 100))}%` }}
               />
             </div>
-            {isSaturated && (
-              <div className="text-center text-[9px] font-mono text-red-400 font-bold animate-pulse flex items-center justify-center gap-1">
-                <AlertTriangle className="w-2.5 h-2.5" />
-                <span>{t.player.saturating}</span>
-              </div>
-            )}
+            <div className="w-full flex items-center justify-between text-[9px] font-mono text-zinc-950/90 font-bold px-0.5">
+              <span>{channelLabel} · {peakDb <= -90 ? '-∞ dB' : `${Math.round(peakDb)} dBFS`}</span>
+              {isSaturated ? (
+                <span className="text-red-900 bg-red-300/90 px-1.5 rounded flex items-center gap-0.5 animate-pulse">
+                  <AlertTriangle className="w-2.5 h-2.5" />
+                  CLIP
+                </span>
+              ) : (
+                <span>{isRecording ? 'REC' : 'TEST'}</span>
+              )}
+            </div>
           </div>
         )}
       </div>

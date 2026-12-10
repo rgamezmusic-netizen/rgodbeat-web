@@ -210,9 +210,142 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     onMoveClipToTrackRef.current = onMoveClipToTrack;
   }, [onResizeClipEdge, onSetClipFades, onSetClipStretch, onMoveClipToTrack]);
 
+  // Playhead-anchored zoom so zooming in/out keeps your edit point right under your eyes
+  const applyZoom = React.useCallback((nextZoom: number) => {
+    const clamped = Math.max(0.5, Math.min(8, Math.round(nextZoom * 100) / 100));
+    const viewport = containerRef.current;
+    if (!viewport) {
+      setZoomLevel(clamped);
+      return;
+    }
+    const oldPxPerSec = 36 * zoomLevel;
+    const newPxPerSec = 36 * clamped;
+    const playheadSec = currentTimeRef.current;
+    const oldPlayheadX = trackHeaderWidth + TIMELINE_GUTTER + playheadSec * oldPxPerSec;
+    const playheadOffsetInView = oldPlayheadX - viewport.scrollLeft;
+    const isPlayheadInView =
+      playheadOffsetInView >= trackHeaderWidth && playheadOffsetInView <= viewport.clientWidth;
+
+    const anchorScreenX = isPlayheadInView
+      ? playheadOffsetInView
+      : trackHeaderWidth + (viewport.clientWidth - trackHeaderWidth) * 0.5;
+    const anchorSec = isPlayheadInView
+      ? playheadSec
+      : Math.max(0, (viewport.scrollLeft + anchorScreenX - trackHeaderWidth - TIMELINE_GUTTER) / oldPxPerSec);
+
+    setZoomLevel(clamped);
+    requestAnimationFrame(() => {
+      const vp = containerRef.current;
+      if (!vp) return;
+      const newAnchorX = trackHeaderWidth + TIMELINE_GUTTER + anchorSec * newPxPerSec;
+      vp.scrollLeft = Math.max(0, newAnchorX - anchorScreenX);
+    });
+  }, [zoomLevel, trackHeaderWidth]);
+
+  // Smooth Ctrl/Cmd + Wheel zoom on desktop trackpad/mouse & 2-finger pinch-to-zoom on mobile
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  useEffect(() => {
+    const viewport = containerRef.current;
+    if (!viewport) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.18 : 0.85;
+      applyZoom(zoomLevel * factor);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartRef.current = { dist: Math.hypot(dx, dy), zoom: zoomLevel };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartRef.current && pinchStartRef.current.dist > 10) {
+        if (e.cancelable) e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const scale = Math.hypot(dx, dy) / pinchStartRef.current.dist;
+        applyZoom(pinchStartRef.current.zoom * scale);
+      }
+    };
+
+    const onTouchEnd = () => {
+      pinchStartRef.current = null;
+    };
+
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true });
+    viewport.addEventListener('touchmove', onTouchMove, { passive: false });
+    viewport.addEventListener('touchend', onTouchEnd);
+    viewport.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('touchstart', onTouchStart);
+      viewport.removeEventListener('touchmove', onTouchMove);
+      viewport.removeEventListener('touchend', onTouchEnd);
+      viewport.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [applyZoom, zoomLevel]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.altKey) setIsAltPressed(true);
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      );
+      if (isTyping || isRecording) return;
+
+      const selectedTrackObj = tracks.find((t) => t.id === selectedTrackId);
+      const clips = selectedTrackObj ? getTrackClips(selectedTrackObj) : [];
+      const clip = clips.find((c) => c.id === selectedClipId) || clips[clips.length - 1];
+
+      // S: Slice selected clip at playhead
+      if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && onSplitTake && clip) {
+        if (currentTime > clip.startBeatOffset && currentTime < clip.startBeatOffset + clip.duration) {
+          e.preventDefault();
+          onSplitTake(selectedTrackId, clip.id, currentTime);
+        }
+        return;
+      }
+
+      // L: Toggle lock on selected clip
+      if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && onToggleLockTake && clip) {
+        e.preventDefault();
+        onToggleLockTake(selectedTrackId, clip.id);
+        return;
+      }
+
+      // ArrowLeft / ArrowRight: Micro-nudge selected unlocked clip (±10ms, or ±50ms with Shift)
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey && !e.ctrlKey && clip && !clip.isLocked) {
+        e.preventDefault();
+        const stepSec = e.shiftKey ? 0.05 : 0.01;
+        const delta = e.key === 'ArrowRight' ? stepSec : -stepSec;
+        const nextOffset = Math.max(0, Math.round((clip.startBeatOffset + delta) * 1000) / 1000);
+        onMoveTake(selectedTrackId, nextOffset, clip.id, true);
+        return;
+      }
+
+      // Backspace / Delete: Delete selected unlocked clip
+      if ((e.key === 'Backspace' || e.key === 'Delete') && clip && !clip.isLocked) {
+        e.preventDefault();
+        onDeleteTake(selectedTrackId, clip.id);
+        return;
+      }
+
+      // Cmd/Ctrl + = / -: Zoom anchored at playhead
+      if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) {
+        e.preventDefault();
+        applyZoom(zoomLevel + 0.5);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === '-') {
+        e.preventDefault();
+        applyZoom(zoomLevel - 0.35);
+      }
     };
     const handleKeyUp = (e: KeyboardEvent) => {
       if (!e.altKey) setIsAltPressed(false);
@@ -223,7 +356,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, []);
+  }, [isRecording, tracks, selectedTrackId, selectedClipId, currentTime, onSplitTake, onToggleLockTake, onMoveTake, onDeleteTake, applyZoom, zoomLevel]);
 
   const handleEdgeMouseDown = (
     e: React.MouseEvent | React.TouchEvent,
@@ -986,23 +1119,100 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             {snapToBeat ? 'AJUSTE: BEAT' : 'AJUSTE: LIBRE'}
           </button>
           <button
-            onClick={() => setZoomLevel((prev) => Math.max(0.6, prev - 0.25))}
-            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 transition-all"
-            title="Reducir zoom"
+            onClick={() => applyZoom(zoomLevel - 0.35)}
+            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 transition-all cursor-pointer"
+            title="Reducir zoom (Ctrl/Cmd -)"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="text-[10px] font-mono text-zinc-400 w-8 text-center hidden sm:inline">
-            {Math.round(zoomLevel * 100)}%
-          </span>
           <button
-            onClick={() => setZoomLevel((prev) => Math.min(8, prev + 0.5))}
-            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 transition-all"
-            title="Aumentar zoom"
+            type="button"
+            onClick={() => applyZoom(1)}
+            className="text-[10px] font-mono text-zinc-300 hover:text-amber-300 w-9 text-center hidden sm:inline cursor-pointer"
+            title="Restablecer zoom al 100%"
+          >
+            {Math.round(zoomLevel * 100)}%
+          </button>
+          <button
+            onClick={() => applyZoom(zoomLevel + 0.5)}
+            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 transition-all cursor-pointer"
+            title="Aumentar zoom (Ctrl/Cmd +)"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
         </div>
+      </div>
+
+      {/* Minimalist Musical Position HUD & Quick Selected Clip Inspector Bar */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-xl bg-zinc-900/80 border border-zinc-800/90 text-[11px] font-mono">
+        <div className="flex items-center gap-2 text-zinc-300 tabular-nums">
+          <span className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-amber-300 font-bold">
+            BAR {Math.floor(currentTime / secPerBar) + 1}.{Math.floor((currentTime % secPerBar) / secPerBeat) + 1}
+          </span>
+          <span className="text-zinc-400">
+            {formatTime(currentTime)}
+          </span>
+          <span className="text-zinc-600 hidden sm:inline">· {Math.round(bpm)} BPM</span>
+        </div>
+
+        {activeSelectedClip && !isRecording ? (
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[10px] text-zinc-400 mr-1 hidden md:inline">
+              {selectedTrackName} · {activeSelectedClip.duration.toFixed(1)}s
+            </span>
+            <button
+              type="button"
+              disabled={Boolean(activeSelectedClip.isLocked)}
+              onClick={() => {
+                const nextOffset = Math.max(0, Math.round((activeSelectedClip.startBeatOffset - 0.01) * 1000) / 1000);
+                onMoveTake(selectedTrackId, nextOffset, activeSelectedClip.id, true);
+              }}
+              className="px-2 py-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 disabled:opacity-35 cursor-pointer active:scale-95 transition-all"
+              title="Adelantar clip 10 ms (Flecha izquierda)"
+            >
+              -10ms
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(activeSelectedClip.isLocked)}
+              onClick={() => {
+                const nextOffset = Math.round((activeSelectedClip.startBeatOffset + 0.01) * 1000) / 1000;
+                onMoveTake(selectedTrackId, nextOffset, activeSelectedClip.id, true);
+              }}
+              className="px-2 py-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 disabled:opacity-35 cursor-pointer active:scale-95 transition-all"
+              title="Atrasar clip 10 ms (Flecha derecha)"
+            >
+              +10ms
+            </button>
+            {onToggleLockTake && (
+              <button
+                type="button"
+                onClick={() => onToggleLockTake(selectedTrackId, activeSelectedClip.id)}
+                className={`p-1 rounded-md border transition-all cursor-pointer ${
+                  activeSelectedClip.isLocked
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                    : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
+                }`}
+                title={activeSelectedClip.isLocked ? 'Desbloquear clip (L)' : 'Bloquear clip (L)'}
+              >
+                {activeSelectedClip.isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={Boolean(activeSelectedClip.isLocked)}
+              onClick={() => onDeleteTake(selectedTrackId, activeSelectedClip.id)}
+              className="p-1 rounded-md bg-zinc-800 hover:bg-red-950/60 text-zinc-400 hover:text-red-300 border border-zinc-700 hover:border-red-500/40 disabled:opacity-35 cursor-pointer transition-all"
+              title="Eliminar clip seleccionado (Supr)"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          <span className="text-[10px] text-zinc-500 hidden sm:inline">
+            Atajos: S cortar · ←/→ mover 10ms · Ctrl+rueda zoom
+          </span>
+        )}
       </div>
 
       {/* Main Multitrack Canvas Window - Only this section scrolls tracks */}

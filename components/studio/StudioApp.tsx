@@ -70,6 +70,19 @@ import { getCatalogBeatId } from '@/lib/studio/audio/catalogBeat';
 import { CountInOverlay } from './CountInOverlay';
 import { useStudioVisualMode } from '@/hooks/useStudioVisualMode';
 import { maintainScreenWakeLock } from '@/lib/browser/screen-wake-lock';
+import {
+  enumerateAudioDevices,
+  findBestExternalInterface,
+  isLikelyBluetoothLabel,
+  isLikelyExternalInterfaceLabel,
+  loadAudioHardwareConfig,
+  saveAudioHardwareConfig,
+  subscribeAudioDeviceChanges,
+  type AudioDeviceInfo,
+  type AudioHardwareConfig,
+  type AudioHealthStatus,
+  type InputChannelMode,
+} from '@/lib/studio/audio/audioDevices';
 import { SignatureCollageBackdrop } from './SignatureCollageBackdrop';
 import {
   saveUserChannelFXTemplate,
@@ -339,17 +352,238 @@ export default function App() {
   const [bluetoothSyncEnabled, setBluetoothSyncEnabled] = useState<boolean>(false);
   const [bluetoothOffsetMs] = useState<number>(185);
 
+  // Audio Hardware / External Interface state (Apollo Twin X, Scarlett, Behringer, etc.)
+  const [audioHardwareConfig, setAudioHardwareConfig] = useState<AudioHardwareConfig>(() => loadAudioHardwareConfig());
+  const [audioInputDevices, setAudioInputDevices] = useState<AudioDeviceInfo[]>([]);
+  const [audioOutputDevices, setAudioOutputDevices] = useState<AudioDeviceInfo[]>([]);
+  const [hasAudioDeviceLabels, setHasAudioDeviceLabels] = useState<boolean>(false);
+  const [inputPreviewActive, setInputPreviewActive] = useState<boolean>(false);
+  const [bluetoothDetected, setBluetoothDetected] = useState<boolean>(false);
+  const [audioHealth, setAudioHealth] = useState<AudioHealthStatus>({
+    state: 'idle',
+    sampleRate: 48000,
+    interruptionReason: null,
+  });
+
+  const lastAnnouncedDeviceRef = useRef<string>('');
+  const showToastRef = useRef<((text: string, type?: 'info' | 'success' | 'error') => void) | null>(null);
+  const refreshAudioDevices = useCallback(async (requestPermission = false, notifyOnChange = false) => {
+    if (requestPermission && typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const tempStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            channelCount: { ideal: 2 },
+          },
+        });
+        tempStream.getTracks().forEach((t) => t.stop());
+      } catch {
+        // Permission denied or unavailable; still enumerate whatever browser exposes
+      }
+    }
+    const { inputs, outputs, hasLabels } = await enumerateAudioDevices();
+    setAudioInputDevices(inputs);
+    setAudioOutputDevices(outputs);
+    setHasAudioDeviceLabels(hasLabels);
+
+    const bestExternal = hasLabels ? findBestExternalInterface(inputs, outputs) : null;
+    const btActive = hasLabels && !bestExternal && (
+      inputs.some((d) => isLikelyBluetoothLabel(d.label)) ||
+      outputs.some((d) => isLikelyBluetoothLabel(d.label))
+    );
+    setBluetoothDetected(btActive);
+    let toastMessage: string | null = null;
+
+    setAudioHardwareConfig((prev) => {
+      const next = { ...prev };
+      let changed = false;
+
+      // 1. If previously selected device was unplugged, fall back cleanly
+      const inputStillPresent = !next.inputDeviceId || inputs.some((d) => d.deviceId === next.inputDeviceId);
+      const outputStillPresent = !next.outputDeviceId || outputs.some((d) => d.deviceId === next.outputDeviceId);
+      if (!inputStillPresent) {
+        next.inputDeviceId = '';
+        next.manualDeviceSelection = false;
+        next.proInterfaceMode = false;
+        changed = true;
+        if (notifyOnChange) {
+          toastMessage = 'Interfaz desconectada — usando entrada predeterminada del sistema.';
+        }
+      }
+      if (!outputStillPresent) {
+        next.outputDeviceId = '';
+        changed = true;
+      }
+
+      // 2. Auto-configure external interface (Apollo Twin X, Scarlett, Behringer, etc.)
+      //    when no manual override is active (on entry, after permission, or on hot-plug)
+      if (bestExternal && (!next.manualDeviceSelection || !next.inputDeviceId)) {
+        if (next.inputDeviceId !== bestExternal.input.deviceId) {
+          next.inputDeviceId = bestExternal.input.deviceId;
+          next.proInterfaceMode = true;
+          changed = true;
+          if (lastAnnouncedDeviceRef.current !== bestExternal.input.deviceId) {
+            lastAnnouncedDeviceRef.current = bestExternal.input.deviceId;
+            toastMessage = `Interfaz lista: ${bestExternal.input.label} (CH 1 Mono · 0 dB)`;
+          }
+        }
+        if (bestExternal.output && !next.manualDeviceSelection && next.outputDeviceId !== bestExternal.output.deviceId) {
+          next.outputDeviceId = bestExternal.output.deviceId;
+          changed = true;
+        }
+      }
+
+      if (!changed) return prev;
+      saveAudioHardwareConfig(next);
+      return next;
+    });
+
+    if (toastMessage) {
+      showToastRef.current?.(toastMessage, 'info');
+    }
+  }, []);
+
+  useEffect(() => {
+    const initialTimer = setTimeout(() => {
+      void refreshAudioDevices(false, false);
+    }, 0);
+    const unsubscribe = subscribeAudioDeviceChanges(() => {
+      void refreshAudioDevices(false, true);
+    });
+    return () => {
+      clearTimeout(initialTimer);
+      unsubscribe();
+    };
+  }, [refreshAudioDevices]);
+
+  // Auto-recover AudioContext when returning from a phone call, Siri, or OS audio interruption
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden || !engine) return;
+      if (audioHealth.state === 'interrupted' || audioHealth.interruptionReason !== null) {
+        void engine.recoverAudioSession().then((ok) => {
+          if (ok) {
+            void refreshAudioDevices(false, false);
+          }
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [engine, audioHealth.state, audioHealth.interruptionReason, refreshAudioDevices]);
+
+  const handleRecoverAudio = useCallback(async () => {
+    if (!engine) return;
+    const ok = await engine.recoverAudioSession();
+    void refreshAudioDevices(false, false);
+    if (ok) {
+      showToastRef.current?.('Audio reanudado correctamente.', 'success');
+    }
+  }, [engine, refreshAudioDevices]);
+
+  const handleCalibrateLatency = useCallback(async () => {
+    if (!engine) {
+      return { ok: false, measuredRoundTripMs: 0, recommendedOffsetMs: 0, pulsesDetected: 0, reason: 'unavailable' as const };
+    }
+    const result = await engine.calibrateRoundTripLatency();
+    if (result.ok) {
+      setBluetoothSyncEnabled(false);
+      setAudioHardwareConfig((prev) => {
+        const next: AudioHardwareConfig = {
+          ...prev,
+          latencyOffsetMs: result.recommendedOffsetMs,
+          autoLatencyCompensation: false,
+        };
+        saveAudioHardwareConfig(next);
+        return next;
+      });
+      engine.setAutoLatencyCompensation(false);
+      engine.setLatencyCompensation(result.recommendedOffsetMs);
+      showToastRef.current?.(`Latencia calibrada: ${result.recommendedOffsetMs} ms`, 'success');
+    }
+    return result;
+  }, [engine]);
+
+  useEffect(() => {
+    if (!engine) return;
+    void engine.setInputDevice(audioHardwareConfig.inputDeviceId);
+    void engine.setOutputDevice(audioHardwareConfig.outputDeviceId);
+    engine.setInputChannelMode(audioHardwareConfig.channelMode);
+    engine.setProInterfaceMode(audioHardwareConfig.proInterfaceMode);
+    engine.setAutoLatencyCompensation(audioHardwareConfig.autoLatencyCompensation);
+    if (!bluetoothSyncEnabled) {
+      engine.setLatencyCompensation(audioHardwareConfig.latencyOffsetMs);
+    }
+  }, [engine, audioHardwareConfig, bluetoothSyncEnabled]);
+
+  const handleUpdateAudioHardware = useCallback((patch: Partial<AudioHardwareConfig>) => {
+    if (isRecordingRef.current && (patch.inputDeviceId !== undefined || patch.channelMode !== undefined || patch.proInterfaceMode !== undefined)) {
+      return;
+    }
+    setAudioHardwareConfig((prev) => {
+      const next: AudioHardwareConfig = { ...prev, ...patch };
+      if (patch.inputDeviceId !== undefined || patch.outputDeviceId !== undefined) {
+        if (patch.manualDeviceSelection === undefined) {
+          // Choosing a specific device locks manual selection; choosing '' returns to auto-detect
+          next.manualDeviceSelection = Boolean(next.inputDeviceId);
+        }
+      }
+      if (patch.inputDeviceId !== undefined && patch.proInterfaceMode === undefined) {
+        const picked = audioInputDevices.find((d) => d.deviceId === patch.inputDeviceId);
+        next.proInterfaceMode = Boolean(picked && isLikelyExternalInterfaceLabel(picked.label));
+      }
+      saveAudioHardwareConfig(next);
+      return next;
+    });
+  }, [audioInputDevices]);
+
+  const handleCycleInputChannelMode = () => {
+    if (isRecordingRef.current) return;
+    const order: InputChannelMode[] = ['ch1', 'ch2', 'stereo'];
+    const nextMode = order[(order.indexOf(audioHardwareConfig.channelMode) + 1) % order.length];
+    handleUpdateAudioHardware({ channelMode: nextMode });
+    const label = nextMode === 'ch1' ? 'CH 1 (Mono)' : nextMode === 'ch2' ? 'CH 2 (Mono)' : 'CH 1+2 (Estéreo)';
+    showToast(`Canal de entrada: ${label}`, 'info');
+  };
+
+  const handleToggleInputPreview = useCallback(async () => {
+    if (!engine || isRecordingRef.current) return;
+    if (inputPreviewActive) {
+      engine.stopInputPreview();
+      setInputPreviewActive(false);
+      return;
+    }
+    const started = await engine.startInputPreview();
+    setInputPreviewActive(started);
+    if (started && !hasAudioDeviceLabels) {
+      void refreshAudioDevices(false);
+    }
+  }, [engine, inputPreviewActive, hasAudioDeviceLabels, refreshAudioDevices]);
+
+  const activeInputLabel = (() => {
+    if (audioHardwareConfig.inputDeviceId) {
+      const found = audioInputDevices.find((d) => d.deviceId === audioHardwareConfig.inputDeviceId);
+      if (found?.label) return found.label;
+    }
+    if (hasAudioDeviceLabels && audioInputDevices[0]?.label) {
+      return audioInputDevices[0].label;
+    }
+    return undefined;
+  })();
+
   const handleToggleBluetoothSync = () => {
     if (isRecordingRef.current) return;
     const nextState = !bluetoothSyncEnabled;
     setBluetoothSyncEnabled(nextState);
     if (engine) {
-      engine.setLatencyCompensation(nextState ? -bluetoothOffsetMs : -25);
+      engine.setLatencyCompensation(nextState ? -bluetoothOffsetMs : audioHardwareConfig.latencyOffsetMs);
     }
     showToast(
       nextState
         ? `Compensación Bluetooth: -${bluetoothOffsetMs}ms. Es un ajuste fijo; el retraso puede variar según tus audífonos.`
-        : '🎧 Modo normal (Cable / Altavoz). Compensación estándar activa (-25ms).',
+        : `🎧 Modo normal (Cable / Interfaz). Compensación activa (${audioHardwareConfig.latencyOffsetMs}ms).`,
       'info'
     );
   };
@@ -699,6 +933,9 @@ export default function App() {
       setToastMessage(null);
     }, Math.min(10000, Math.max(4500, text.length * 45)));
   }, []);
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
   const handleToggleMonitoring = useCallback(() => {
     const next = !monitoringEnabled;
@@ -1026,6 +1263,9 @@ export default function App() {
     const audioEngine = new AudioEngine({
       onTimeUpdate: (time) => {
         setCurrentTime(time);
+      },
+      onAudioStateChange: (status) => {
+        if (!cancelled) setAudioHealth(status);
       },
       onPlaybackEnded: () => {
         setIsPlaying(false);
@@ -2051,6 +2291,9 @@ export default function App() {
     // Ask for microphone access immediately from the REC click. Waiting for the
     // IndexedDB safety snapshot first can delay or suppress the browser prompt.
     const microphoneReady = await engine.prepareMicrophone();
+    if (microphoneReady && !hasAudioDeviceLabels) {
+      void refreshAudioDevices(false, false);
+    }
     if (preparation !== recordingPreparationRef.current || !isRecordingRef.current) {
       engine.releaseMicrophone();
       return;
@@ -3419,6 +3662,19 @@ export default function App() {
               onTogglePhoneMic={handleTogglePhoneMic}
               getMicLevel={() => (engine ? engine.getMicInputLevel() : 0)}
               getMicStatus={() => (engine ? engine.getMicInputStatus() : { level: 0, isSaturated: false, gainReductionDb: 0 })}
+              getInputMeter={() => (engine ? engine.getInputMeter() : { peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false })}
+              inputChannelMode={audioHardwareConfig.channelMode}
+              onCycleInputChannelMode={handleCycleInputChannelMode}
+              inputPreviewActive={inputPreviewActive}
+              onToggleInputPreview={() => void handleToggleInputPreview()}
+              activeInputLabel={activeInputLabel}
+              audioHealth={audioHealth}
+              bluetoothDetected={bluetoothDetected}
+              onRecoverAudio={() => void handleRecoverAudio()}
+              onOpenAudioSettings={() => {
+                void refreshAudioDevices(false);
+                setShowAppSettings(true);
+              }}
               onChangeBpm={(newBpm) => {
                 if (currentBeat) {
                   const updated = { ...currentBeat, bpm: newBpm };
@@ -3684,6 +3940,20 @@ export default function App() {
         busyReason={isRecording ? 'Termina la grabación antes de limpiar.'
           : isPlaying ? 'Pausa la reproducción antes de limpiar.'
           : isLoadingCloud || isOpeningDeviceProject || isStartingNewProject || !isStartupResolved ? 'Espera a que el proyecto esté listo antes de limpiar.' : null}
+        audioHardwareConfig={audioHardwareConfig}
+        audioInputDevices={audioInputDevices}
+        audioOutputDevices={audioOutputDevices}
+        hasAudioDeviceLabels={hasAudioDeviceLabels}
+        onRefreshAudioDevices={refreshAudioDevices}
+        onUpdateAudioHardware={handleUpdateAudioHardware}
+        monitoringEnabled={monitoringEnabled}
+        onToggleMonitoring={handleToggleMonitoring}
+        inputPreviewActive={inputPreviewActive}
+        onToggleInputPreview={() => void handleToggleInputPreview()}
+        getInputMeter={() => (engine ? engine.getInputMeter() : { peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false })}
+        latencyTelemetry={engine ? engine.getHardwareLatencyInfo() : null}
+        onCalibrateLatency={handleCalibrateLatency}
+        isRecording={isRecording}
         onClose={() => setShowAppSettings(false)} />}
 
     </div>

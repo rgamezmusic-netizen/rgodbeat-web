@@ -1,11 +1,16 @@
 /* global AudioWorkletProcessor, currentFrame, registerProcessor */
-// PCM capture runs on the audio thread. No microphone audio is sent to speakers.
+// PCM capture runs on the audio thread. Supports mono (1 ch) and stereo (2 ch)
+// cleanly without blocking the main thread. No microphone audio is sent to speakers.
 class StudioPCMRecorder extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
+    const requestedChannels = options?.processorOptions?.channels === 2 ? 2 : 1;
+    this.channels = requestedChannels;
     this.recording = false;
     this.startFrame = Infinity;
-    this.chunk = new Float32Array(4096);
+    this.chunkSize = 4096;
+    this.chunkL = new Float32Array(this.chunkSize);
+    this.chunkR = requestedChannels === 2 ? new Float32Array(this.chunkSize) : null;
     this.length = 0;
     this.firstFrame = 0;
     this.port.onmessage = ({ data }) => {
@@ -23,23 +28,40 @@ class StudioPCMRecorder extends AudioWorkletProcessor {
 
   flush() {
     if (!this.length) return;
-    const samples = this.chunk.slice(0, this.length);
-    this.port.postMessage({ type: 'chunk', samples, frame: this.firstFrame }, [samples.buffer]);
+    const samplesL = this.chunkL.slice(0, this.length);
+    if (this.channels === 2 && this.chunkR) {
+      const samplesR = this.chunkR.slice(0, this.length);
+      this.port.postMessage(
+        { type: 'chunk', samples: samplesL, samplesR, frame: this.firstFrame },
+        [samplesL.buffer, samplesR.buffer]
+      );
+    } else {
+      this.port.postMessage(
+        { type: 'chunk', samples: samplesL, frame: this.firstFrame },
+        [samplesL.buffer]
+      );
+    }
     this.length = 0;
   }
 
   process(inputs, outputs) {
     for (const output of outputs) for (const channel of output) channel.fill(0);
-    const input = inputs[0]?.[0];
+    const inputBus = inputs[0];
+    const inputL = inputBus?.[0];
+    const inputR = this.channels === 2 ? (inputBus?.[1] || inputL) : null;
     if (!this.recording) return true;
     // A missing input block is silence on the capture timeline, never a time cut.
-    const length = input?.length ?? outputs[0]?.[0]?.length ?? 0;
+    const length = inputL?.length ?? outputs[0]?.[0]?.length ?? 0;
     for (let i = 0; i < length; i++) {
       const frame = currentFrame + i;
       if (frame < this.startFrame) continue;
       if (!this.length) this.firstFrame = frame;
-      this.chunk[this.length++] = input ? input[i] : 0;
-      if (this.length === this.chunk.length) this.flush();
+      this.chunkL[this.length] = inputL ? inputL[i] : 0;
+      if (this.channels === 2 && this.chunkR) {
+        this.chunkR[this.length] = inputR ? inputR[i] : 0;
+      }
+      this.length++;
+      if (this.length === this.chunkSize) this.flush();
     }
     return true;
   }
