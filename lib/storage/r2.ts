@@ -17,10 +17,19 @@ const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID?.trim();
 const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID?.trim();
 const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim();
 export const R2_BUCKET_NAME = process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim() || "rgodbeat-masters";
-export const R2_PUBLIC_URL = process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() || "";
+export const R2_PUBLIC_BUCKET_NAME = process.env.CLOUDFLARE_R2_PUBLIC_BUCKET_NAME?.trim() || "rgodbeat-public";
+export const R2_PUBLIC_URL = (
+  process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+  process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+  ""
+).replace(/\/+$/, "");
 
 export function isR2Configured(): boolean {
   return Boolean(accountId && accessKeyId && secretAccessKey);
+}
+
+export function isR2PublicConfigured(): boolean {
+  return isR2Configured() && Boolean(R2_PUBLIC_URL);
 }
 
 let s3ClientInstance: S3Client | null = null;
@@ -88,6 +97,32 @@ export async function uploadToR2(params: {
   } catch (err: unknown) {
     console.error("[R2 Storage] Upload error:", err);
     return { success: false, key: params.key, error: err instanceof Error ? err.message : "Upload failed" };
+  }
+}
+
+/**
+ * Generates a time-limited cryptographically signed PUT URL for direct browser uploads to Cloudflare R2.
+ */
+export async function getR2SignedUploadUrl(
+  key: string,
+  contentType: string,
+  expiresInSeconds: number = 900,
+  bucket?: string
+): Promise<string | null> {
+  const client = getR2Client();
+  if (!client) return null;
+
+  try {
+    const command = new PutObjectCommand({
+      Bucket: bucket || R2_BUCKET_NAME,
+      Key: key,
+      ContentType: contentType,
+    });
+
+    return await getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+  } catch (err) {
+    console.error("[R2 Storage] Error generating signed upload URL:", err);
+    return null;
   }
 }
 

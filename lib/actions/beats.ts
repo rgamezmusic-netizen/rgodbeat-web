@@ -13,7 +13,13 @@ import {
   PRIVATE_STORAGE_BUCKET,
   getPrivateBeatWavPath,
 } from "@/lib/storage/private";
-import { isR2Configured, uploadToR2 } from "@/lib/storage/r2";
+import {
+  R2_PUBLIC_BUCKET_NAME,
+  getR2SignedUploadUrl,
+  isR2Configured,
+  isR2PublicConfigured,
+  uploadToR2,
+} from "@/lib/storage/r2";
 import { convertWavBufferToMp3 } from "@/lib/audio/converter";
 
 export interface CreateBeatResponse {
@@ -80,6 +86,7 @@ export interface PrepareUploadResponse {
   error?: string;
   beatId?: string;
   cover?: UploadUrlTarget;
+  coverOriginal?: UploadUrlTarget;
   preview?: UploadUrlTarget;
   wav?: UploadUrlTarget;
 }
@@ -91,6 +98,7 @@ export interface PrepareUploadResponse {
 export async function getBeatUploadUrlsAction(params: {
   beatId?: string;
   coverExt?: string;
+  originalCoverExt?: string;
   hasPreview?: boolean;
   wavFileName?: string;
 }): Promise<PrepareUploadResponse> {
@@ -103,52 +111,96 @@ export async function getBeatUploadUrlsAction(params: {
   const beatId = params.beatId || crypto.randomUUID();
 
   let cover: UploadUrlTarget | undefined;
+  let coverOriginal: UploadUrlTarget | undefined;
   let preview: UploadUrlTarget | undefined;
   let wav: UploadUrlTarget | undefined;
 
+  const useR2Public = isR2PublicConfigured();
+  const useR2Private = isR2Configured();
+
   try {
     if (params.coverExt) {
-      const ext = (params.coverExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg") as "jpg" | "png" | "webp";
+      const ext = (params.coverExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "webp") as "jpg" | "png" | "webp";
       const path = getPublicCoverPath(beatId, ext);
-      const { data, error } = await supabase.storage
-        .from(PUBLIC_STORAGE_BUCKET)
-        .createSignedUploadUrl(path, { upsert: true });
+      const mime = ext === "webp" ? "image/webp" : ext === "png" ? "image/png" : "image/jpeg";
+      if (useR2Public) {
+        const signedUrl = await getR2SignedUploadUrl(path, mime, 900, R2_PUBLIC_BUCKET_NAME);
+        if (!signedUrl) throw new Error("Failed to generate R2 upload URL for cover.");
+        cover = { signedUrl, path: `r2:${path}` };
+      } else {
+        const { data, error } = await supabase.storage
+          .from(PUBLIC_STORAGE_BUCKET)
+          .createSignedUploadUrl(path, { upsert: true });
 
-      if (error || !data) {
-        throw new Error(`Failed to generate upload URL for cover: ${error?.message}`);
+        if (error || !data) {
+          throw new Error(`Failed to generate upload URL for cover: ${error?.message}`);
+        }
+        cover = { signedUrl: data.signedUrl, path };
       }
-      cover = { signedUrl: data.signedUrl, path };
+    }
+
+    if (params.originalCoverExt) {
+      const origExt = params.originalCoverExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const origPath = `beats/${beatId}/cover-original.${origExt}`;
+      const origMime = origExt === "webp" ? "image/webp" : origExt === "png" ? "image/png" : "image/jpeg";
+      if (useR2Private) {
+        const signedUrl = await getR2SignedUploadUrl(origPath, origMime);
+        if (!signedUrl) throw new Error("Failed to generate R2 upload URL for original cover archive.");
+        coverOriginal = { signedUrl, path: `r2:${origPath}` };
+      } else {
+        const { data, error } = await supabase.storage
+          .from(PRIVATE_STORAGE_BUCKET)
+          .createSignedUploadUrl(origPath, { upsert: true });
+
+        if (error || !data) {
+          throw new Error(`Failed to generate upload URL for original cover archive: ${error?.message}`);
+        }
+        coverOriginal = { signedUrl: data.signedUrl, path: origPath };
+      }
     }
 
     if (params.hasPreview) {
       const path = getPublicPreviewPath(beatId);
-      const { data, error } = await supabase.storage
-        .from(PUBLIC_STORAGE_BUCKET)
-        .createSignedUploadUrl(path, { upsert: true });
+      if (useR2Public) {
+        const signedUrl = await getR2SignedUploadUrl(path, "audio/mpeg", 900, R2_PUBLIC_BUCKET_NAME);
+        if (!signedUrl) throw new Error("Failed to generate R2 upload URL for preview.");
+        preview = { signedUrl, path: `r2:${path}` };
+      } else {
+        const { data, error } = await supabase.storage
+          .from(PUBLIC_STORAGE_BUCKET)
+          .createSignedUploadUrl(path, { upsert: true });
 
-      if (error || !data) {
-        throw new Error(`Failed to generate upload URL for preview: ${error?.message}`);
+        if (error || !data) {
+          throw new Error(`Failed to generate upload URL for preview: ${error?.message}`);
+        }
+        preview = { signedUrl: data.signedUrl, path };
       }
-      preview = { signedUrl: data.signedUrl, path };
     }
 
     if (params.wavFileName) {
       const cleanWavName = params.wavFileName.replace(/[^a-zA-Z0-9._-]/g, "_");
       const path = getPrivateBeatWavPath(beatId, cleanWavName);
-      const { data, error } = await supabase.storage
-        .from(PRIVATE_STORAGE_BUCKET)
-        .createSignedUploadUrl(path, { upsert: true });
+      if (useR2Private) {
+        const signedUrl = await getR2SignedUploadUrl(path, "audio/wav");
+        if (!signedUrl) throw new Error("Failed to generate R2 upload URL for WAV.");
+        wav = { signedUrl, path: `r2:${path}` };
+      } else {
+        const { data, error } = await supabase.storage
+          .from(PRIVATE_STORAGE_BUCKET)
+          .createSignedUploadUrl(path, { upsert: true });
 
-      if (error || !data) {
-        throw new Error(`Failed to generate upload URL for WAV: ${error?.message}`);
+        if (error || !data) {
+          throw new Error(`Failed to generate upload URL for WAV: ${error?.message}`);
+        }
+        wav = { signedUrl: data.signedUrl, path };
       }
-      wav = { signedUrl: data.signedUrl, path };
     }
 
     return {
       success: true,
       beatId,
       cover,
+      coverOriginal,
       preview,
       wav,
     };

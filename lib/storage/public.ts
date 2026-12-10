@@ -22,31 +22,53 @@ export function getPublicPreviewPath(beatId: string): string {
 
 /**
  * Validates that a storage path follows the expected public conventions and prevents traversal.
+ * Supports both legacy Supabase paths ("covers/...", "previews/...") and Cloudflare R2 paths ("r2:covers/...", "r2:previews/...").
  */
 export function validatePublicPath(path: string | null | undefined): boolean {
   if (!path || typeof path !== "string") return false;
   const normalized = path.trim().replace(/\\/g, "/");
+  const stripped = normalized.startsWith("r2:") ? normalized.slice(3) : normalized;
 
   // Prevent directory traversal attacks
-  if (normalized.includes("..") || normalized.startsWith("/")) return false;
+  if (stripped.includes("..") || stripped.startsWith("/")) return false;
 
-  return normalized.startsWith("covers/") || normalized.startsWith("previews/");
+  return stripped.startsWith("covers/") || stripped.startsWith("previews/");
 }
 
 /**
- * Generates a public CDN URL from a stored relative path in 'rgodbeat-public'.
- * If path is empty, null, or invalid, returns null.
+ * Generates a public CDN URL from a stored relative path.
+ * - "r2:covers/..." or "r2:previews/..." resolves against Cloudflare R2 public URL (0 egress cost).
+ * - Legacy "covers/..." or "previews/..." resolves against Supabase Storage ('rgodbeat-public').
  */
 export function getPublicStorageUrl(path: string | null | undefined): string | null {
   if (!path || typeof path !== "string") return null;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  if (!supabaseUrl) return null;
-  const cleanPath = path.trim().replace(/^\/+/, "");
+  const trimmed = path.trim();
 
-  if (!validatePublicPath(cleanPath)) {
+  if (!validatePublicPath(trimmed)) {
     // If not a standard public path, return null to protect architecture
     return null;
   }
+
+  if (trimmed.startsWith("r2:")) {
+    const r2Base = (
+      process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+      process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+      ""
+    ).replace(/\/+$/, "");
+    if (!r2Base) return null;
+    const key = trimmed.slice(3).replace(/^\/+/, "");
+    try {
+      const base = new URL(r2Base);
+      if (base.protocol !== "https:" && base.protocol !== "http:") return null;
+      return new URL(`/${key}`, base).toString();
+    } catch {
+      return null;
+    }
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!supabaseUrl) return null;
+  const cleanPath = trimmed.replace(/^\/+/, "");
 
   try {
     const base = new URL(supabaseUrl);

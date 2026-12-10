@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { updateBeatDirectAction, deleteBeatAction, getBeatUploadUrlsAction } from "@/lib/actions/beats";
 import { uploadFileToSignedUrl } from "@/lib/storage/upload-client";
+import { optimizeCoverForWeb, formatBytesCompact } from "@/lib/storage/cover-optimizer";
 import { formatCurrency } from "@/lib/utils";
 import type { BeatEditData } from "@/types";
 import { getBeatMoodSuggestions } from "@/lib/data/beatMoodSuggestions";
@@ -172,13 +173,21 @@ export function EditBeatForm({ beat, categories, licenseTypes }: EditBeatFormPro
         }
 
         if (hasNewCover || hasNewPreview || hasNewWav) {
-          const coverExt = coverState.file
+          let optimizedCover: Awaited<ReturnType<typeof optimizeCoverForWeb>> | null = null;
+          const originalCoverExt = coverState.file
             ? (coverState.file.name.split(".").pop()?.toLowerCase() || "jpg")
             : undefined;
+          if (coverState.file) {
+            setProgressStatus("Optimizing replacement cover for web (800px WebP)...");
+            optimizedCover = await optimizeCoverForWeb(coverState.file);
+          }
+
+          const coverExt = optimizedCover ? optimizedCover.ext : originalCoverExt;
 
           const uploadUrlsRes = await getBeatUploadUrlsAction({
             beatId: beat.id,
             coverExt,
+            originalCoverExt,
             hasPreview: hasNewPreview,
             wavFileName: wavState.file ? wavState.file.name : undefined,
           });
@@ -188,14 +197,29 @@ export function EditBeatForm({ beat, categories, licenseTypes }: EditBeatFormPro
           }
 
           if (coverState.file && uploadUrlsRes.cover) {
-            setProgressStatus("Uploading replacement cover artwork...");
+            const webCoverFile = optimizedCover ? optimizedCover.webFile : coverState.file;
+            const webCoverType = optimizedCover ? optimizedCover.contentType : (coverState.file.type || "image/jpeg");
+            const savingsLabel = optimizedCover
+              ? ` (${formatBytesCompact(optimizedCover.originalBytes)} → ${formatBytesCompact(optimizedCover.optimizedBytes)})`
+              : "";
+            setProgressStatus(`Uploading lightweight web cover${savingsLabel}...`);
             await uploadFileToSignedUrl(
               uploadUrlsRes.cover.signedUrl,
-              coverState.file,
-              coverState.file.type || "image/jpeg",
-              (pct) => setUploadPercent(pct)
+              webCoverFile,
+              webCoverType,
+              (pct) => setUploadPercent(Math.round(pct * 0.6))
             );
             newCoverPath = uploadUrlsRes.cover.path;
+
+            if (uploadUrlsRes.coverOriginal) {
+              setProgressStatus("Archiving original high-res cover in private storage...");
+              await uploadFileToSignedUrl(
+                uploadUrlsRes.coverOriginal.signedUrl,
+                coverState.file,
+                coverState.file.type || "image/jpeg",
+                (pct) => setUploadPercent(60 + Math.round(pct * 0.4))
+              );
+            }
           }
 
           if (previewState.file && uploadUrlsRes.preview) {

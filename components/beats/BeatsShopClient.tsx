@@ -2,8 +2,9 @@
 
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { BeatSearch, BeatFilters, BeatSort, BeatGrid } from "@/components/beats";
+import { BeatSearch, BeatFilters, BeatSort, BeatGrid, Top23LiveStrip } from "@/components/beats";
 import { Beat, SortOption } from "@/types";
+import type { ChartData } from "@/lib/rg/product/types";
 import { useBrowsePreferences } from "@/lib/browser/browse-preferences";
 import { ARTIST_DEVELOPMENT, formatServicePrice, serviceInquiryMessage } from "@/lib/data/services";
 import { ContactButton } from "@/components/contact/ContactProvider";
@@ -16,9 +17,10 @@ interface CategoryFilterItem {
 interface BeatsShopClientProps {
   initialBeats: Beat[];
   categories: CategoryFilterItem[];
+  rgChart?: ChartData | null;
 }
 
-export function BeatsShopClient({ initialBeats, categories }: BeatsShopClientProps) {
+export function BeatsShopClient({ initialBeats, categories, rgChart }: BeatsShopClientProps) {
   const router = useRouter();
   const [{ searchQuery, activeGenre, currentSort }, updateBrowse] = useBrowsePreferences();
   const setSearchQuery = (searchQuery: string) => updateBrowse({ searchQuery });
@@ -102,23 +104,66 @@ export function BeatsShopClient({ initialBeats, categories }: BeatsShopClientPro
 
   return (
     <>
+      {/* Sleek Glass Controls Bar: Search, Category Filters, Sort */}
+      <div className="space-y-4 mb-8 p-4 sm:p-5 rounded-3xl border border-white/[0.08] bg-[#101016]/80 backdrop-blur-xl shadow-[0_16px_50px_rgba(0,0,0,0.35)]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex-1 max-w-xl">
+            <BeatSearch
+              value={searchQuery}
+              onChange={setSearchQuery}
+              onClear={() => setSearchQuery("")}
+              resultCount={filteredAndSortedBeats.length}
+            />
+          </div>
+
+          <div className="shrink-0 flex items-center justify-between sm:justify-end gap-4">
+            <span className="text-xs font-mono text-zinc-500 lg:hidden">
+              {filteredAndSortedBeats.length} {filteredAndSortedBeats.length === 1 ? "RESULT" : "RESULTS"}
+            </span>
+            <BeatSort
+              currentSort={currentSort}
+              onSortChange={setCurrentSort}
+            />
+          </div>
+        </div>
+
+        <div className="pt-1 border-t border-white/[0.06]">
+          <BeatFilters
+            activeGenre={activeGenre}
+            onSelectGenre={setActiveGenre}
+            categories={categories}
+          />
+        </div>
+      </div>
+
+      {/* Main Next-Gen Beats Gallery (3D Vinyls + Top 23 Chart List Switcher) */}
+      <div className="mb-12">
+        <BeatGrid
+          beats={filteredAndSortedBeats}
+          onResetFilters={handleResetFilters}
+        />
+      </div>
+
+      {/* Live RG TOP 23 Registered Artists & Trending Tracks */}
+      {rgChart && <Top23LiveStrip chart={rgChart} />}
+
       {/* Special Shop Offers */}
-      <div className="mb-14">
-        <div className="flex items-center gap-2 mb-6">
+      <div className="mt-4">
+        <div className="flex items-center gap-2 mb-5">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-          <h2 className="text-sm font-mono tracking-[0.15em] text-amber-400 uppercase font-bold">
+          <h2 className="text-xs font-mono tracking-[0.18em] text-amber-400 uppercase font-bold">
             EXCLUSIVOS DEL SHOP
           </h2>
         </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* THE PARK Card */}
-          <div className="relative overflow-hidden p-6 rounded-2xl border border-cyan-500/30 bg-cyan-950/20 shadow-[0_0_30px_rgba(6,182,212,0.1)] flex flex-col justify-between group">
+          <div className="relative overflow-hidden p-6 rounded-3xl border border-cyan-500/25 bg-gradient-to-br from-cyan-950/30 via-[#0d1016]/90 to-[#09090d]/95 shadow-[0_0_30px_rgba(6,182,212,0.08)] flex flex-col justify-between group hover:border-cyan-400/45 transition-all">
             <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xl font-black text-white tracking-tight">{ARTIST_DEVELOPMENT.title}</h3>
-                <span className="px-2.5 py-1 text-[10px] font-mono font-bold bg-amber-500 text-black rounded uppercase shrink-0">OFERTA</span>
+                <span className="px-2.5 py-1 text-[10px] font-mono font-bold bg-amber-400 text-black rounded-full uppercase shrink-0">OFERTA</span>
               </div>
             </div>
             <div className="relative z-10 flex flex-wrap gap-4 items-end justify-between mt-auto">
@@ -131,12 +176,12 @@ export function BeatsShopClient({ initialBeats, categories }: BeatsShopClientPro
           </div>
 
           {/* STUDIO PRO Card */}
-          <div className="relative overflow-hidden p-6 rounded-2xl border border-purple-500/30 bg-purple-950/20 shadow-[0_0_30px_rgba(168,85,247,0.1)] flex flex-col justify-between group">
+          <div className="relative overflow-hidden p-6 rounded-3xl border border-purple-500/25 bg-gradient-to-br from-purple-950/30 via-[#100d18]/90 to-[#09090d]/95 shadow-[0_0_30px_rgba(168,85,247,0.08)] flex flex-col justify-between group hover:border-purple-400/45 transition-all">
             <div className="absolute top-0 right-0 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-2xl font-black text-white uppercase tracking-tight">Studio Pro</h3>
-                <span className="px-2.5 py-1 text-[10px] font-mono font-bold bg-amber-500 text-black rounded uppercase">50% OFF</span>
+                <span className="px-2.5 py-1 text-[10px] font-mono font-bold bg-amber-400 text-black rounded-full uppercase">50% OFF</span>
               </div>
             </div>
             <div className="relative z-10 flex items-end justify-between mt-auto">
@@ -147,7 +192,7 @@ export function BeatsShopClient({ initialBeats, categories }: BeatsShopClientPro
               <button
                 onClick={() => handlePurchaseService("studio_pro")}
                 disabled={isProcessingService === "studio_pro"}
-                className="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50"
+                className="px-6 py-2.5 rounded-full bg-purple-600 hover:bg-purple-500 text-white font-bold font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 {isProcessingService === "studio_pro" ? "Procesando..." : "Activar 30 Días"}
               </button>
@@ -155,44 +200,6 @@ export function BeatsShopClient({ initialBeats, categories }: BeatsShopClientPro
           </div>
         </div>
       </div>
-
-      {/* Controls Bar: Search, Category Filters, Sort */}
-      <div className="space-y-6 mb-10 pb-8 border-b border-white/[0.08]">
-        {/* Row 1: Search Field */}
-        <div className="max-w-2xl">
-          <BeatSearch
-            value={searchQuery}
-            onChange={setSearchQuery}
-            onClear={() => setSearchQuery("")}
-            resultCount={filteredAndSortedBeats.length}
-          />
-        </div>
-
-        {/* Row 2: Genre Category Filters & Sort Control */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <BeatFilters
-            activeGenre={activeGenre}
-            onSelectGenre={setActiveGenre}
-            categories={categories}
-          />
-
-          <div className="shrink-0 flex items-center justify-between sm:justify-end gap-4 pt-2 lg:pt-0">
-            <span className="text-xs font-mono text-zinc-500 lg:hidden">
-              {filteredAndSortedBeats.length} {filteredAndSortedBeats.length === 1 ? "RESULT" : "RESULTS"}
-            </span>
-            <BeatSort
-              currentSort={currentSort}
-              onSortChange={setCurrentSort}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Beats Grid */}
-      <BeatGrid
-        beats={filteredAndSortedBeats}
-        onResetFilters={handleResetFilters}
-      />
     </>
   );
 }

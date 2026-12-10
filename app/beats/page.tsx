@@ -1,9 +1,12 @@
 import React from "react";
+import Link from "next/link";
 import { RetryRouteButton } from "@/components/ui/RetryRouteButton";
 import { Navbar, Footer } from "@/components/layout";
 import { BeatsShopClient } from "@/components/beats";
 import { getPublicChart } from "@/lib/ranking/server";
 import { getCategories } from "@/lib/data/categories";
+import { getRgChart } from "@/lib/rg/product/chart";
+import type { ChartData } from "@/lib/rg/product/types";
 import { Beat } from "@/types";
 
 export const dynamic = 'force-dynamic';
@@ -11,15 +14,18 @@ export const dynamic = 'force-dynamic';
 export default async function BeatsPage() {
   let beats: Beat[] = [];
   let categoryFilters: { id: string; label: string }[] = [{ id: "all", label: "ALL" }];
+  let rgChart: ChartData | null = null;
   let fetchError: string | null = null;
 
   try {
-    const [chart, fetchedCategories] = await Promise.all([
+    const [chart, fetchedCategories, liveRgChart] = await Promise.all([
       getPublicChart(),
       getCategories(),
+      getRgChart().catch(() => null),
     ]);
 
     beats = [...chart.entries, ...chart.outside].map(entry => ({ ...entry.beat, currentRank: entry.rank, previousRank: entry.previousRank, rankingPeriod: chart.period, weeklyVotes: entry.votes }));
+    rgChart = liveRgChart;
     categoryFilters = [
       { id: "all", label: "ALL" },
       ...fetchedCategories.map((c) => ({
@@ -37,19 +43,45 @@ export default async function BeatsPage() {
 
       <Navbar />
 
-      <main className="relative z-10 flex-1 pt-32 sm:pt-36 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-        {/* Editorial Beat Shop Header */}
-        <div className="max-w-3xl mb-12 sm:mb-14 space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-            <span className="text-[11px] font-mono tracking-[0.22em] text-purple-400 uppercase">
-              STUDIO ARCHIVE // DISCOGRAPHY
-            </span>
+      <main className="relative z-10 flex-1 pt-28 sm:pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+        {/* New-Gen Editorial Beat Gallery Hero */}
+        <div className="relative mb-10 sm:mb-12 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-2xl space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono tracking-[0.2em] text-amber-300 uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                STUDIO ARCHIVE // NEXT-GEN
+              </span>
+              {beats.length > 0 && (
+                <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
+                  {beats.length} BEATS DISPONIBLES
+                </span>
+              )}
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white uppercase leading-[0.95]">
+              BEATS <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-100 to-purple-300">&amp; TOP 23</span>
+            </h1>
+            <p className="text-sm sm:text-base text-zinc-400 max-w-xl leading-relaxed">
+              Explora el catálogo en vinilo 3D o lista Top 23, graba directo en RGodBeat Studio y compite con los artistas registrados del chart.
+            </p>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white uppercase">
-            BEATS
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/studio"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-mono text-xs font-extrabold uppercase tracking-wider transition-all active:scale-95 shadow-[0_0_24px_rgba(251,191,36,0.22)]"
+            >
+              <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
+              <span>Abrir Studio</span>
+            </Link>
+            <Link
+              href="/ranking/season"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-white font-mono text-xs font-bold uppercase tracking-wider transition-all"
+            >
+              <span>Ver RG TOP 23 →</span>
+            </Link>
+          </div>
         </div>
 
         {fetchError ? (
@@ -84,6 +116,7 @@ export default async function BeatsPage() {
           <BeatsShopClient
             initialBeats={beats}
             categories={categoryFilters}
+            rgChart={rgChart}
           />
         )}
       </main>

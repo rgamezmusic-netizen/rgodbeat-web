@@ -103,11 +103,25 @@ async function loadDefaultCover(url: string | null, preferStage = false): Promis
     }
   }
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  if (!base) throw new Error("coverUnavailable");
+  const r2Base = (
+    process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+    process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+    ""
+  );
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new Error("coverUnavailable"); }
-  const configuredOrigin = new URL(base).origin;
-  if (parsed.origin !== configuredOrigin || !parsed.pathname.startsWith("/storage/v1/object/public/rgodbeat-public/covers/") || parsed.pathname.includes("..")) throw new Error("coverUnavailable");
+  if (parsed.pathname.includes("..")) throw new Error("coverUnavailable");
+  const matchesSupabase = Boolean(
+    base &&
+    parsed.origin === new URL(base).origin &&
+    parsed.pathname.startsWith("/storage/v1/object/public/rgodbeat-public/covers/")
+  );
+  const matchesR2 = Boolean(
+    r2Base &&
+    parsed.origin === new URL(r2Base).origin &&
+    parsed.pathname.startsWith("/covers/")
+  );
+  if (!matchesSupabase && !matchesR2) throw new Error("coverUnavailable");
   const response = await fetch(parsed, { cache: "no-store", signal: AbortSignal.timeout(12_000) });
   if (!response.ok) throw new Error("coverUnavailable");
   const bytes = await streamWithLimit(response, 4_000_000);

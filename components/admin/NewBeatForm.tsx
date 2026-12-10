@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { getBeatUploadUrlsAction, createBeatDirectAction } from "@/lib/actions/beats";
 import { uploadFileToSignedUrl } from "@/lib/storage/upload-client";
+import { optimizeCoverForWeb, formatBytesCompact } from "@/lib/storage/cover-optimizer";
 import { formatCurrency } from "@/lib/utils";
 import { getBeatMoodSuggestions } from "@/lib/data/beatMoodSuggestions";
 import { BeatMoodSuggestions } from "@/components/admin/BeatMoodSuggestions";
@@ -159,10 +160,21 @@ export function NewBeatForm({ categories, licenseTypes }: NewBeatFormProps) {
         setUploadProgressStatus("Preparing secure storage upload...");
         setUploadPercent(0);
 
+        // 0. Optimize cover artwork into an ultra-lightweight WebP for the website while preserving the original
+        let optimizedCover: Awaited<ReturnType<typeof optimizeCoverForWeb>> | null = null;
+        const originalCoverExt = coverState.file
+          ? (coverState.file.name.split(".").pop()?.toLowerCase() || "jpg")
+          : undefined;
+        if (coverState.file) {
+          setUploadProgressStatus("Optimizing cover artwork for web (800px WebP)...");
+          optimizedCover = await optimizeCoverForWeb(coverState.file);
+        }
+
         // 1. Request presigned upload URLs (pure metadata request, 0 audio bytes sent to Vercel)
-        const coverExt = coverState.file ? (coverState.file.name.split(".").pop()?.toLowerCase() || "jpg") : undefined;
+        const coverExt = optimizedCover ? optimizedCover.ext : originalCoverExt;
         const uploadUrlsRes = await getBeatUploadUrlsAction({
           coverExt,
+          originalCoverExt,
           hasPreview: Boolean(previewState.file),
           wavFileName: wavState.file ? wavState.file.name : undefined,
         });
@@ -176,17 +188,32 @@ export function NewBeatForm({ categories, licenseTypes }: NewBeatFormProps) {
         let previewPath: string | null = null;
         let wavPath: string | null = null;
 
-        // 2. Upload Cover directly from browser to Supabase Storage (rgodbeat-public)
+        // 2. Upload lightweight WebP cover to rgodbeat-public + archive untouched original to rgodbeat-private
         if (coverState.file && uploadUrlsRes.cover) {
-          setUploadProgressStatus("Step 1/3: Uploading cover artwork...");
+          const webCoverFile = optimizedCover ? optimizedCover.webFile : coverState.file;
+          const webCoverType = optimizedCover ? optimizedCover.contentType : (coverState.file.type || "image/jpeg");
+          const savingsLabel = optimizedCover
+            ? ` (${formatBytesCompact(optimizedCover.originalBytes)} → ${formatBytesCompact(optimizedCover.optimizedBytes)})`
+            : "";
+          setUploadProgressStatus(`Step 1/3: Uploading web cover${savingsLabel}...`);
           setUploadPercent(10);
           await uploadFileToSignedUrl(
             uploadUrlsRes.cover.signedUrl,
-            coverState.file,
-            coverState.file.type || "image/jpeg",
-            (pct) => setUploadPercent(Math.round(pct * 0.2)) // 0-20%
+            webCoverFile,
+            webCoverType,
+            (pct) => setUploadPercent(Math.round(pct * 0.12)) // 0-12%
           );
           coverPath = uploadUrlsRes.cover.path;
+
+          if (uploadUrlsRes.coverOriginal) {
+            setUploadProgressStatus("Step 1/3: Archiving original high-res cover in private storage...");
+            await uploadFileToSignedUrl(
+              uploadUrlsRes.coverOriginal.signedUrl,
+              coverState.file,
+              coverState.file.type || "image/jpeg",
+              (pct) => setUploadPercent(12 + Math.round(pct * 0.08)) // 12-20%
+            );
+          }
         }
 
         // 3. Upload Preview MP3 directly from browser to Supabase Storage (rgodbeat-public)

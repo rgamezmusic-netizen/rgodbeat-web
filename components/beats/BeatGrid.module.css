@@ -2,24 +2,73 @@
   --paper: #f4f1ed;
   position: relative;
   overflow: hidden;
-  padding: clamp(20px, 4vw, 38px) clamp(14px, 4vw, 40px) 28px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 24px;
+  padding: clamp(20px, 3.6vw, 36px) clamp(14px, 3.6vw, 38px) 28px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 28px;
   background:
-    radial-gradient(ellipse at 50% 32%, rgba(160, 130, 94, 0.12), transparent 49%),
-    linear-gradient(160deg, rgba(20, 19, 19, 0.96), rgba(8, 8, 10, 0.98) 75%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 28px 90px rgba(0, 0, 0, 0.3);
+    radial-gradient(ellipse at 50% 18%, rgba(251, 191, 36, 0.11), transparent 46%),
+    radial-gradient(ellipse at 85% 90%, rgba(168, 85, 247, 0.1), transparent 45%),
+    linear-gradient(165deg, rgba(20, 19, 24, 0.96), rgba(8, 8, 12, 0.99) 76%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 32px 100px rgba(0, 0, 0, 0.45);
 }
 
 .galleryHead {
   position: relative;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  color: rgba(244, 241, 237, 0.48);
+  gap: 12px;
+  color: rgba(244, 241, 237, 0.56);
   font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+.headLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.headRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewSwitcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.42);
+  gap: 2px;
+}
+
+.viewBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.55);
+  transition: all 180ms ease;
+  cursor: pointer;
+}
+
+.viewBtn:hover {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.viewBtnActive {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4);
 }
 
 .stage {
@@ -64,7 +113,7 @@
   box-shadow: 0 25px 55px rgba(0, 0, 0, 0.66), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   transform: translate(-50%, -50%) rotateY(var(--angle)) translateZ(var(--radius));
   transform-style: preserve-3d;
-  transition: transform 580ms cubic-bezier(0.2, 0.74, 0.18, 1), opacity 380ms ease;
+  transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1), opacity 380ms ease, box-shadow 380ms ease;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -402,6 +451,165 @@
   border-left: 1px solid rgba(0, 0, 0, 0.2);
   font: inherit;
   letter-spacing: 0;
+}
+
+/* Rank Badge on Vinyl Sleeve */
+.sleeveRank {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font: 900 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.rankGold {
+  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  color: #09090b;
+}
+
+.rankSilver {
+  background: linear-gradient(135deg, #f4f4f5, #a1a1aa);
+  color: #09090b;
+}
+
+.rankBronze {
+  background: linear-gradient(135deg, #fdba74, #ea580c);
+  color: #09090b;
+}
+
+.rankGlass {
+  background: rgba(9, 9, 14, 0.72);
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Animated Equalizer Bars */
+.eqBars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.eqBars span {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #fbbf24;
+  animation: eqPulse 0.72s ease-in-out infinite alternate;
+}
+
+.eqBars span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.eqBars span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes eqPulse {
+  0% { height: 3px; opacity: 0.6; }
+  100% { height: 12px; opacity: 1; }
+}
+
+/* Interactive Cover Dock below 3D Stage */
+.coverRail {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 850px;
+  margin: 18px auto 0;
+  padding: 6px 2px 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.coverThumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: #141418;
+  scroll-snap-align: center;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 220ms ease, opacity 220ms ease, box-shadow 220ms ease;
+  opacity: 0.62;
+  cursor: pointer;
+}
+
+.coverThumb:hover {
+  opacity: 0.95;
+  transform: translateY(-2px);
+}
+
+.coverThumbActive {
+  opacity: 1;
+  border-color: #fbbf24;
+  transform: translateY(-3px) scale(1.06);
+  box-shadow: 0 10px 24px rgba(251, 191, 36, 0.22);
+}
+
+.coverThumbRank {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fde68a;
+  font: 800 8px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Pro Chart List View (TOP 23 Mode) */
+.chartList {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chartRow {
+  display: grid;
+  grid-template-columns: 46px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(15, 15, 20, 0.72);
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.chartRow:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.chartRowActive {
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.1), rgba(15, 15, 20, 0.85) 60%);
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+@media (max-width: 640px) {
+  .chartRow {
+    grid-template-columns: 34px 44px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 9px 10px;
+  }
 }
 
 @media (max-width: 640px) {

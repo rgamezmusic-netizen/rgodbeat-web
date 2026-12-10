@@ -4,5 +4,6 @@ export * from "./BeatSearch";
 export * from "./BeatFilters";
 export * from "./BeatSort";
 export * from "./BeatGrid";
+export * from "./Top23LiveStrip";
 export * from "./LicenseSelector";
 export * from "./BeatsShopClient";

@@ -11,7 +11,25 @@ const supabaseHostname = (() => {
   }
 })();
 
+const r2PublicUrl = (
+  process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+  process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
+  ""
+);
+const r2Hostname = (() => {
+  if (!r2PublicUrl) return null;
+  try {
+    const parsed = new URL(r2PublicUrl);
+    return parsed.protocol === "https:" ? parsed.hostname : null;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL: r2PublicUrl,
+  },
   async headers() {
     return [{
       source: '/manifest.json',
@@ -27,11 +45,18 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/webp"],
-    remotePatterns: supabaseHostname ? [{
-      protocol: supabaseHostname === "localhost" ? "http" : "https",
-      hostname: supabaseHostname,
-      pathname: "/storage/v1/object/public/rgodbeat-public/**",
-    }] : [],
+    remotePatterns: [
+      ...(supabaseHostname ? [{
+        protocol: (supabaseHostname === "localhost" ? "http" : "https") as "http" | "https",
+        hostname: supabaseHostname,
+        pathname: "/storage/v1/object/public/rgodbeat-public/**",
+      }] : []),
+      ...(r2Hostname ? [{
+        protocol: "https" as const,
+        hostname: r2Hostname,
+        pathname: "/covers/**",
+      }] : []),
+    ],
   },
   outputFileTracingIncludes: {
     "/api/download/*": ["./public/images/rgodbeat-logo.png"],
