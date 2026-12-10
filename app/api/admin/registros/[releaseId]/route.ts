@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { isSiteAdmin } from "@/lib/auth/admin";
-import { getRelease, listPeople, loadBundles, peopleMap } from "@/lib/rights/data";
-import { buildRecordingsCsv, buildWorksCsv, slugForFile } from "@/lib/rights/model";
+import { byId, listPeople, listReleases, loadBundles } from "@/lib/rights/data";
+import { buildRecordingsCsv, buildWorksCsv, releaseEntries, slugForFile } from "@/lib/rights/model";
 import { buildRegistrationSheet, buildSplitSheets } from "@/lib/rights/documents";
 
 export const dynamic = "force-dynamic";
@@ -18,15 +18,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ rele
   if (!UUID.test(releaseId) || !format || !FORMATS.includes(format)) {
     return NextResponse.json({ error: "Solicitud no válida" }, { status: 400 });
   }
-  const release = await getRelease(releaseId);
+  const release = byId(await listReleases()).get(releaseId);
   if (!release) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  const [people, bundles] = await Promise.all([listPeople(), loadBundles([releaseId])]);
-  const pmap = peopleMap(people);
+  const [people, bundles] = await Promise.all([listPeople(), loadBundles({ releaseId })]);
+  const pmap = byId(people);
+  const entries = releaseEntries(releaseId, bundles);
   const base = slugForFile(release.title);
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
   if (format === "obras" || format === "grabaciones") {
-    const csv = format === "obras" ? buildWorksCsv(release, bundles, pmap) : buildRecordingsCsv(release, bundles, pmap);
+    const csv = format === "obras" ? buildWorksCsv(release, entries, pmap) : buildRecordingsCsv(release, entries, pmap);
     return new NextResponse(csv, {
       headers: {
         ...headers,
@@ -36,6 +37,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ rele
     });
   }
   const html =
-    format === "hoja" ? buildRegistrationSheet(release, bundles, pmap) : buildSplitSheets(release, bundles, pmap);
+    format === "hoja" ? buildRegistrationSheet(release, entries, pmap) : buildSplitSheets(release, entries, pmap);
   return new NextResponse(html, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
 }

@@ -13,14 +13,17 @@ const people = new Map([
   [A, { id: A, legal_name: 'Rafael Gamez', stage_name: 'RGodbeat', pro: 'BMI', ipi: '00123456789', publisher_name: null, publisher_ipi: null, administrator_name: null }],
   [B, { id: B, legal_name: 'Ana Pérez', stage_name: 'Ana P', pro: null, ipi: null, publisher_name: null, publisher_ipi: null, administrator_name: null }],
 ]);
-const release = { id: 'r', title: 'EP <Uno>', release_type: 'ep', primary_artist_id: B, label: null, distributor: 'Symphonic', upc: null, release_date: '2027-01-15', genre: null, language: null, notes: null };
+const release = { id: 'r', title: 'EP <Uno>', release_type: 'ep', primary_artist_id: B, label: null, distributor: 'Symphonic', upc: null, release_date: '2027-01-15', genre: null, language: null, notes: null, parent_release_id: null };
+const song = { id: 's', artist_id: B, title: 'Fuego', version: null, stage: 'lista', beat_id: null, beat_deal: 'propio', isrc: 'USABC2600001', iswc: null, duration_seconds: 185, explicit: false, featured_artists: null, lyrics: null, notes: null };
 const bundle = (over = {}) => ({
-  track: { id: 't', release_id: 'r', track_number: 1, title: 'Fuego', version: null, isrc: 'USABC2600001', iswc: null, duration_seconds: 185, explicit: false, featured_artists: null, notes: null },
+  song,
   writers: [{ person_id: A, role: 'C', share: 50 }, { person_id: B, role: 'A', share: 50 }],
   masters: [{ person_id: B, share: 100 }],
   registrations: [],
+  releases: [{ release_id: 'r', track_number: 2 }],
   ...over,
 });
+const entries = (b = bundle()) => [{ bundle: b, track_number: 2 }];
 
 test('codes normalize and reject malformed input', () => {
   assert.equal(m.normalizeIsrc('us-abc-26-00001'), 'USABC2600001');
@@ -54,13 +57,13 @@ test('missing data is specific per entity', () => {
   assert.deepEqual(m.missingFor('soundexchange', bundle(), release, people), ['UPC del lanzamiento']);
   assert.deepEqual(m.missingFor('symphonic', bundle(), release, people), []);
   assert.ok(m.missingFor('mlc', bundle({ writers: [] }), release, people).includes('Splits de compositores'));
-  assert.ok(m.missingFor('content_id', bundle({ track: { ...bundle().track, isrc: null } }), release, people).includes('ISRC'));
+  assert.ok(m.missingFor('content_id', bundle({ song: { ...song, isrc: null } }), release, people).includes('ISRC'));
 });
 
 test('works CSV has one row per writer and neutralizes formulas', () => {
   const evil = new Map(people);
   evil.set(B, { ...people.get(B), legal_name: '=HYPERLINK("x") Pérez' });
-  const csv = m.buildWorksCsv(release, [bundle()], evil);
+  const csv = m.buildWorksCsv(release, entries(), evil);
   const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
   assert.equal(lines.length, 3);
   assert.match(lines[0], /^Work Title,ISWC,Writer Last Name/);
@@ -69,15 +72,41 @@ test('works CSV has one row per writer and neutralizes formulas', () => {
 });
 
 test('recordings CSV carries ISRC, release data and master owners', () => {
-  const csv = m.buildRecordingsCsv(release, [bundle()], people);
-  assert.ok(csv.includes('1,Ana P,,Fuego,,USABC2600001,3:05,No,EP <Uno>,EP,,,Symphonic,2027-01-15,Ana Pérez 100%'));
+  const csv = m.buildRecordingsCsv(release, entries(), people);
+  assert.ok(csv.includes('2,Ana P,,Fuego,,USABC2600001,3:05,No,EP <Uno>,EP,,,Symphonic,2027-01-15,Ana Pérez 100%'));
 });
 
 test('printable documents escape user text and include signature lines', () => {
-  const sheet = d.buildRegistrationSheet(release, [bundle()], people);
+  const sheet = d.buildRegistrationSheet(release, entries(), people);
   assert.ok(sheet.includes('EP &lt;Uno&gt;'));
   assert.ok(!sheet.includes('EP <Uno>'));
   assert.ok(sheet.includes('Falta: IPI de Ana Pérez'));
-  const splits = d.buildSplitSheets(release, [bundle()], people);
+  const splits = d.buildSplitSheets(release, entries(), people);
   assert.equal((splits.match(/<tr><td>(Rafael Gamez|Ana Pérez)<\/td><td><\/td><td><\/td><\/tr>/g) || []).length, 2);
+});
+
+test('a song released as single and later on the EP keeps one registration and dates by the first release', () => {
+  const single = { ...release, id: 'single', title: 'Fuego', release_type: 'single', release_date: '2026-11-01', upc: '012345678905', parent_release_id: 'r' };
+  const rmap = new Map([['r', release], ['single', single]]);
+  const b = bundle({ releases: [{ release_id: 'r', track_number: 2 }, { release_id: 'single', track_number: 1 }] });
+  assert.equal(m.firstRelease(b, rmap).id, 'single');
+  assert.deepEqual(m.songStatus(b, rmap, '2026-12-10'), { id: 'lanzada', label: 'Lanzada', date: '2026-11-01' });
+  assert.deepEqual(m.songStatus(b, rmap, '2026-10-01'), { id: 'programada', label: 'Programada', date: '2026-11-01' });
+  assert.deepEqual(m.songStatus(bundle({ releases: [] }), rmap).id, 'lista');
+  assert.deepEqual(m.missingFor('soundexchange', b, single, people), []);
+  assert.ok(m.missingFor('symphonic', bundle({ releases: [] }), undefined, people).includes('Asignarla a un lanzamiento (single o EP)'));
+  assert.deepEqual(m.releaseEntries('single', [b]).map(e => e.track_number), [1]);
+});
+
+test('single schedule counts back from the project date', () => {
+  assert.deepEqual(m.planSingleDates('2027-06-30', 3, 4), ['2027-04-07', '2027-05-05', '2027-06-02']);
+  assert.deepEqual(m.planSingleDates('2027-06-30', 0, 4), []);
+  assert.deepEqual(m.planSingleDates('nope', 2, 4), []);
+});
+
+test('Content ID only applies to own or exclusive beats', () => {
+  assert.equal(m.contentIdApplies('propio'), true);
+  assert.equal(m.contentIdApplies('exclusiva'), true);
+  assert.equal(m.contentIdApplies('lease'), false);
+  assert.equal(m.contentIdApplies(null), false);
 });

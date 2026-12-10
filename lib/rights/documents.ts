@@ -8,7 +8,8 @@ import {
   missingFor,
   type RightsPerson,
   type RightsRelease,
-  type TrackBundle,
+  type ReleaseEntry,
+  type SongBundle,
 } from "@/lib/rights/model";
 
 export function esc(value: unknown): string {
@@ -51,7 +52,7 @@ function artistName(release: RightsRelease, people: Map<string, RightsPerson>): 
   return a ? a.stage_name || a.legal_name : "";
 }
 
-function writersTable(bundle: TrackBundle, people: Map<string, RightsPerson>): string {
+function writersTable(bundle: SongBundle, people: Map<string, RightsPerson>): string {
   if (!bundle.writers.length) return `<p class="missing">Sin compositores todavía.</p>`;
   const rows = bundle.writers
     .map((w) => {
@@ -66,7 +67,7 @@ function writersTable(bundle: TrackBundle, people: Map<string, RightsPerson>): s
   return `<table><tr><th>Compositor</th><th>Rol</th><th>%</th><th>PRO</th><th>IPI</th><th>Editorial</th><th>IPI editorial</th></tr>${rows}</table>`;
 }
 
-function mastersTable(bundle: TrackBundle, people: Map<string, RightsPerson>): string {
+function mastersTable(bundle: SongBundle, people: Map<string, RightsPerson>): string {
   if (!bundle.masters.length) return `<p class="missing">Sin dueños del máster todavía.</p>`;
   const rows = bundle.masters
     .map((m) => `<tr><td>${esc(people.get(m.person_id)?.legal_name)}</td><td>${esc(m.share)}%</td></tr>`)
@@ -77,7 +78,7 @@ function mastersTable(bundle: TrackBundle, people: Map<string, RightsPerson>): s
 /** Una página por canción con todos los datos que pide cada entidad, listos para copiar. */
 export function buildRegistrationSheet(
   release: RightsRelease,
-  bundles: TrackBundle[],
+  entries: ReleaseEntry[],
   people: Map<string, RightsPerson>,
 ): string {
   const type = RELEASE_TYPES.find((t) => t.id === release.release_type)?.label ?? "";
@@ -86,8 +87,8 @@ export function buildRegistrationSheet(
   )} · UPC <code>${esc(release.upc ?? "—")}</code> · Fecha ${esc(release.release_date ?? "—")} · Sello ${esc(
     release.label ?? "—",
   )}</p>`;
-  const pages = bundles
-    .map((b) => {
+  const pages = entries
+    .map(({ bundle: b, track_number }) => {
       const status = RIGHTS_ENTITIES.map((e) => {
         const reg = b.registrations.find((r) => r.entity === e.id);
         if (reg?.status === "not_applicable") return "";
@@ -102,17 +103,17 @@ export function buildRegistrationSheet(
               : `<span class="ok">Listo para enviar</span>`;
         return `<tr><td>${esc(e.name)}</td><td>${state}</td></tr>`;
       }).join("");
-      return `<section class="page">${head}<h2>${esc(b.track.track_number)}. ${esc(b.track.title)}${
-        b.track.version ? ` (${esc(b.track.version)})` : ""
+      return `<section class="page">${head}<h2>${esc(track_number)}. ${esc(b.song.title)}${
+        b.song.version ? ` (${esc(b.song.version)})` : ""
       }</h2>
       <table><tr><th>ISRC</th><th>ISWC</th><th>Duración</th><th>Explícita</th><th>Feat.</th></tr>
-      <tr><td><code>${esc(b.track.isrc ?? "—")}</code></td><td><code>${esc(formatIswc(b.track.iswc) || "—")}</code></td><td>${esc(
-        formatDuration(b.track.duration_seconds) || "—",
-      )}</td><td>${b.track.explicit ? "Sí" : "No"}</td><td>${esc(b.track.featured_artists ?? "—")}</td></tr></table>
+      <tr><td><code>${esc(b.song.isrc ?? "—")}</code></td><td><code>${esc(formatIswc(b.song.iswc) || "—")}</code></td><td>${esc(
+        formatDuration(b.song.duration_seconds) || "—",
+      )}</td><td>${b.song.explicit ? "Sí" : "No"}</td><td>${esc(b.song.featured_artists ?? "—")}</td></tr></table>
       <h3>Obra (BMI · The MLC · administrador de publishing · Copyright Office PA)</h3>${writersTable(b, people)}
       <h3>Grabación (Symphonic · SoundExchange · Copyright Office SR)</h3>${mastersTable(b, people)}
       <h3>Estado de registros</h3><table><tr><th>Entidad</th><th>Estado</th></tr>${status}</table>
-      ${b.track.notes ? `<p class="meta">Notas: ${esc(b.track.notes)}</p>` : ""}</section>`;
+      ${b.song.notes ? `<p class="meta">Notas: ${esc(b.song.notes)}</p>` : ""}</section>`;
     })
     .join("");
   return shell(`Hoja de registro — ${release.title}`, pages || head);
@@ -121,19 +122,19 @@ export function buildRegistrationSheet(
 /** Split sheet por canción, con líneas de firma para cada compositor y dueño del máster. */
 export function buildSplitSheets(
   release: RightsRelease,
-  bundles: TrackBundle[],
+  entries: ReleaseEntry[],
   people: Map<string, RightsPerson>,
 ): string {
-  const pages = bundles
-    .map((b) => {
+  const pages = entries
+    .map(({ bundle: b }) => {
       const signers = Array.from(new Set([...b.writers.map((w) => w.person_id), ...b.masters.map((m) => m.person_id)]));
       const signRows = signers
         .map((id) => `<tr><td>${esc(people.get(id)?.legal_name)}</td><td></td><td></td></tr>`)
         .join("");
       return `<section class="page"><h1>Split sheet</h1>
-      <p class="meta">Canción: <strong>${esc(b.track.title)}</strong>${b.track.version ? ` (${esc(b.track.version)})` : ""} · Lanzamiento: ${esc(
+      <p class="meta">Canción: <strong>${esc(b.song.title)}</strong>${b.song.version ? ` (${esc(b.song.version)})` : ""} · Lanzamiento: ${esc(
         release.title,
-      )} · Artista: ${esc(artistName(release, people))} · ISRC <code>${esc(b.track.isrc ?? "—")}</code></p>
+      )} · Artista: ${esc(artistName(release, people))} · ISRC <code>${esc(b.song.isrc ?? "—")}</code></p>
       <h2>Obra (composición: letra y música)</h2>${writersTable(b, people)}
       <h2>Máster (grabación)</h2>${mastersTable(b, people)}
       <p>Las partes confirman que los porcentajes anteriores son correctos y autorizan a registrarlos en sus sociedades de gestión,

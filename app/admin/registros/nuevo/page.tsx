@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { listPeople } from "@/lib/rights/data";
 import { createRelease } from "@/lib/rights/actions";
-import { RELEASE_TYPES, personLabel } from "@/lib/rights/model";
+import { BEAT_DEALS, RELEASE_TYPES, personLabel } from "@/lib/rights/model";
 import {
   Notice,
   RightsHeader,
@@ -27,8 +27,8 @@ export default async function NuevoLanzamientoPage({
   return (
     <div className="space-y-8">
       <RightsHeader
-        title="Nuevo lanzamiento"
-        subtitle="Escribe el EP una sola vez: los splits que pongas aquí se copian a todas las canciones."
+        title="Lanzamiento rápido"
+        subtitle="Para un EP con canciones nuevas: los splits que pongas aquí se copian a todas. Para canciones que ya existen, usa el planificador en la página del artista."
         back={{ href: "/admin/registros", label: "Registros" }}
       />
       <Notice error={param(sp.error)} />
@@ -115,9 +115,15 @@ export default async function NuevoLanzamientoPage({
         <section className={`${cardClass} space-y-3`}>
           <h2 className="text-sm font-semibold text-white">4. Dueños del máster (grabación)</h2>
           <SplitFields kind="master" people={people} rows={[]} extraRows={2} />
-          <label className="flex items-center gap-2 text-sm text-zinc-300">
-            <input type="checkbox" name="exclusive_beat" className="h-4 w-4" />
-            Los beats son exclusivos (activa la casilla de YouTube Content ID)
+          <label className={labelClass}>
+            Tipo de beats (decide si aplica YouTube Content ID)
+            <select name="beat_deal" defaultValue="propio" className={inputClass}>
+              {BEAT_DEALS.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
           </label>
         </section>
 

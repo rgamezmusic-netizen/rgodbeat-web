@@ -87,6 +87,20 @@ export const RELEASE_TYPES = [
 ] as const;
 export type ReleaseType = (typeof RELEASE_TYPES)[number]["id"];
 
+export const SONG_STAGES = [
+  { id: "en_proceso", label: "En proceso" },
+  { id: "lista", label: "Lista (en espera)" },
+] as const;
+export type SongStage = (typeof SONG_STAGES)[number]["id"];
+
+export const BEAT_DEALS = [
+  { id: "propio", label: "Beat propio / producción interna" },
+  { id: "exclusiva", label: "Beat en exclusiva" },
+  { id: "lease", label: "Beat en lease (no exclusivo)" },
+  { id: "permiso", label: "Permiso / colaboración" },
+] as const;
+export type BeatDeal = (typeof BEAT_DEALS)[number]["id"];
+
 export type RightsPerson = {
   id: string;
   legal_name: string;
@@ -98,6 +112,9 @@ export type RightsPerson = {
   publisher_ipi: string | null;
   administrator_name: string | null;
   isni: string | null;
+  is_artist: boolean;
+  is_default_producer: boolean;
+  default_producer_share: number;
   notes: string | null;
 };
 
@@ -113,19 +130,23 @@ export type RightsRelease = {
   genre: string | null;
   language: string | null;
   notes: string | null;
+  parent_release_id: string | null;
 };
 
-export type RightsTrack = {
+export type RightsSong = {
   id: string;
-  release_id: string;
-  track_number: number;
+  artist_id: string;
   title: string;
   version: string | null;
+  stage: SongStage;
+  beat_id: string | null;
+  beat_deal: BeatDeal | null;
   isrc: string | null;
   iswc: string | null;
   duration_seconds: number | null;
   explicit: boolean;
   featured_artists: string | null;
+  lyrics: string | null;
   notes: string | null;
 };
 
@@ -133,19 +154,45 @@ export type WriterSplit = { person_id: string; role: WriterRole; share: number }
 export type MasterSplit = { person_id: string; share: number };
 
 export type RegistrationRow = {
-  track_id: string;
+  song_id: string;
   entity: RightsEntityId;
   status: RegistrationStatus;
   reference: string | null;
   status_date: string | null;
 };
 
-export type TrackBundle = {
-  track: RightsTrack;
+export type ReleaseLink = { release_id: string; track_number: number };
+
+export type SongBundle = {
+  song: RightsSong;
   writers: WriterSplit[];
   masters: MasterSplit[];
   registrations: RegistrationRow[];
+  releases: ReleaseLink[];
 };
+
+/** El primer lanzamiento de la canción (por fecha) es el que cuenta para registrar. */
+export function firstRelease(bundle: SongBundle, releases: Map<string, RightsRelease>): RightsRelease | undefined {
+  const list = bundle.releases.map((l) => releases.get(l.release_id)).filter(Boolean) as RightsRelease[];
+  return list.sort((a, b) => (a.release_date ?? "9999").localeCompare(b.release_date ?? "9999"))[0];
+}
+
+/** Estado visible de la canción: en proceso, en espera, programada o lanzada. */
+export function songStatus(
+  bundle: SongBundle,
+  releases: Map<string, RightsRelease>,
+  today = new Date().toISOString().slice(0, 10),
+): { id: "en_proceso" | "lista" | "programada" | "lanzada"; label: string; date?: string } {
+  const first = firstRelease(bundle, releases);
+  if (first?.release_date && first.release_date <= today) return { id: "lanzada", label: "Lanzada", date: first.release_date };
+  if (first) return { id: "programada", label: "Programada", date: first.release_date ?? undefined };
+  return bundle.song.stage === "lista" ? { id: "lista", label: "Lista, en espera" } : { id: "en_proceso", label: "En proceso" };
+}
+
+/** Content ID solo aplica a canciones con beat propio o exclusivo. */
+export function contentIdApplies(deal: BeatDeal | null): boolean {
+  return deal === "propio" || deal === "exclusiva";
+}
 
 // ------------------------------------------------------------------ normalizers
 
@@ -270,11 +317,11 @@ export function readSplitRows(
 /** Lo que falta para enviar cada canción a cada entidad. Lista vacía = listo. */
 export function missingFor(
   entity: RightsEntityId,
-  bundle: TrackBundle,
-  release: RightsRelease,
+  bundle: SongBundle,
+  release: RightsRelease | undefined,
   people: Map<string, RightsPerson>,
 ): string[] {
-  const { track, writers, masters } = bundle;
+  const { song, writers, masters } = bundle;
   const missing: string[] = [];
   const writerPeople = writers.map((w) => people.get(w.person_id)).filter(Boolean) as RightsPerson[];
   const needWriters = () => {
@@ -285,13 +332,15 @@ export function missingFor(
     if (!masters.length) missing.push("Dueños del máster");
     else if (sumShares(masters) !== 100) missing.push("Splits del máster que sumen 100%");
   };
-  const artist = release.primary_artist_id ? people.get(release.primary_artist_id) : undefined;
+  const needRelease = (label = "Fecha de lanzamiento") => {
+    if (!release) missing.push("Asignarla a un lanzamiento (single o EP)");
+    else if (!release.release_date) missing.push(label);
+  };
 
   switch (entity) {
     case "symphonic":
-      if (!artist) missing.push("Artista principal");
-      if (!release.release_date) missing.push("Fecha de lanzamiento");
-      if (!track.duration_seconds) missing.push("Duración");
+      needRelease();
+      if (!song.duration_seconds) missing.push("Duración");
       needWriters();
       break;
     case "bmi":
@@ -300,32 +349,30 @@ export function missingFor(
         if (!p.ipi) missing.push(`IPI de ${p.legal_name}`);
         if (!p.pro) missing.push(`Sociedad (PRO) de ${p.legal_name}`);
       }
-      if (!track.isrc) missing.push("ISRC (recomendado)");
+      if (!song.isrc) missing.push("ISRC (recomendado)");
       break;
     case "mlc":
     case "publishing_admin":
       needWriters();
       for (const p of writerPeople) if (!p.ipi) missing.push(`IPI de ${p.legal_name}`);
-      if (!track.isrc) missing.push("ISRC");
-      if (!artist) missing.push("Artista principal");
+      if (!song.isrc) missing.push("ISRC");
       break;
     case "soundexchange":
-      if (!track.isrc) missing.push("ISRC");
-      if (!artist) missing.push("Artista principal");
-      if (!release.upc) missing.push("UPC del lanzamiento");
-      if (!release.release_date) missing.push("Fecha de lanzamiento");
+      if (!song.isrc) missing.push("ISRC");
+      needRelease();
+      if (release && !release.upc) missing.push("UPC del lanzamiento");
       needMasters();
       break;
     case "copyright_pa":
       needWriters();
-      if (!release.release_date) missing.push("Fecha de publicación");
+      needRelease("Fecha de publicación");
       break;
     case "copyright_sr":
       needMasters();
-      if (!release.release_date) missing.push("Fecha de publicación");
+      needRelease("Fecha de publicación");
       break;
     case "content_id":
-      if (!track.isrc) missing.push("ISRC");
+      if (!song.isrc) missing.push("ISRC");
       needMasters();
       break;
   }
@@ -338,6 +385,31 @@ export function personLabel(person: RightsPerson | undefined): string {
 }
 
 // ------------------------------------------------------------------ exports
+
+export type ReleaseEntry = { bundle: SongBundle; track_number: number };
+
+/** Canciones de un lanzamiento en su orden. */
+export function releaseEntries(releaseId: string, bundles: SongBundle[]): ReleaseEntry[] {
+  return bundles
+    .flatMap((bundle) =>
+      bundle.releases.filter((l) => l.release_id === releaseId).map((l) => ({ bundle, track_number: l.track_number })),
+    )
+    .sort((a, b) => a.track_number - b.track_number);
+}
+
+/**
+ * Calendario de adelantos: los primeros `singles` temas salen como single cada
+ * `intervalWeeks` semanas, y el último single sale `intervalWeeks` antes del proyecto.
+ */
+export function planSingleDates(projectDate: string, singles: number, intervalWeeks: number): string[] {
+  const base = new Date(`${projectDate}T12:00:00Z`);
+  if (Number.isNaN(base.getTime()) || singles < 0 || intervalWeeks < 1) return [];
+  return Array.from({ length: singles }, (_, i) => {
+    const d = new Date(base);
+    d.setUTCDate(d.getUTCDate() - (singles - i) * intervalWeeks * 7);
+    return d.toISOString().slice(0, 10);
+  });
+}
 
 export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? "" : String(value);
@@ -363,7 +435,7 @@ function splitName(legal: string): { first: string; last: string } {
  */
 export function buildWorksCsv(
   release: RightsRelease,
-  bundles: TrackBundle[],
+  entries: ReleaseEntry[],
   people: Map<string, RightsPerson>,
 ): string {
   const artist = release.primary_artist_id ? people.get(release.primary_artist_id) : undefined;
@@ -373,7 +445,8 @@ export function buildWorksCsv(
     "Writer PRO", "Writer Share %", "Publisher Name", "Publisher IPI", "Administrator Name",
     "Recording Title", "Recording Artist", "ISRC", "Release Title", "UPC", "Duration",
   ]];
-  for (const { track, writers } of bundles) {
+  for (const { bundle } of entries) {
+    const { song: track, writers } = bundle;
     for (const w of writers) {
       const p = people.get(w.person_id);
       const name = splitName(p?.legal_name ?? "");
@@ -390,7 +463,7 @@ export function buildWorksCsv(
 /** Grabaciones: los campos que pide SoundExchange (y que sirven para Symphonic). */
 export function buildRecordingsCsv(
   release: RightsRelease,
-  bundles: TrackBundle[],
+  entries: ReleaseEntry[],
   people: Map<string, RightsPerson>,
 ): string {
   const artist = release.primary_artist_id ? people.get(release.primary_artist_id) : undefined;
@@ -399,9 +472,10 @@ export function buildRecordingsCsv(
     "Track #", "Artist", "Featured Artists", "Song Title", "Version", "ISRC", "Duration", "Explicit",
     "Album Title", "Release Type", "UPC", "Label", "Distributor", "Release Date", "Master Owners",
   ]];
-  for (const { track, masters } of bundles) {
+  for (const { bundle, track_number } of entries) {
+    const { song: track, masters } = bundle;
     rows.push([
-      track.track_number, artistName, track.featured_artists ?? "", track.title, track.version ?? "",
+      track_number, artistName, track.featured_artists ?? "", track.title, track.version ?? "",
       track.isrc ?? "", formatDuration(track.duration_seconds), track.explicit ? "Yes" : "No",
       release.title, release.release_type.toUpperCase(), release.upc ?? "", release.label ?? "",
       release.distributor, release.release_date ?? "",

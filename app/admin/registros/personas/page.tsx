@@ -52,6 +52,29 @@ export default async function PersonasPage({
             </label>
           ))}
         </div>
+        <div className="flex flex-wrap gap-6">
+          <label className="flex items-center gap-2 text-sm text-zinc-300">
+            <input type="checkbox" name="is_artist" defaultChecked={editing?.is_artist ?? false} className="h-4 w-4" />
+            Es artista (tiene su página de canciones)
+          </label>
+          <label className="flex items-center gap-2 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              name="is_default_producer"
+              defaultChecked={editing?.is_default_producer ?? false}
+              className="h-4 w-4"
+            />
+            Productor por defecto: se añade solo como compositor del beat con
+            <input
+              name="default_producer_share"
+              defaultValue={String(editing?.default_producer_share ?? 50)}
+              inputMode="decimal"
+              className="w-16 rounded border border-white/10 bg-black/40 px-2 py-1 text-sm text-white"
+              aria-label="Porcentaje del productor"
+            />
+            %
+          </label>
+        </div>
         <label className={labelClass}>
           Notas
           <textarea name="notes" rows={2} defaultValue={editing?.notes ?? ""} className={inputClass} />
@@ -87,6 +110,11 @@ export default async function PersonasPage({
                   <td className="py-2 pr-3 text-white">
                     {p.legal_name}
                     {p.stage_name && <span className="block text-xs text-zinc-500">{p.stage_name}</span>}
+                    <span className="block text-[11px] text-purple-300">
+                      {[p.is_artist && "Artista", p.is_default_producer && `Productor por defecto (${p.default_producer_share}%)`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </td>
                   <td className="py-2 pr-3 text-zinc-300">{p.pro ?? <span className="text-amber-300">Falta</span>}</td>
                   <td className="py-2 pr-3 font-mono text-xs text-zinc-300">
