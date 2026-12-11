@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { RetryRouteButton } from "@/components/ui/RetryRouteButton";
 import { Navbar, Footer } from "@/components/layout";
 import { BeatsShopClient } from "@/components/beats";
@@ -11,6 +12,14 @@ import { Beat } from "@/types";
 
 export const dynamic = 'force-dynamic';
 
+// Cache the heavy multi-table RG TOP 23 chart query for 60s on the server
+// (uses service/admin client without cookies, cutting DB latency on /beats)
+const getCachedRgChart = unstable_cache(
+  async () => getRgChart(),
+  ["rg-top23-public-chart-v1"],
+  { revalidate: 60 }
+);
+
 export default async function BeatsPage() {
   let beats: Beat[] = [];
   let categoryFilters: { id: string; label: string }[] = [{ id: "all", label: "ALL" }];
@@ -21,7 +30,7 @@ export default async function BeatsPage() {
     const [chart, fetchedCategories, liveRgChart] = await Promise.all([
       getPublicChart(),
       getCategories(),
-      getRgChart().catch(() => null),
+      getCachedRgChart().catch(() => null),
     ]);
 
     beats = [...chart.entries, ...chart.outside].map(entry => ({ ...entry.beat, currentRank: entry.rank, previousRank: entry.previousRank, rankingPeriod: chart.period, weeklyVotes: entry.votes }));

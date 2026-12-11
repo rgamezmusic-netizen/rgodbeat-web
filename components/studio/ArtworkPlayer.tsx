@@ -70,6 +70,8 @@ interface ArtworkPlayerProps {
   onOpenAudioSettings?: () => void;
   audioHealth?: AudioHealthStatus;
   bluetoothDetected?: boolean;
+  isMobileDevice?: boolean;
+  hasExternalInterface?: boolean;
   onRecoverAudio?: () => void;
 }
 
@@ -115,6 +117,8 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
   onOpenAudioSettings,
   audioHealth,
   bluetoothDetected = false,
+  isMobileDevice = false,
+  hasExternalInterface = false,
   onRecoverAudio,
 }) => {
   const { t, locale } = useStudioI18n();
@@ -760,10 +764,19 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           </div>
         </div>
 
-        {/* Compact Audio Interface & Input Strip (Interface selector + Sample Rate / Health + Channel + Live Meter Arm) */}
-        {(onOpenAudioSettings || onCycleInputChannelMode || onToggleInputPreview) && (
+        {/* Audio Interface & Input Strip:
+            - On Desktop (Mac/PC): always shown for pro interface control (Apollo, Scarlett, etc.).
+            - On Mobile: hidden by default to keep phones ultra-simple & lightweight;
+              appears automatically ONLY if an external USB/Lightning interface is plugged in
+              OR if OS/call/Bluetooth interrupted audio and needs 1-tap recovery. */}
+        {(() => {
+          const isInterrupted = Boolean(audioHealth?.interruptionReason || audioHealth?.state === 'interrupted');
+          const showStrip = (!isMobileDevice || hasExternalInterface || isInterrupted)
+            && Boolean(onOpenAudioSettings || onCycleInputChannelMode || onToggleInputPreview || isInterrupted);
+          if (!showStrip) return null;
+          return (
           <div className="w-full max-w-[320px] mt-2 flex items-center justify-between gap-1.5 rounded-full bg-zinc-950/75 border border-black/30 px-2 py-1 text-[10px] font-mono text-zinc-200">
-            {audioHealth?.interruptionReason || audioHealth?.state === 'interrupted' ? (
+            {isInterrupted ? (
               <button
                 type="button"
                 onClick={onRecoverAudio}
@@ -796,6 +809,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 </button>
               )
             )}
+            {!isInterrupted && (
             <div className="flex items-center gap-1 shrink-0">
               {onCycleInputChannelMode && (
                 <button
@@ -834,8 +848,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 </button>
               )}
             </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Dynamic Peak + RMS Mic Level Meter when recording or testing input */}
         {(isRecording || inputPreviewActive) && (

@@ -51,9 +51,9 @@ export function Top23LiveStrip({ chart }: Top23LiveStripProps) {
       aria-label="RG TOP 23 Artistas Registrados"
       className="mb-12 rounded-3xl border border-white/[0.09] bg-gradient-to-br from-[#121218]/95 via-[#0b0b10]/95 to-[#09090d]/98 p-5 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl relative overflow-hidden"
     >
-      {/* Subtle ambient glow */}
-      <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-amber-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
+      {/* Subtle ambient glow (desktop only to keep low-end mobile GPUs smooth) */}
+      <div className="hidden sm:block pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-amber-500/10 blur-3xl" />
+      <div className="hidden sm:block pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
 
       {/* Section Header */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-5">

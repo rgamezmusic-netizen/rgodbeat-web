@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { isLowEndDevice } from "@/hooks/useStudioVisualMode";
 import type { AtmosphereTheme } from "./types";
 
 const AtmosphericBackground = dynamic(
@@ -48,7 +49,9 @@ export function PersistentAtmosphere() {
     };
   }, [enabled, ready]);
 
-  if (!ready) return null;
+  const lowEnd = typeof navigator !== "undefined" && isLowEndDevice();
+
+  if (!ready || lowEnd) return null;
   // Keep this instance mounted even in Studio or account screens. Hiding and
   // pausing it preserves the stars and the already loaded assets for the return.
   return <div className="fixed inset-0 pointer-events-none -z-10" hidden={!enabled} aria-hidden="true" data-persistent-atmosphere>
@@ -56,7 +59,7 @@ export function PersistentAtmosphere() {
       theme={theme}
       intensity={pathname === "/beats" || pathname === "/cart" ? "medium" : "high"}
       enableStars
-      starDensity="high"
+      starDensity={pathname === "/beats" ? "low" : "high"}
       animate={enabled}
     />
   </div>;

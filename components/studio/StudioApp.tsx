@@ -69,6 +69,7 @@ import { LoadBeatModal } from './LoadBeatModal';
 import { getCatalogBeatId } from '@/lib/studio/audio/catalogBeat';
 import { CountInOverlay } from './CountInOverlay';
 import { useStudioVisualMode } from '@/hooks/useStudioVisualMode';
+import { useDeviceProfile } from '@/hooks/useDeviceProfile';
 import { maintainScreenWakeLock } from '@/lib/browser/screen-wake-lock';
 import {
   enumerateAudioDevices,
@@ -353,10 +354,22 @@ export default function App() {
   const [bluetoothOffsetMs] = useState<number>(185);
 
   // Audio Hardware / External Interface state (Apollo Twin X, Scarlett, Behringer, etc.)
+  const deviceProfile = useDeviceProfile();
+  const isMobileDevice = deviceProfile?.mobile ?? false;
+  const deviceShortName = deviceProfile?.os === 'macos'
+    ? 'tu Mac'
+    : deviceProfile?.os === 'ios'
+    ? 'tu iPhone'
+    : deviceProfile?.os === 'android'
+    ? 'tu teléfono'
+    : deviceProfile?.os === 'windows'
+    ? 'tu PC'
+    : 'tu equipo';
   const [audioHardwareConfig, setAudioHardwareConfig] = useState<AudioHardwareConfig>(() => loadAudioHardwareConfig());
   const [audioInputDevices, setAudioInputDevices] = useState<AudioDeviceInfo[]>([]);
   const [audioOutputDevices, setAudioOutputDevices] = useState<AudioDeviceInfo[]>([]);
   const [hasAudioDeviceLabels, setHasAudioDeviceLabels] = useState<boolean>(false);
+  const [hasExternalInterface, setHasExternalInterface] = useState<boolean>(false);
   const [inputPreviewActive, setInputPreviewActive] = useState<boolean>(false);
   const [bluetoothDetected, setBluetoothDetected] = useState<boolean>(false);
   const [audioHealth, setAudioHealth] = useState<AudioHealthStatus>({
@@ -389,6 +402,7 @@ export default function App() {
     setHasAudioDeviceLabels(hasLabels);
 
     const bestExternal = hasLabels ? findBestExternalInterface(inputs, outputs) : null;
+    setHasExternalInterface(Boolean(bestExternal));
     const btActive = hasLabels && !bestExternal && (
       inputs.some((d) => isLikelyBluetoothLabel(d.label)) ||
       outputs.some((d) => isLikelyBluetoothLabel(d.label))
@@ -409,7 +423,7 @@ export default function App() {
         next.proInterfaceMode = false;
         changed = true;
         if (notifyOnChange) {
-          toastMessage = 'Interfaz desconectada — usando entrada predeterminada del sistema.';
+          toastMessage = `Interfaz desconectada de ${deviceShortName} — usando entrada predeterminada.`;
         }
       }
       if (!outputStillPresent) {
@@ -426,7 +440,7 @@ export default function App() {
           changed = true;
           if (lastAnnouncedDeviceRef.current !== bestExternal.input.deviceId) {
             lastAnnouncedDeviceRef.current = bestExternal.input.deviceId;
-            toastMessage = `Interfaz lista: ${bestExternal.input.label} (CH 1 Mono · 0 dB)`;
+            toastMessage = `Interfaz lista en ${deviceShortName}: ${bestExternal.input.label} (CH 1 Mono · 0 dB)`;
           }
         }
         if (bestExternal.output && !next.manualDeviceSelection && next.outputDeviceId !== bestExternal.output.deviceId) {
@@ -443,7 +457,7 @@ export default function App() {
     if (toastMessage) {
       showToastRef.current?.(toastMessage, 'info');
     }
-  }, []);
+  }, [deviceShortName]);
 
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -3670,6 +3684,8 @@ export default function App() {
               activeInputLabel={activeInputLabel}
               audioHealth={audioHealth}
               bluetoothDetected={bluetoothDetected}
+              isMobileDevice={isMobileDevice}
+              hasExternalInterface={hasExternalInterface}
               onRecoverAudio={() => void handleRecoverAudio()}
               onOpenAudioSettings={() => {
                 void refreshAudioDevices(false);
@@ -3953,6 +3969,9 @@ export default function App() {
         getInputMeter={() => (engine ? engine.getInputMeter() : { peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false })}
         latencyTelemetry={engine ? engine.getHardwareLatencyInfo() : null}
         onCalibrateLatency={handleCalibrateLatency}
+        isMobileDevice={isMobileDevice}
+        deviceLabel={deviceProfile?.label}
+        hasExternalInterface={hasExternalInterface}
         isRecording={isRecording}
         onClose={() => setShowAppSettings(false)} />}
 

@@ -42,6 +42,9 @@ interface Props {
   getInputMeter?: () => AudioInputMeter;
   latencyTelemetry?: HardwareLatencyTelemetry | null;
   onCalibrateLatency?: () => Promise<LatencyCalibrationResult>;
+  isMobileDevice?: boolean;
+  deviceLabel?: string;
+  hasExternalInterface?: boolean;
   isRecording?: boolean;
 }
 
@@ -64,6 +67,9 @@ export function StudioSettingsModal({
   getInputMeter,
   latencyTelemetry,
   onCalibrateLatency,
+  isMobileDevice = false,
+  deviceLabel,
+  hasExternalInterface = false,
   isRecording = false,
 }: Props) {
   const { locale, setLocale, t } = useStudioI18n();
@@ -192,7 +198,9 @@ export function StudioSettingsModal({
         <div className="flex min-w-0 items-center gap-3">
           <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-amber-300 min-[360px]:flex"><Settings2 size={21} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p id="studio-settings-scope" className="text-[10px] font-semibold tracking-[0.16em] text-zinc-400">{t.settings.onDevice}</p>
+            <p id="studio-settings-scope" className="text-[10px] font-semibold tracking-[0.16em] text-zinc-400">
+              {deviceLabel ? `${deviceLabel.toUpperCase()} · ${t.settings.onDevice}` : t.settings.onDevice}
+            </p>
             <h2 id="studio-settings-title" className="mt-0.5 text-lg font-bold leading-tight">{t.settings.title}</h2>
           </div>
         </div>
@@ -249,10 +257,12 @@ export function StudioSettingsModal({
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={16} aria-hidden="true" className="text-amber-400" />
                 <h3 id="studio-audio-hw-title" className="text-sm font-semibold text-zinc-100">
-                  {isEn ? 'Audio Interface & Hardware' : 'Interfaz de Audio y Hardware'}
+                  {isMobileDevice
+                    ? (isEn ? 'Phone Audio & Calibration' : 'Audio en tu Teléfono')
+                    : (isEn ? 'Audio Interface & Hardware' : 'Interfaz de Audio (Computadora)')}
                 </h3>
               </div>
-              {onRefreshAudioDevices && (
+              {onRefreshAudioDevices && (!isMobileDevice || hasExternalInterface) && (
                 <button
                   type="button"
                   onClick={() => void handleRefreshDevices(!hasAudioDeviceLabels)}
@@ -264,6 +274,14 @@ export function StudioSettingsModal({
                 </button>
               )}
             </div>
+
+            {isMobileDevice && !hasExternalInterface && (
+              <p className="text-xs leading-relaxed text-zinc-400">
+                {isEn
+                  ? 'Optimized for recording directly with your phone mic or headphones. Use 1-click calibration if you record with Bluetooth earbuds.'
+                  : 'Optimizado para grabar directo con el micrófono de tu teléfono o audífonos. Si usas audífonos Bluetooth, calibra la latencia en 1 clic.'}
+              </p>
+            )}
 
             <div className="rounded-2xl border border-zinc-700/80 bg-zinc-900/45 p-3.5 space-y-3.5">
               {/* Input device */}
