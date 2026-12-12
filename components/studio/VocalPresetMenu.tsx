@@ -50,7 +50,7 @@ export const VocalPresetModal: React.FC<VocalPresetModalProps> = ({
       >
         <div className="flex items-center justify-between pb-3 border-b border-zinc-850">
           <div className="flex items-center gap-2 min-w-0">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <Sparkles className="w-4 h-4 text-[#c084fc] shrink-0" />
             <h3 className="text-sm font-bold font-display uppercase tracking-wide truncate">
               {track.name} · {t.presets.title}
             </h3>
@@ -81,14 +81,14 @@ export const VocalPresetModal: React.FC<VocalPresetModalProps> = ({
                 aria-pressed={isActive}
                 className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
                   isActive
-                    ? 'bg-amber-500/15 border-amber-400/70 text-white'
+                    ? 'bg-[#a855f7]/15 border-[#a855f7]/70 text-white'
                     : 'bg-zinc-900/70 hover:bg-zinc-800/80 border-zinc-800 text-zinc-200'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     {isRadio && (
-                      <Radio className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <Radio className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                     )}
                     <span className="text-xs font-bold font-display tracking-wide truncate">
                       {displayLabel}
@@ -106,7 +106,7 @@ export const VocalPresetModal: React.FC<VocalPresetModalProps> = ({
                 </div>
 
                 {isActive && (
-                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Check className="w-4 h-4 text-[#c084fc] shrink-0" />
                 )}
               </button>
             );
@@ -147,7 +147,7 @@ export const VocalPresetStrip: React.FC<VocalPresetStripProps> = ({
   return (
     <div className="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-bold font-mono uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-bold font-mono uppercase tracking-wider text-[#c084fc] flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
           {t.presets.quickPresets}
         </span>
@@ -164,7 +164,7 @@ export const VocalPresetStrip: React.FC<VocalPresetStripProps> = ({
               title={preset.label}
               className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer truncate ${
                 isActive
-                  ? 'bg-amber-500 text-black shadow'
+                  ? 'bg-[#a855f7] text-white shadow'
                   : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
               }`}
             >

@@ -193,10 +193,10 @@ export function StudioSettingsModal({
 
   return <div className="fixed inset-0 z-[210] flex items-end justify-center bg-black/80 sm:items-center sm:p-5" onClick={onClose}>
     <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="studio-settings-title" aria-describedby="studio-settings-scope"
-      onClick={event => event.stopPropagation()} className="studio-settings-panel flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-zinc-700/80 bg-[#101014] text-white shadow-2xl sm:rounded-3xl">
+      onClick={event => event.stopPropagation()} className="studio-settings-panel flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-zinc-700/80 bg-gradient-to-b from-[#16141c] to-[#0c0b0f] text-white shadow-2xl sm:rounded-3xl">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-amber-300 min-[360px]:flex"><Settings2 size={21} aria-hidden="true" /></span>
+          <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#a855f7]/10 text-[#c084fc] min-[360px]:flex"><Settings2 size={21} aria-hidden="true" /></span>
           <div className="min-w-0">
             <p id="studio-settings-scope" className="text-[10px] font-semibold tracking-[0.16em] text-zinc-400">
               {deviceLabel ? `${deviceLabel.toUpperCase()} · ${t.settings.onDevice}` : t.settings.onDevice}
@@ -204,14 +204,14 @@ export function StudioSettingsModal({
             <h2 id="studio-settings-title" className="mt-0.5 text-lg font-bold leading-tight">{t.settings.title}</h2>
           </div>
         </div>
-        <button type="button" aria-label={t.common.close} onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"><X size={21} aria-hidden="true" /></button>
+        <button type="button" aria-label={t.common.close} onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c084fc]"><X size={21} aria-hidden="true" /></button>
       </header>
 
       <div className="studio-settings-body min-h-0 overflow-y-auto overscroll-contain px-5 py-5 space-y-5">
         {/* Language Selection */}
         <fieldset>
           <legend className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-            <Globe size={16} className="text-amber-400" />
+            <Globe size={16} className="text-[#c084fc]" />
             {t.settings.language}
           </legend>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -225,7 +225,7 @@ export function StudioSettingsModal({
                   key={item.val}
                   className={`relative flex cursor-pointer flex-col rounded-2xl border p-3.5 transition-all ${
                     selected
-                      ? 'border-amber-400/70 bg-amber-400/[0.07]'
+                      ? 'border-[#a855f7]/70 bg-[#a855f7]/[0.10]'
                       : 'border-zinc-700 bg-zinc-900/50 hover:border-zinc-500'
                   }`}
                 >
@@ -239,7 +239,7 @@ export function StudioSettingsModal({
                   />
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-zinc-200">{item.title}</span>
-                    <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? 'border-amber-400 bg-amber-400 text-black' : 'border-zinc-600'}`}>
+                    <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? 'border-[#a855f7] bg-[#a855f7] text-white' : 'border-zinc-600'}`}>
                       {selected && <Check size={11} strokeWidth={3} />}
                     </span>
                   </div>
@@ -255,7 +255,7 @@ export function StudioSettingsModal({
           <section aria-labelledby="studio-audio-hw-title" className="border-t border-white/10 pt-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <SlidersHorizontal size={16} aria-hidden="true" className="text-amber-400" />
+                <SlidersHorizontal size={16} aria-hidden="true" className="text-[#c084fc]" />
                 <h3 id="studio-audio-hw-title" className="text-sm font-semibold text-zinc-100">
                   {isMobileDevice
                     ? (isEn ? 'Phone Audio & Calibration' : 'Audio en tu Teléfono')
@@ -267,7 +267,7 @@ export function StudioSettingsModal({
                   type="button"
                   onClick={() => void handleRefreshDevices(!hasAudioDeviceLabels)}
                   disabled={refreshingDevices || isRecording}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-amber-400/60 hover:text-amber-200 disabled:opacity-45 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-[#a855f7]/60 hover:text-purple-200 disabled:opacity-45 cursor-pointer"
                 >
                   <RefreshCw size={12} className={refreshingDevices ? 'animate-spin' : ''} />
                   <span>{hasAudioDeviceLabels ? (isEn ? 'Refresh' : 'Actualizar') : (isEn ? 'Detect devices' : 'Detectar placas')}</span>
@@ -287,7 +287,7 @@ export function StudioSettingsModal({
               {/* Input device */}
               <div>
                 <label htmlFor="studio-input-device" className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 mb-1.5">
-                  <Mic size={13} className="text-amber-400" />
+                  <Mic size={13} className="text-[#c084fc]" />
                   <span>{isEn ? 'Audio Input (Interface / Mic)' : 'Entrada de audio (Placa / Micrófono)'}</span>
                 </label>
                 <select
@@ -295,7 +295,7 @@ export function StudioSettingsModal({
                   value={audioHardwareConfig.inputDeviceId}
                   disabled={isRecording}
                   onChange={(e) => onUpdateAudioHardware({ inputDeviceId: e.target.value })}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none disabled:opacity-50"
+                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-[#a855f7] focus:outline-none disabled:opacity-50"
                 >
                   <option value="">{isEn ? 'System Default Input' : 'Predeterminado del sistema'}</option>
                   {audioInputDevices.map((dev) => (
@@ -316,7 +316,7 @@ export function StudioSettingsModal({
               {/* Output device (Chrome/Edge setSinkId) */}
               <div>
                 <label htmlFor="studio-output-device" className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 mb-1.5">
-                  <Volume2 size={13} className="text-amber-400" />
+                  <Volume2 size={13} className="text-[#c084fc]" />
                   <span>{isEn ? 'Audio Output (Monitors / Headphones)' : 'Salida de audio (Monitores / Audífonos)'}</span>
                 </label>
                 {canSelectOutput ? (
@@ -324,7 +324,7 @@ export function StudioSettingsModal({
                     id="studio-output-device"
                     value={audioHardwareConfig.outputDeviceId}
                     onChange={(e) => onUpdateAudioHardware({ outputDeviceId: e.target.value })}
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-[#a855f7] focus:outline-none"
                   >
                     <option value="">{isEn ? 'System Default Output' : 'Predeterminado del sistema'}</option>
                     {audioOutputDevices.map((dev) => (
@@ -362,7 +362,7 @@ export function StudioSettingsModal({
                         onClick={() => onUpdateAudioHardware({ channelMode: item.mode })}
                         className={`rounded-xl border px-2 py-2 text-center transition-all cursor-pointer disabled:opacity-45 ${
                           active
-                            ? 'border-amber-400/70 bg-amber-400/10 text-amber-200'
+                            ? 'border-[#a855f7]/70 bg-[#a855f7]/10 text-purple-200'
                             : 'border-zinc-700 bg-zinc-950/70 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
                         }`}
                       >
@@ -468,7 +468,7 @@ export function StudioSettingsModal({
                   <span className="text-zinc-300 font-medium">
                     {isEn ? 'Recording Latency Offset' : 'Compensación de latencia'}
                   </span>
-                  <span className="font-mono text-amber-300">
+                  <span className="font-mono text-[#c084fc]">
                     {audioHardwareConfig.latencyOffsetMs > 0 ? `+${audioHardwareConfig.latencyOffsetMs}` : audioHardwareConfig.latencyOffsetMs} ms
                   </span>
                 </div>
@@ -480,7 +480,7 @@ export function StudioSettingsModal({
                   value={audioHardwareConfig.latencyOffsetMs}
                   disabled={isRecording}
                   onChange={(e) => onUpdateAudioHardware({ latencyOffsetMs: Number(e.target.value) })}
-                  className="w-full accent-amber-400 cursor-pointer"
+                  className="w-full accent-[#a855f7] cursor-pointer"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -489,7 +489,7 @@ export function StudioSettingsModal({
                       checked={audioHardwareConfig.autoLatencyCompensation}
                       disabled={isRecording}
                       onChange={(e) => onUpdateAudioHardware({ autoLatencyCompensation: e.target.checked })}
-                      className="accent-amber-400"
+                      className="accent-[#a855f7]"
                     />
                     <span>{isEn ? 'Auto hardware latency' : 'Auto-latencia hardware'}</span>
                   </label>
@@ -506,7 +506,7 @@ export function StudioSettingsModal({
                       type="button"
                       disabled={calibrating || isRecording || Boolean(busyReason)}
                       onClick={() => void handleCalibrateLatency()}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-400/20 disabled:opacity-45 cursor-pointer transition-all"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#a855f7]/40 bg-[#a855f7]/10 px-3 py-2 text-xs font-bold text-purple-200 hover:bg-[#a855f7]/20 disabled:opacity-45 cursor-pointer transition-all"
                     >
                       {calibrating ? <Loader2 size={14} className="animate-spin" /> : <Activity size={14} />}
                       <span>
@@ -516,7 +516,7 @@ export function StudioSettingsModal({
                       </span>
                     </button>
                     {calibrationNotice && (
-                      <p className={`text-[11px] leading-snug ${calibrationNotice.ok ? 'text-emerald-300' : 'text-amber-200'}`}>
+                      <p className={`text-[11px] leading-snug ${calibrationNotice.ok ? 'text-emerald-300' : 'text-purple-200'}`}>
                         {calibrationNotice.text}
                       </p>
                     )}
@@ -535,10 +535,10 @@ export function StudioSettingsModal({
               { value: true, title: t.settings.light, text: t.settings.lightDesc, Icon: Leaf },
             ].map(({ value, title, text, Icon }) => {
               const selected = lightVisuals === value;
-              return <label key={title} className={`relative flex cursor-pointer flex-col rounded-2xl border p-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber-300 ${selected ? 'border-amber-400/70 bg-amber-400/[0.07]' : 'border-zinc-700 bg-zinc-900/50 hover:border-zinc-500'}`}>
+              return <label key={title} className={`relative flex cursor-pointer flex-col rounded-2xl border p-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#c084fc] ${selected ? 'border-[#a855f7]/70 bg-[#a855f7]/[0.10]' : 'border-zinc-700 bg-zinc-900/50 hover:border-zinc-500'}`}>
                 <input type="radio" name={modeId} value={String(value)} checked={selected} onChange={() => changeMode(value)} aria-label={title} aria-describedby={`${modeId}-${value}-description`} className="absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0" />
-                <span className="flex items-center justify-between gap-2"><Icon size={20} aria-hidden="true" className={selected ? 'text-amber-300' : 'text-zinc-500'} /><span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? 'border-amber-400 bg-amber-400 text-black' : 'border-zinc-600'}`}>{selected && <Check size={11} strokeWidth={3} />}</span></span>
-                <span className={`mt-3 text-sm font-semibold ${selected ? 'text-amber-200' : 'text-zinc-200'}`}>{title}</span>
+                <span className="flex items-center justify-between gap-2"><Icon size={20} aria-hidden="true" className={selected ? 'text-[#c084fc]' : 'text-zinc-500'} /><span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? 'border-[#a855f7] bg-[#a855f7] text-white' : 'border-zinc-600'}`}>{selected && <Check size={11} strokeWidth={3} />}</span></span>
+                <span className={`mt-3 text-sm font-semibold ${selected ? 'text-purple-200' : 'text-zinc-200'}`}>{title}</span>
                 <span id={`${modeId}-${value}-description`} className="mt-1 text-xs leading-relaxed text-zinc-400">{text}</span>
               </label>;
             })}
@@ -550,18 +550,18 @@ export function StudioSettingsModal({
           <div className="mt-3 rounded-2xl border border-zinc-700 bg-zinc-900/40 p-3.5">
             <h4 className="text-sm font-medium text-zinc-200">{t.settings.clearCache}</h4>
             <button type="button" onClick={() => void clearCache()} disabled={Boolean(busyReason) || clearing} aria-describedby={busyReason ? 'studio-cache-busy' : undefined}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-600/80 bg-zinc-800 px-3 py-2 text-sm font-semibold text-zinc-200 hover:border-zinc-500 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-not-allowed disabled:opacity-45">
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-600/80 bg-zinc-800 px-3 py-2 text-sm font-semibold text-zinc-200 hover:border-zinc-500 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c084fc] disabled:cursor-not-allowed disabled:opacity-45">
               {clearing ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : <Trash2 size={16} aria-hidden="true" />}{clearing ? t.common.loading : t.settings.clearCache}
             </button>
-            {busyReason && <p id="studio-cache-busy" className="mt-2 text-xs leading-relaxed text-amber-200">{busyReason}</p>}
+            {busyReason && <p id="studio-cache-busy" className="mt-2 text-xs leading-relaxed text-purple-200">{busyReason}</p>}
             <p role={cacheError ? 'alert' : 'status'} aria-atomic="true" className={`mt-2 text-xs leading-relaxed empty:hidden ${cacheError ? 'text-red-300' : 'text-emerald-300'}`}>{cacheNotice}</p>
           </div>
         </section>
       </div>
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-white/10 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <p role="status" aria-atomic="true" className={`flex min-w-0 flex-1 items-start gap-1.5 text-[11px] leading-relaxed ${preferenceSaved === false ? 'text-amber-200' : 'text-zinc-400'}`}>{preferenceSaved === true && <CheckCircle2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-400" />}<span>{preferenceNotice}</span></p>
-        <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-xl bg-amber-400 px-6 py-2.5 text-sm font-bold text-black hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300">Listo</button>
+        <p role="status" aria-atomic="true" className={`flex min-w-0 flex-1 items-start gap-1.5 text-[11px] leading-relaxed ${preferenceSaved === false ? 'text-purple-200' : 'text-zinc-400'}`}>{preferenceSaved === true && <CheckCircle2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-400" />}<span>{preferenceNotice}</span></p>
+        <button type="button" onClick={onClose} className="min-h-11 shrink-0 rounded-xl bg-[#a855f7] px-6 py-2.5 text-sm font-bold text-black hover:bg-[#c084fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c084fc]">Listo</button>
       </footer>
     </section>
   </div>;

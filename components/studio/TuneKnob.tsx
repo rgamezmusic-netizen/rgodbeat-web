@@ -99,7 +99,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
               OFF
             </div>
             {/* 100% mark at +135deg (Bottom Right) */}
-            <div className="absolute right-3 bottom-4 text-[9px] font-mono font-bold text-amber-400 rotate-45">
+            <div className="absolute right-3 bottom-4 text-[9px] font-mono font-bold text-[#c084fc] rotate-45">
               MAX
             </div>
             {/* Top 50% mark */}
@@ -118,7 +118,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
             className={`w-20 h-20 rounded-full cursor-ns-resize shadow-2xl relative flex items-center justify-center transition-transform duration-75 active:scale-98 ${
               isOff
                 ? 'bg-gradient-to-b from-zinc-800 to-zinc-950 border border-zinc-700'
-                : 'bg-gradient-to-b from-amber-600/30 via-zinc-800 to-zinc-900 border border-amber-500/60 shadow-[0_0_20px_rgba(245,158,11,0.25)]'
+                : 'bg-gradient-to-b from-amber-600/30 via-zinc-800 to-zinc-900 border border-[#a855f7]/60 shadow-[0_0_20px_rgba(245,158,11,0.25)]'
             }`}
             style={{
               transform: `rotate(${angle}deg)`,
@@ -139,7 +139,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
             {/* Indicator Needle Notch */}
             <div
               className={`absolute top-1.5 w-1.5 h-4 rounded-full ${
-                isOff ? 'bg-zinc-500' : 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]'
+                isOff ? 'bg-zinc-500' : 'bg-[#a855f7] shadow-[0_0_8px_rgba(251,191,36,0.9)]'
               }`}
             />
           </div>
@@ -163,7 +163,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
       <div className="mt-3 text-center">
         <p
           className={`text-xs font-mono font-bold tracking-wider ${
-            isOff ? 'text-zinc-500' : 'text-amber-300'
+            isOff ? 'text-zinc-500' : 'text-[#c084fc]'
           }`}
         >
           {getSpeedDescription(speed)}
@@ -192,7 +192,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
           onClick={() => setPresetSpeed(0.25)}
           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-medium transition-all ${
             speed === 0.25
-              ? 'bg-amber-500 text-black font-bold'
+              ? 'bg-[#a855f7] text-white font-bold'
               : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700'
           }`}
         >
@@ -202,7 +202,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
           onClick={() => setPresetSpeed(0.7)}
           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-medium transition-all ${
             speed === 0.7
-              ? 'bg-amber-500 text-black font-bold'
+              ? 'bg-[#a855f7] text-white font-bold'
               : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700'
           }`}
         >
@@ -212,7 +212,7 @@ export const TuneKnob: React.FC<TuneKnobProps> = ({
           onClick={() => setPresetSpeed(1.0)}
           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all ${
             speed === 1.0
-              ? 'bg-amber-500 text-black'
+              ? 'bg-[#a855f7] text-white'
               : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700'
           }`}
         >

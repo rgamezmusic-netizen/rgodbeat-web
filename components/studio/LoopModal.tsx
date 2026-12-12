@@ -64,8 +64,8 @@ export const LoopModal: React.FC<LoopModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center">
-              <Repeat className="w-4 h-4 text-amber-400" />
+            <div className="w-8 h-8 rounded-lg bg-[#a855f7]/20 border border-[#a855f7]/30 flex items-center justify-center">
+              <Repeat className="w-4 h-4 text-[#c084fc]" />
             </div>
             <div>
               <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-zinc-100">
@@ -85,8 +85,8 @@ export const LoopModal: React.FC<LoopModalProps> = ({
           {/* Master Loop Toggle */}
           <div className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800">
             <div>
-              <p className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <PlayCircle className="w-3.5 h-3.5 text-amber-400" />
+              <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc] flex items-center gap-1.5">
+                <PlayCircle className="w-3.5 h-3.5 text-[#c084fc]" />
                 <span>REPRODUCCIÓN EN LOOP</span>
               </p>
               <p className="text-[10px] text-zinc-400 mt-0.5">
@@ -104,7 +104,7 @@ export const LoopModal: React.FC<LoopModalProps> = ({
               }
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition-all ${
                 loopSettings.enabled
-                  ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20'
+                  ? 'bg-[#a855f7] text-white shadow-lg shadow-purple-500/20'
                   : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700'
               }`}
             >
@@ -115,7 +115,7 @@ export const LoopModal: React.FC<LoopModalProps> = ({
           {/* Loop Bar Preset Selection */}
           <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300">
+              <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
                 DURACIÓN DEL LOOP (CANTIDAD DE BARS)
               </p>
               <span className="text-[10px] font-mono text-zinc-400">
@@ -131,7 +131,7 @@ export const LoopModal: React.FC<LoopModalProps> = ({
                     onClick={() => setBarCount(bar)}
                     className={`py-2.5 rounded-lg text-xs font-mono font-bold transition-all border ${
                       isSelected
-                        ? 'bg-amber-500 text-black border-amber-400 shadow-md shadow-amber-500/20'
+                        ? 'bg-[#a855f7] text-white border-[#a855f7] shadow-md shadow-purple-500/20'
                         : 'bg-zinc-800 text-zinc-300 hover:text-white border-zinc-700 hover:bg-zinc-750'
                     }`}
                   >
@@ -147,12 +147,12 @@ export const LoopModal: React.FC<LoopModalProps> = ({
             <div className="p-3.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-amber-400" />
-                  <p className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300">
+                  <Sliders className="w-3.5 h-3.5 text-[#c084fc]" />
+                  <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
                     COMPÁS / BAR DE INICIO
                   </p>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/30">
                   Bar {loopSettings.startBar + 1} ➔ Bar {currentEndBar}
                 </span>
               </div>
@@ -164,7 +164,7 @@ export const LoopModal: React.FC<LoopModalProps> = ({
                 step="1"
                 value={loopSettings.startBar}
                 onChange={(e) => setStartBar(parseInt(e.target.value, 10))}
-                className="w-full accent-amber-500 cursor-pointer"
+                className="w-full accent-[#a855f7] cursor-pointer"
               />
 
               <div className="flex justify-between text-[10px] font-mono text-zinc-400">
@@ -182,7 +182,7 @@ export const LoopModal: React.FC<LoopModalProps> = ({
         <div className="mt-5">
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs uppercase tracking-wider font-mono shadow-lg shadow-amber-500/20 active:scale-98 transition-all"
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-bold text-xs uppercase tracking-wider font-mono shadow-lg shadow-purple-500/20 active:scale-98 transition-all"
           >
             GUARDAR Y APLICAR LOOP
           </button>

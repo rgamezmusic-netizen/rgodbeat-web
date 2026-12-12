@@ -50,14 +50,14 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
       />
       <div className="relative w-full max-w-md rounded-3xl bg-[#0f0f14] border border-zinc-800 p-6 shadow-2xl space-y-6 text-white overflow-hidden">
         {/* Glow ambient background */}
-        <div className="absolute -top-24 -left-24 w-60 h-60 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -top-24 -left-24 w-60 h-60 bg-[#a855f7]/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-60 h-60 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />
 
         {/* Modal Header */}
         <div className="flex items-start justify-between relative z-10">
           <div className="space-y-0.5">
-            <span className="text-[10px] font-mono tracking-widest uppercase text-amber-400 font-bold flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            <span className="text-[10px] font-mono tracking-widest uppercase text-[#c084fc] font-bold flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#a855f7] animate-pulse" />
               {t.startup.sessionHeader}
             </span>
             <h2 className="text-xl font-bold font-sans tracking-tight text-white">
@@ -79,7 +79,7 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
           <button
             type="button"
             onClick={onContinueLastProject}
-            className="w-full text-left p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/15 via-zinc-900/90 to-zinc-900/90 border border-amber-500/40 hover:border-amber-400 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer shadow-lg shadow-amber-500/5 space-y-2"
+            className="w-full text-left p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/15 via-zinc-900/90 to-zinc-900/90 border border-[#a855f7]/40 hover:border-[#a855f7] transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer shadow-lg shadow-purple-500/5 space-y-2"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -90,15 +90,15 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
                   loading="lazy"
                   src="/images/rg-project-vinyl.jpg"
                   alt="RG Project Vinyl"
-                  className="w-11 h-11 rounded-xl object-cover border border-amber-500/50 shadow-md group-hover:scale-105 transition-transform shrink-0"
+                  className="w-11 h-11 rounded-xl object-cover border border-[#a855f7]/50 shadow-md group-hover:scale-105 transition-transform shrink-0"
                 />
                 <div>
-                  <h3 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">
+                  <h3 className="text-sm font-bold text-white group-hover:text-[#c084fc] transition-colors">
                     {t.startup.continueSession}
                   </h3>
                 </div>
               </div>
-              <span className="text-xs text-amber-400 font-mono font-bold group-hover:translate-x-0.5 transition-transform">
+              <span className="text-xs text-[#c084fc] font-mono font-bold group-hover:translate-x-0.5 transition-transform">
                 →
               </span>
             </div>
@@ -106,7 +106,7 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
             {/* Project info details (minimal) */}
             <div className="flex items-center gap-2 pt-1 text-xs font-mono text-zinc-300 border-t border-zinc-800/80">
               <span className="flex items-center gap-1 text-zinc-200 min-w-0">
-                <Music className="w-3 h-3 text-amber-400 shrink-0" />
+                <Music className="w-3 h-3 text-[#c084fc] shrink-0" />
                 <strong className="truncate text-white">{beatTitle}</strong>
               </span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 ml-auto shrink-0 font-bold">
@@ -120,7 +120,7 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full text-left p-3.5 rounded-2xl bg-zinc-900/85 hover:bg-zinc-800/90 border border-zinc-800 hover:border-amber-500/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer"
+              className="w-full text-left p-3.5 rounded-2xl bg-zinc-900/85 hover:bg-zinc-800/90 border border-zinc-800 hover:border-[#a855f7]/40 transition-all hover:scale-[1.01] active:scale-[0.99] group cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -163,7 +163,7 @@ export const StartupProjectModal: React.FC<StartupProjectModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-zinc-800 text-zinc-200 group-hover:text-white flex items-center justify-center font-bold border border-zinc-700 shrink-0">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <Sparkles className="w-4 h-4 text-[#c084fc]" />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-zinc-200 group-hover:text-white transition-colors">

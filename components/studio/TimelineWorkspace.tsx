@@ -896,9 +896,9 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             src="/images/rgodbeat-logo.png"
             alt="RGodbeat"
             style={{ aspectRatio: "979 / 345" }}
-            className="h-6 sm:h-7 w-auto object-contain filter brightness-125 drop-shadow-[0_0_8px_rgba(251,191,36,0.35)] shrink-0"
+            className="h-6 sm:h-7 w-auto object-contain filter brightness-125 drop-shadow-[0_0_8px_rgba(168,85,247,0.35)] shrink-0"
           />
-          <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+          <div className="w-2 h-2 rounded-full bg-[#a855f7] animate-pulse shrink-0" />
           <h3 className="text-xs sm:text-sm font-bold font-display uppercase tracking-wider text-zinc-100 flex items-center gap-1.5">
             <span>MIXER</span>
           </h3>
@@ -913,7 +913,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               disabled={isRecording || !canUndo}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${
                 canUndo
-                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-amber-300'
+                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
                   : 'text-zinc-600 cursor-not-allowed opacity-40'
               }`}
               title="Deshacer (Ctrl+Z)"
@@ -934,7 +934,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               disabled={isRecording || !canRedo}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${
                 canRedo
-                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-amber-300'
+                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
                   : 'text-zinc-600 cursor-not-allowed opacity-40'
               }`}
               title="Rehacer (Ctrl+Y)"
@@ -956,12 +956,12 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               onClick={onOpenLoopModal}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all border shadow-sm ${
                 loopSettings.enabled
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-amber-500/10'
+                  ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/40 shadow-purple-500/10'
                   : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
               }`}
               title="Configurar y ajustar el Loop de compases (Bars)"
             >
-              <Repeat className="w-3.5 h-3.5 text-amber-400" />
+              <Repeat className="w-3.5 h-3.5 text-[#c084fc]" />
               <span>
                 {loopSettings.enabled
                   ? `Loop: Bar ${loopSettings.startBar + 1}-${loopSettings.bars === 'all' ? 'Fin' : loopSettings.startBar + (loopSettings.bars as number)}`
@@ -973,7 +973,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           {onAddBackingTrack && canAddMoreTracks && (
             <button
               onClick={onAddBackingTrack}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-700 hover:border-amber-400/50 text-xs font-mono font-semibold transition-all active:scale-95 shadow-sm"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[#c084fc] border border-zinc-700 hover:border-[#a855f7]/50 text-xs font-mono font-semibold transition-all active:scale-95 shadow-sm"
               title="Agregar una pista adicional de coro o apoyo (hasta 2 pistas extra)"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -991,7 +991,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
           <button
             onClick={onPlayPause}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-mono text-xs font-bold transition-all shadow-sm active:scale-95"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-bold transition-all shadow-sm active:scale-95"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
             <span>{isPlaying ? 'PAUSA' : 'PLAY'}</span>
@@ -1033,7 +1033,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 const newId = e.target.value as VocalTrackId;
                 onSelectTrack(newId);
               }}
-              className="bg-zinc-800 text-amber-300 font-mono text-xs font-bold px-2 py-1.5 rounded-lg border border-zinc-700 focus:outline-none focus:border-amber-400 cursor-pointer"
+              className="bg-zinc-800 text-[#c084fc] font-mono text-xs font-bold px-2 py-1.5 rounded-lg border border-zinc-700 focus:outline-none focus:border-[#a855f7] cursor-pointer"
               title="Seleccionar canal para grabar o editar"
             >
               {tracks.map((t) => (
@@ -1052,10 +1052,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 onSplitTake(targetTrack, activeSelectedClip?.id, currentTime);
               }}
               disabled={!canCutSelectedClip}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-amber-500/20 text-zinc-200 hover:text-amber-300 border border-zinc-700 hover:border-amber-500/40 font-mono text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-[#a855f7]/20 text-zinc-200 hover:text-[#c084fc] border border-zinc-700 hover:border-[#a855f7]/40 font-mono text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-sm"
               title={`Cortar / Dividir toma en la posición del cabezal (${formatTime(currentTime)})`}
             >
-              <Scissors className="w-3.5 h-3.5 text-amber-400" />
+              <Scissors className="w-3.5 h-3.5 text-[#c084fc]" />
               <span className="hidden sm:inline">CORTAR</span>
             </button>
           )}
@@ -1067,7 +1067,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               onClick={() => setActiveEditTool((prev) => (prev === 'trim' ? 'stretch' : 'trim'))}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${
                 isAltPressed || activeEditTool === 'stretch'
-                  ? 'bg-amber-400/20 text-amber-300 border-amber-400/60 shadow-[0_0_10px_rgba(251,191,36,0.25)]'
+                  ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/60 shadow-[0_0_10px_rgba(168,85,247,0.28)]'
                   : 'bg-zinc-800 hover:bg-zinc-700 text-emerald-300 border-zinc-700'
               }`}
               title={
@@ -1078,7 +1078,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             >
               {isAltPressed || activeEditTool === 'stretch' ? (
                 <>
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <Zap className="w-3.5 h-3.5 text-[#c084fc]" />
                   <span className="hidden sm:inline">ESTIRAR</span>
                 </>
               ) : (
@@ -1098,7 +1098,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             onClick={() => setShowFaders((prev) => !prev)}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${
               showFaders
-                ? 'bg-amber-400 text-black border-amber-300 shadow-md shadow-amber-500/20'
+                ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-md shadow-purple-500/20'
                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border-zinc-700'
             }`}
             title={
@@ -1114,7 +1114,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
           <button type="button" onClick={() => setSnapToBeat(value => !value)}
             aria-pressed={snapToBeat}
-            className="px-2 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-mono text-amber-300"
+            className="px-2 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-mono text-[#c084fc]"
             title="Ajustar los movimientos al tiempo musical del beat">
             {snapToBeat ? 'AJUSTE: BEAT' : 'AJUSTE: LIBRE'}
           </button>
@@ -1128,7 +1128,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => applyZoom(1)}
-            className="text-[10px] font-mono text-zinc-300 hover:text-amber-300 w-9 text-center hidden sm:inline cursor-pointer"
+            className="text-[10px] font-mono text-zinc-300 hover:text-[#c084fc] w-9 text-center hidden sm:inline cursor-pointer"
             title="Restablecer zoom al 100%"
           >
             {Math.round(zoomLevel * 100)}%
@@ -1146,7 +1146,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       {/* Minimalist Musical Position HUD & Quick Selected Clip Inspector Bar */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 mb-2 rounded-xl bg-zinc-900/80 border border-zinc-800/90 text-[11px] font-mono">
         <div className="flex items-center gap-2 text-zinc-300 tabular-nums">
-          <span className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-amber-300 font-bold">
+          <span className="px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[#c084fc] font-bold">
             BAR {Math.floor(currentTime / secPerBar) + 1}.{Math.floor((currentTime % secPerBar) / secPerBeat) + 1}
           </span>
           <span className="text-zinc-400">
@@ -1190,7 +1190,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 onClick={() => onToggleLockTake(selectedTrackId, activeSelectedClip.id)}
                 className={`p-1 rounded-md border transition-all cursor-pointer ${
                   activeSelectedClip.isLocked
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                    ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/50'
                     : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
                 }`}
                 title={activeSelectedClip.isLocked ? 'Desbloquear clip (L)' : 'Bloquear clip (L)'}
@@ -1218,7 +1218,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       {/* Main Multitrack Canvas Window - Only this section scrolls tracks */}
       <div
         ref={containerRef}
-        className="w-full shrink-0 h-[min(52dvh,480px)] min-h-[280px] bg-[#0d0d12] rounded-2xl border border-zinc-800/90 shadow-2xl overflow-y-auto overflow-x-auto relative select-none"
+        className="w-full shrink-0 h-[min(52dvh,480px)] min-h-[280px] bg-[#08080a] rounded-2xl border border-zinc-800/90 shadow-2xl overflow-y-auto overflow-x-auto relative select-none"
       >
         <div
           ref={timelineContentRef}
@@ -1235,10 +1235,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setShowFaders((prev) => !prev)}
-                className="flex items-center gap-1.5 hover:text-amber-300 transition-colors cursor-pointer text-xs font-bold font-mono"
+                className="flex items-center gap-1.5 hover:text-[#c084fc] transition-colors cursor-pointer text-xs font-bold font-mono"
                 title={showFaders ? 'Ocultar faders (Vista compacta)' : 'Mostrar faders de volumen y paneo (Modo mixer)'}
               >
-                <Sliders className={`w-3.5 h-3.5 ${showFaders ? 'text-amber-400' : 'text-zinc-500'}`} />
+                <Sliders className={`w-3.5 h-3.5 ${showFaders ? 'text-[#c084fc]' : 'text-zinc-500'}`} />
                 <span>{showFaders ? 'MIX ON' : 'PISTAS'}</span>
               </button>
             </div>
@@ -1267,11 +1267,11 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       style={{ left: `${leftPos}px` }}
                     >
                       {/* Bold vertical downbeat tick */}
-                      <div className="w-[2px] h-3 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
+                      <div className="w-[2px] h-3 bg-[#a855f7] shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
 
                       {/* Clear, High-Contrast Bar Badge: Single-line without wrap */}
-                      <div className="absolute top-1 left-1 flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-950/95 border border-amber-500/70 shadow-md whitespace-nowrap flex-nowrap">
-                        <span className="text-[10px] font-mono font-black text-amber-300 tracking-tight whitespace-nowrap">
+                      <div className="absolute top-1 left-1 flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-950/95 border border-[#a855f7]/70 shadow-md whitespace-nowrap flex-nowrap">
+                        <span className="text-[10px] font-mono font-black text-[#c084fc] tracking-tight whitespace-nowrap">
                           Bar {tick.bar}
                         </span>
                         {zoomLevel >= 1.2 && (
@@ -1281,7 +1281,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         )}
                       </div>
 
-                      <div className="w-[2px] h-2 bg-amber-400/80" />
+                      <div className="w-[2px] h-2 bg-[#a855f7]/80" />
                     </div>
                   );
                 }
@@ -1324,13 +1324,13 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           {/* Visual Loop Region Highlight */}
           {loopSettings?.enabled && duration > 0 && (
             <div
-              className="absolute top-0 bottom-0 pointer-events-none bg-amber-400/10 border-x-2 border-amber-400 z-30"
+              className="absolute top-0 bottom-0 pointer-events-none bg-[#a855f7]/10 border-x-2 border-[#a855f7] z-30"
               style={{
                 left: `${trackHeaderWidth + TIMELINE_GUTTER + loopSettings.startSec * basePixelsPerSec}px`,
                 width: `${Math.max(4, (loopSettings.endSec - loopSettings.startSec) * basePixelsPerSec)}px`,
               }}
             >
-              <div className="absolute top-1 left-1 text-[8px] font-mono font-bold text-amber-300 bg-black/90 px-1.5 py-0.5 rounded shadow border border-amber-500/50 whitespace-nowrap">
+              <div className="absolute top-1 left-1 text-[8px] font-mono font-bold text-[#c084fc] bg-black/90 px-1.5 py-0.5 rounded shadow border border-[#a855f7]/50 whitespace-nowrap">
                 LOOP: Bar {loopSettings.startBar + 1} ➔ Bar {loopSettings.bars === 'all' ? Math.ceil(duration / secPerBar) : loopSettings.startBar + (loopSettings.bars as number)}
               </div>
             </div>
@@ -1338,7 +1338,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
           {/* Vertical Playhead Cursor Line with Full-Height Grab Area and Dual Top & Bottom Handles */}
           <div
-            className={`absolute top-0 bottom-0 z-35 w-0.5 bg-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.95)] ${
+            className={`absolute top-0 bottom-0 z-35 w-0.5 bg-[#a855f7] shadow-[0_0_14px_rgba(251,191,36,0.95)] ${
               isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
             }`}
             style={{
@@ -1356,7 +1356,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             >
               <div
                 className={`w-1 h-full mx-auto rounded transition-colors ${
-                  isScrubbingPlayhead ? 'bg-amber-400/40' : 'group-hover/scrub-hitbox:bg-amber-400/20'
+                  isScrubbingPlayhead ? 'bg-[#a855f7]/40' : 'group-hover/scrub-hitbox:bg-[#a855f7]/20'
                 }`}
               />
             </div>
@@ -1370,16 +1370,16 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               } group/top-scrub z-50`}
               title={isPlaying ? 'Pausa la reproducción para mover el cabezal' : 'Arrastrar cursor de reproducción desde arriba'}
             >
-              <div className="w-4 h-4 bg-amber-400 rotate-45 shadow-[0_0_10px_rgba(251,191,36,0.9)] border-2 border-black group-hover/top-scrub:scale-125 group-hover/top-scrub:bg-amber-300 transition-transform" />
-              <span className="text-[8px] font-mono font-bold text-amber-300 bg-black/95 px-1 rounded -translate-y-0.5 shadow border border-amber-500/40 whitespace-nowrap">
+              <div className="w-4 h-4 bg-[#a855f7] rotate-45 shadow-[0_0_10px_rgba(251,191,36,0.9)] border-2 border-black group-hover/top-scrub:scale-125 group-hover/top-scrub:bg-amber-300 transition-transform" />
+              <span className="text-[8px] font-mono font-bold text-[#c084fc] bg-black/95 px-1 rounded -translate-y-0.5 shadow border border-[#a855f7]/40 whitespace-nowrap">
                 {formatTime(currentTime)}
               </span>
             </div>
 
             {/* Floating Live Scrubber Precision Badge (appears prominently while holding/dragging) */}
             {isScrubbingPlayhead && (
-              <div className="absolute top-1/2 -translate-y-1/2 left-3 z-50 pointer-events-none bg-zinc-950/95 border-2 border-amber-400 px-2.5 py-1.5 rounded-xl shadow-[0_0_20px_rgba(251,191,36,0.5)] flex flex-col items-start whitespace-nowrap backdrop-blur-md">
-                <span className="text-[11px] font-mono font-black text-amber-300">
+              <div className="absolute top-1/2 -translate-y-1/2 left-3 z-50 pointer-events-none bg-zinc-950/95 border-2 border-[#a855f7] px-2.5 py-1.5 rounded-xl shadow-[0_0_20px_rgba(168,85,247,0.45)] flex flex-col items-start whitespace-nowrap backdrop-blur-md">
+                <span className="text-[11px] font-mono font-black text-[#c084fc]">
                   {formatBarTime(currentTime)}
                 </span>
                 <span className="text-[9px] font-mono text-zinc-300 font-semibold">
@@ -1401,7 +1401,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 <>
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
+                      <span className="w-2 h-2 rounded-full bg-[#a855f7] shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
                       <span
                         className="text-xs font-bold font-display text-white truncate"
                         title={beat ? beat.title : 'Beat Principal'}
@@ -1430,7 +1430,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       {onOpenLoadBeat && (
                         <button
                           onClick={onOpenLoadBeat}
-                          className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-amber-500 hover:text-black font-mono font-semibold text-zinc-300 transition-colors shrink-0 border border-zinc-700/80"
+                          className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-[#a855f7] hover:text-black font-mono font-semibold text-zinc-300 transition-colors shrink-0 border border-zinc-700/80"
                           title="Administrar / cambiar beat"
                         >
                           Beat
@@ -1449,10 +1449,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           {beat ? `${beat.bpm} BPM · ${keyInfo.keySymbol}` : 'Sin Beat'}
                         </span>
                         <span
-                          className="text-[8px] font-mono text-amber-300 font-bold px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 shrink-0 flex items-center gap-1"
+                          className="text-[8px] font-mono text-[#c084fc] font-bold px-1.5 py-0.5 rounded bg-[#a855f7]/10 border border-[#a855f7]/30 shrink-0 flex items-center gap-1"
                           title={`Slot ${currentBeatSlotIndex} de 23`}
                         >
-                          <ShieldCheck className="w-2.5 h-2.5 text-amber-400" />
+                          <ShieldCheck className="w-2.5 h-2.5 text-[#c084fc]" />
                           <span>SLOT {currentBeatSlotIndex}</span>
                         </span>
                       </div>
@@ -1461,7 +1461,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
                   {/* Master Beat Volume Control Slider */}
                   <div className="flex items-center gap-1.5 mt-1 pt-1 border-t border-zinc-850/80" onClick={(e) => e.stopPropagation()}>
-                    <Volume2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <Volume2 className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                     <input
                       type="range"
                       min={0}
@@ -1469,10 +1469,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       step={0.01}
                       value={beatVolume ?? 1.0}
                       onChange={(e) => onChangeBeatVolume && onChangeBeatVolume(parseFloat(e.target.value))}
-                      className="flex-1 h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
+                      className="flex-1 h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
                       title={`Volumen del Beat: ${Math.round((beatVolume ?? 1.0) * 100)}%`}
                     />
-                    <span className="text-[9px] font-mono text-amber-300 font-bold min-w-[28px] text-right">
+                    <span className="text-[9px] font-mono text-[#c084fc] font-bold min-w-[28px] text-right">
                       {Math.round((beatVolume ?? 1.0) * 100)}%
                     </span>
                   </div>
@@ -1482,7 +1482,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 <>
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1 min-w-0">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
+                      <span className="w-2 h-2 rounded-full bg-[#a855f7] shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
                       <span
                         className="text-xs font-bold font-display text-white truncate"
                         title={beat ? beat.title : 'Beat'}
@@ -1493,7 +1493,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                     {onOpenLoadBeat && (
                       <button
                         onClick={onOpenLoadBeat}
-                        className="text-[8px] px-1 py-0.5 rounded bg-zinc-800 hover:bg-amber-500 hover:text-black font-mono font-semibold text-zinc-300 transition-colors shrink-0 border border-zinc-700/80"
+                        className="text-[8px] px-1 py-0.5 rounded bg-zinc-800 hover:bg-[#a855f7] hover:text-black font-mono font-semibold text-zinc-300 transition-colors shrink-0 border border-zinc-700/80"
                         title="Cambiar beat"
                       >
                         Beat
@@ -1519,7 +1519,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         <span>{isBeatMuted ? 'MUT' : 'MUTE'}</span>
                       </button>
                     )}
-                    <span className="text-[9px] font-mono text-amber-300/80 font-bold truncate">
+                    <span className="text-[9px] font-mono text-[#c084fc]/80 font-bold truncate">
                       {beat ? `${beat.bpm} BPM` : ''}
                     </span>
                   </div>
@@ -1539,7 +1539,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                   key={`beat-grid-${idx}`}
                   className={`absolute top-0 bottom-0 pointer-events-none ${
                     tick.isDownbeat
-                      ? 'border-l border-amber-500/20 z-0'
+                      ? 'border-l border-[#a855f7]/20 z-0'
                       : tick.isSemiStrong
                       ? 'border-l border-zinc-800/40 z-0'
                       : 'border-l border-zinc-900/25 z-0'
@@ -1556,7 +1556,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                   style={{ left: `${TIMELINE_GUTTER}px`, width: `${beat.duration * basePixelsPerSec}px` }}
                 >
                   <ClipWaveform buffer={beat.buffer} width={beat.buffer.duration * basePixelsPerSec} locked />
-                  <span className="absolute left-2.5 bottom-1 text-[9px] font-mono text-amber-300 font-semibold drop-shadow">
+                  <span className="absolute left-2.5 bottom-1 text-[9px] font-mono text-[#c084fc] font-semibold drop-shadow">
                     BEAT · {Math.round(beat.duration)}s {isBeatMuted && '(SILENCIADO)'}
                   </span>
                 </div>
@@ -1650,7 +1650,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               e.stopPropagation();
                               onOpenFX(track.id);
                             }}
-                            className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-700 shrink-0"
+                            className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-zinc-800 hover:bg-zinc-700 text-[#c084fc] border border-zinc-700 shrink-0"
                           >
                             FX
                           </button>
@@ -1673,9 +1673,9 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         </button>
                         <button type="button" onClick={() => onToggleSolo(track.id)} aria-pressed={track.isSolo}
                           title={`Escuchar ${track.name} en solo`}
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${track.isSolo ? 'bg-amber-400 text-black border-amber-300' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>SOLO</button>
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${track.isSolo ? 'bg-[#a855f7] text-white border-[#c084fc]' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>SOLO</button>
                         {isArmed && (
-                          <span className="text-[8px] font-mono font-bold text-amber-400/90 px-1 py-0.2 rounded bg-amber-500/10 border border-amber-500/20">
+                          <span className="text-[8px] font-mono font-bold text-[#c084fc]/90 px-1 py-0.2 rounded bg-[#a855f7]/10 border border-[#a855f7]/20">
                             ACTIVA
                           </span>
                         )}
@@ -1718,13 +1718,13 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             value={track.pan ?? 0}
                             onChange={(e) => onChangePan && onChangePan(track.id, parseFloat(e.target.value))}
                             onDoubleClick={() => onChangePan && onChangePan(track.id, 0)}
-                            className="w-14 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
+                            className="w-14 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
                             title={`Panorámico: ${formatPan(track.pan ?? 0)} (Doble clic para centrar)`}
                           />
                           <span className="text-[8px] text-zinc-500">R</span>
                           <button
                             onClick={() => onChangePan && onChangePan(track.id, 0)}
-                            className="text-[8px] font-bold text-amber-300 hover:text-amber-200 px-1 py-0.2 rounded bg-zinc-800 border border-zinc-700/60 min-w-[24px] text-center"
+                            className="text-[8px] font-bold text-[#c084fc] hover:text-purple-200 px-1 py-0.2 rounded bg-zinc-800 border border-zinc-700/60 min-w-[24px] text-center"
                             title="Restablecer al centro (C)"
                           >
                             {formatPan(track.pan ?? 0)}
@@ -1763,7 +1763,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             e.stopPropagation();
                             onOpenFX(track.id);
                           }}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-700 shrink-0 font-bold"
+                          className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-zinc-800 hover:bg-zinc-700 text-[#c084fc] border border-zinc-700 shrink-0 font-bold"
                         >
                           FX
                         </button>
@@ -1784,7 +1784,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           </button>
                           <button type="button" onClick={() => onToggleSolo(track.id)} aria-pressed={track.isSolo}
                             title={`Escuchar ${track.name} en solo`}
-                            className={`w-5 h-5 rounded text-[9px] font-mono font-bold border flex items-center justify-center ${track.isSolo ? 'bg-amber-400 text-black border-amber-300' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>S</button>
+                            className={`w-5 h-5 rounded text-[9px] font-mono font-bold border flex items-center justify-center ${track.isSolo ? 'bg-[#a855f7] text-white border-[#c084fc]' : 'bg-zinc-800 text-zinc-400 border-zinc-700'}`}>S</button>
                         </div>
                         <button
                           type="button"
@@ -1822,7 +1822,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       key={`lane-grid-${idx}`}
                       className={`absolute top-0 bottom-0 pointer-events-none ${
                         tick.isDownbeat
-                          ? 'border-l border-amber-500/20 z-0'
+                          ? 'border-l border-[#a855f7]/20 z-0'
                           : tick.isSemiStrong
                           ? 'border-l border-zinc-800/40 z-0'
                           : 'border-l border-zinc-900/25 z-0'
@@ -1908,7 +1908,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         } ${
                           isTargetOfEdgeResize
                             ? edgePreview.mode === 'stretch'
-                              ? 'bg-gradient-to-r from-amber-600/45 to-amber-500/35 outline-amber-300 ring-2 ring-amber-400/70 shadow-[0_0_20px_rgba(251,191,36,0.45)] z-20'
+                              ? 'bg-gradient-to-r from-amber-600/45 to-amber-500/35 outline-[#c084fc] ring-2 ring-[#a855f7]/70 shadow-[0_0_20px_rgba(251,191,36,0.45)] z-20'
                               : 'bg-gradient-to-r from-emerald-600/55 to-teal-500/45 outline-emerald-300 ring-2 ring-emerald-300/70 shadow-[0_0_20px_rgba(16,185,129,0.5)] z-20'
                             : isClipSelected
                             ? 'bg-gradient-to-r from-emerald-600/50 to-teal-500/40 outline-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.35)]'
@@ -1922,11 +1922,11 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       >
                         {/* Live 60fps Telemetry HUD Badge while Resizing / Stretching / Fading */}
                         {(isTargetOfEdgeResize || isTargetOfFade) && (
-                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-zinc-950/95 border border-amber-400/60 text-[10px] font-mono font-bold text-amber-300 whitespace-nowrap shadow-lg pointer-events-none z-40 flex items-center gap-1.5">
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-zinc-950/95 border border-[#a855f7]/60 text-[10px] font-mono font-bold text-[#c084fc] whitespace-nowrap shadow-lg pointer-events-none z-40 flex items-center gap-1.5">
                             {isTargetOfEdgeResize ? (
                               edgePreview.mode === 'stretch' ? (
                                 <>
-                                  <Zap className="w-3 h-3 text-amber-400" />
+                                  <Zap className="w-3 h-3 text-[#c084fc]" />
                                   <span>{effectiveStretchRatio.toFixed(2)}x</span>
                                   <span className="text-zinc-500">·</span>
                                   <span className="text-zinc-200">{effectiveDuration.toFixed(2)}s</span>
@@ -1979,7 +1979,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-fade-handle="in"
                             onMouseDown={(e) => handleFadeHandleMouseDown(e, track, clip, 'in')}
                             onTouchStart={(e) => handleFadeHandleMouseDown(e, track, clip, 'in')}
-                            className={`absolute top-0 z-30 w-4 h-4 -translate-x-2 -translate-y-1 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
+                            className={`absolute top-0 z-30 w-4 h-4 -translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
                               isTargetOfFade && fadePreview.type === 'in'
                                 ? 'opacity-100 scale-125'
                                 : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
@@ -1997,7 +1997,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-fade-handle="out"
                             onMouseDown={(e) => handleFadeHandleMouseDown(e, track, clip, 'out')}
                             onTouchStart={(e) => handleFadeHandleMouseDown(e, track, clip, 'out')}
-                            className={`absolute top-0 z-30 w-4 h-4 translate-x-2 -translate-y-1 rounded-full bg-amber-400 hover:bg-amber-300 border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
+                            className={`absolute top-0 z-30 w-4 h-4 translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
                               isTargetOfFade && fadePreview.type === 'out'
                                 ? 'opacity-100 scale-125'
                                 : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
@@ -2017,7 +2017,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             onTouchStart={(e) => handleEdgeMouseDown(e, track, clip, 'start')}
                             className={`absolute left-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${
                               isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
-                                ? 'hover:bg-amber-400/50 bg-amber-400/25 ring-1 ring-amber-400/60'
+                                ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
                                 : 'hover:bg-emerald-400/50 bg-emerald-500/15'
                             }`}
                             title={
@@ -2038,7 +2038,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             onTouchStart={(e) => handleEdgeMouseDown(e, track, clip, 'end')}
                             className={`absolute right-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${
                               isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
-                                ? 'hover:bg-amber-400/50 bg-amber-400/25 ring-1 ring-amber-400/60'
+                                ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
                                 : 'hover:bg-emerald-400/50 bg-emerald-500/15'
                             }`}
                             title={
@@ -2057,7 +2057,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           title={clip.isLocked ? 'Toma con Seguro (Hold) activado' : 'Arrastrar para desplazar en el tiempo'}
                         >
                           {clip.isLocked ? (
-                            <Lock className="w-3.5 h-3.5 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.6)]" />
+                            <Lock className="w-3.5 h-3.5 text-[#c084fc] drop-shadow-[0_0_6px_rgba(251,191,36,0.6)]" />
                           ) : (
                             <MoveHorizontal className="w-3.5 h-3.5 text-emerald-300 opacity-60" />
                           )}
@@ -2075,16 +2075,16 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         {/* Clip Meta Tag: Truncated to avoid overlapping action buttons */}
                         <div className="absolute left-2.5 bottom-1 max-w-[calc(100%-64px)] overflow-hidden pointer-events-none drop-shadow flex items-center gap-1.5">
                           <span className={`text-[9px] font-mono font-bold uppercase truncate flex items-center gap-1 ${
-                            clip.isLocked ? 'text-amber-300' : 'text-emerald-200'
+                            clip.isLocked ? 'text-[#c084fc]' : 'text-emerald-200'
                           }`}>
                             <span className="truncate">{clip.name || `Toma ${clipIndex + 1}`}</span>
                             {clip.isLocked && (
-                              <span className="px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 text-[7px] border border-amber-500/30 shrink-0">
+                              <span className="px-1 py-0.2 rounded bg-[#a855f7]/20 text-[#c084fc] text-[7px] border border-[#a855f7]/30 shrink-0">
                                 HOLD
                               </span>
                             )}
                             {Math.abs(effectiveStretchRatio - 1.0) >= 0.01 && (
-                              <span className="px-1 py-0.2 rounded bg-amber-500/30 text-amber-300 text-[7px] border border-amber-500/40 font-mono font-bold flex items-center gap-0.5">
+                              <span className="px-1 py-0.2 rounded bg-[#a855f7]/30 text-[#c084fc] text-[7px] border border-[#a855f7]/40 font-mono font-bold flex items-center gap-0.5">
                                 <Zap className="w-2 h-2" />
                                 {effectiveStretchRatio.toFixed(2)}x
                               </span>
@@ -2108,7 +2108,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               }}
                               className={`p-1 rounded-md border transition-all cursor-pointer shadow-sm shrink-0 ${
                                 clip.isLocked
-                                  ? 'bg-amber-400 text-black border-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.6)] opacity-100 font-bold'
+                                  ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-[0_0_8px_rgba(251,191,36,0.6)] opacity-100 font-bold'
                                   : 'bg-black/80 hover:bg-zinc-700 text-zinc-300 border-zinc-700/60 opacity-80 hover:opacity-100'
                               }`}
                               title={
@@ -2131,7 +2131,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                                 onSelectTrack(track.id);
                                 onSplitTake(track.id, clip.id, currentTime);
                               }}
-                              className="p-1 rounded-md bg-black/75 hover:bg-amber-500 hover:text-black text-amber-300 border border-amber-500/40 transition-all opacity-80 hover:opacity-100 cursor-pointer shadow-sm shrink-0"
+                              className="p-1 rounded-md bg-black/75 hover:bg-[#a855f7] hover:text-black text-[#c084fc] border border-[#a855f7]/40 transition-all opacity-80 hover:opacity-100 cursor-pointer shadow-sm shrink-0"
                               title={`Cortar esta toma en el cabezal (${formatTime(currentTime)})`}
                             >
                               <Scissors className="w-2.5 h-2.5" />

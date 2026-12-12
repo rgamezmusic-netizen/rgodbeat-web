@@ -153,7 +153,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
         className={`p-2 rounded-xl border shadow-lg backdrop-blur-md transition-colors ${
           isSaturated && isRecording
             ? 'bg-red-950/40 border-red-500/60 shadow-red-500/20'
-            : 'bg-[#0e0e14]/90 border-zinc-800'
+            : 'bg-gradient-to-b from-[#16141c]/95 to-[#0c0b0f]/95 border-zinc-800'
         }`}
       >
         {/* Row 1: Track Selector Pills & Tools (Single compact line) */}
@@ -175,7 +175,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                       isRecThis
                         ? 'bg-red-500 text-white animate-pulse shadow-sm shadow-red-500/40'
                         : isSelected
-                        ? 'bg-amber-500 text-black shadow-sm font-extrabold'
+                        ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
                         : 'bg-zinc-800/90 text-zinc-400 hover:text-white border border-zinc-750'
                     }`}
                     title={`Pista ${t.name}`}
@@ -202,7 +202,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                   inputChannelMode === 'stereo'
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : inputChannelMode === 'ch2'
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    ? 'bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/40'
                     : 'bg-zinc-800/80 text-zinc-300 border border-zinc-700/80 hover:text-white'
                 }`}
                 title={
@@ -298,7 +298,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
               onClick={onToggleCountIn}
               className={`p-1 rounded-md text-[10px] font-mono transition-all cursor-pointer ${
                 countInEnabled
-                  ? 'text-amber-300 bg-amber-500/15 border border-amber-500/30'
+                  ? 'text-[#c084fc] bg-[#a855f7]/15 border border-[#a855f7]/30'
                   : 'text-zinc-500 hover:text-zinc-300'
               }`}
               title={countInEnabled ? t.player.countInActive : t.player.countInInactive}
@@ -310,7 +310,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenAudioSettings}
-                className="p-1 rounded-md text-zinc-500 hover:text-amber-300 transition-all cursor-pointer"
+                className="p-1 rounded-md text-zinc-500 hover:text-[#c084fc] transition-all cursor-pointer"
                 title={locale === 'en' ? 'Audio Interface & Hardware Settings' : 'Interfaz de Audio y Hardware'}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -325,7 +325,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                   disabled={!canUndo}
                   className={`p-1 rounded-md transition-all ${
                     canUndo
-                      ? 'text-amber-300 hover:text-amber-200 cursor-pointer'
+                      ? 'text-[#c084fc] hover:text-purple-200 cursor-pointer'
                       : 'text-zinc-650 opacity-30 cursor-not-allowed'
                   }`}
                   title={t.topBar.undo}
@@ -338,7 +338,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                   disabled={!canRedo}
                   className={`p-1 rounded-md transition-all ${
                     canRedo
-                      ? 'text-amber-300 hover:text-amber-200 cursor-pointer'
+                      ? 'text-[#c084fc] hover:text-purple-200 cursor-pointer'
                       : 'text-zinc-650 opacity-30 cursor-not-allowed'
                   }`}
                   title={t.topBar.redo}

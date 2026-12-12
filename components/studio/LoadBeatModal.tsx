@@ -477,18 +477,18 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Biblioteca de beats" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-xl bg-[#101014] border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-h-[92vh] flex flex-col shadow-2xl text-white overflow-hidden">
+      <div className="w-full max-w-xl bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-h-[92vh] flex flex-col shadow-2xl text-white overflow-hidden">
         {/* Header with Slot Badge */}
         <div className="p-4 sm:p-5 pb-3 border-b border-zinc-800 bg-[#14141a]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
-                <HardDrive className="w-5 h-5 text-amber-400" />
+              <div className="w-9 h-9 rounded-xl bg-[#a855f7]/10 border border-[#a855f7]/30 flex items-center justify-center">
+                <HardDrive className="w-5 h-5 text-[#c084fc]" />
               </div>
               <div>
                 <h3 className="text-sm sm:text-base font-bold font-display uppercase tracking-wide flex items-center gap-2">
                   <span>ESPACIO FÍSICO DE BEATS</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#a855f7]/15 text-[#c084fc] border border-[#a855f7]/30">
                     23 SLOTS
                   </span>
                 </h3>
@@ -514,10 +514,10 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
           <div className="mt-3">
             <div className="flex items-center justify-between text-[10px] font-mono mb-1">
               <span className="text-zinc-400 flex items-center gap-1">
-                <Database className="w-3 h-3 text-amber-400" />
+                <Database className="w-3 h-3 text-[#c084fc]" />
                 <span>Slots</span>
               </span>
-              <span className={`font-bold ${isStorageFull ? 'text-rose-400' : 'text-amber-400'}`}>
+              <span className={`font-bold ${isStorageFull ? 'text-rose-400' : 'text-[#c084fc]'}`}>
                 {savedCustomBeats.length} / {MAX_SAVED_BEATS}
               </span>
             </div>
@@ -537,18 +537,18 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
               onClick={() => { stopPreview(); setActiveTab('ranking'); }}
               className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'ranking'
-                  ? 'bg-amber-500 text-black shadow-md'
+                  ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
               }`}
             >
-              <Flame className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <Flame className="w-3.5 h-3.5 shrink-0 text-[#c084fc]" />
               <span className="truncate">Top 23</span>
             </button>
             <button
               onClick={() => { stopPreview(); setActiveTab('upload'); }}
               className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'upload'
-                  ? 'bg-amber-500 text-black shadow-md'
+                  ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
               }`}
             >
@@ -559,7 +559,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
               onClick={() => { stopPreview(); setActiveTab('slots'); }}
               className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'slots'
-                  ? 'bg-amber-500 text-black shadow-md'
+                  ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
               }`}
             >
@@ -574,20 +574,20 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
           {/* TAB 0: TOP 23 CATALOG & WEEKLY VOTES */}
           {activeTab === 'ranking' && (
             <div className="space-y-3">
-              {statusMsg && <p role="status" className="text-xs font-mono text-amber-300 bg-amber-950/40 p-2 rounded-lg border border-amber-500/30">{statusMsg}</p>}
+              {statusMsg && <p role="status" className="text-xs font-mono text-[#c084fc] bg-[#16141c]/90 p-2 rounded-lg border border-[#a855f7]/30">{statusMsg}</p>}
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold font-mono text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <Flame className="w-4 h-4 text-amber-400 animate-pulse" />
+                  <Flame className="w-4 h-4 text-[#c084fc] animate-pulse" />
                   TOP 23 SEMANAL
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 shrink-0">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#a855f7]/10 text-[#c084fc] border border-[#a855f7]/30 shrink-0">
                   {rankingBeats.length} Beats
                 </span>
               </div>
 
               {isLoadingRanking ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-2 text-zinc-400 font-mono text-xs">
-                  <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
+                  <Loader2 className="w-6 h-6 animate-spin text-[#c084fc]" />
                   <span>Sincronizando beats del ranking...</span>
                 </div>
               ) : rankingBeats.length === 0 ? (
@@ -609,7 +609,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                         key={beat.id}
                         className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
                           isSelected
-                            ? 'bg-amber-500/15 border-amber-500/50 shadow-sm ring-1 ring-amber-500/30'
+                            ? 'bg-[#a855f7]/15 border-[#a855f7]/50 shadow-sm ring-1 ring-[#a855f7]/30'
                             : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
                         }`}
                       >
@@ -622,7 +622,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                                 : beat.currentRank === 2
                                 ? 'bg-gradient-to-br from-zinc-300 to-zinc-500 text-black'
                                 : beat.currentRank === 3
-                                ? 'bg-gradient-to-br from-amber-700 to-amber-900 text-amber-200'
+                                ? 'bg-gradient-to-br from-amber-700 to-amber-900 text-purple-200'
                                 : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
                             }`}
                           >
@@ -651,7 +651,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                               {beat.title}
                             </p>
                             <p className="text-xs text-zinc-400 font-mono-numbers flex items-center gap-1.5 flex-wrap">
-                              <span className="text-amber-300 font-semibold">{beat.bpm} BPM</span>
+                              <span className="text-[#c084fc] font-semibold">{beat.bpm} BPM</span>
                               <span>·</span>
                               <span>{beat.key}</span>
                               <span>·</span>
@@ -670,7 +670,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             title={isPreviewing ? 'Detener prueba' : 'Escuchar beat'}
                             className={`p-1.5 rounded-lg border text-xs font-mono transition-all ${
                               isPreviewing
-                                ? 'bg-amber-500 text-black border-amber-400 animate-pulse'
+                                ? 'bg-[#a855f7] text-white border-[#a855f7] animate-pulse'
                                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
                             }`}
                           >
@@ -704,14 +704,14 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
                           {/* Use Beat / Load to Timeline Button */}
                           {isSelected ? (
-                            <div className="w-6 h-6 rounded-full bg-amber-500 text-black flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 rounded-full bg-[#a855f7] text-white flex items-center justify-center shrink-0">
                               <Check className="w-4 h-4 stroke-[3]" />
                             </div>
                           ) : (
                             <button
                               onClick={() => handleLoadRankingBeat(beat)}
                               disabled={isProcessing}
-                              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-mono font-bold text-xs transition-all active:scale-95 shadow-sm"
+                              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono font-bold text-xs transition-all active:scale-95 shadow-sm"
                             >
                               Grabar
                             </button>
@@ -728,7 +728,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
           {/* TAB 1: 23 SLOTS RACK VIEW */}
           {activeTab === 'slots' && (
             <div className="space-y-3">
-              {statusMsg && <p role="status" className="text-sm text-amber-300">{statusMsg}</p>}
+              {statusMsg && <p role="status" className="text-sm text-[#c084fc]">{statusMsg}</p>}
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold font-mono text-zinc-300 uppercase tracking-wider">
                   23 SLOTS
@@ -737,7 +737,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
               {/* Status Banner when full */}
               {isStorageFull && (
-                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono">
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#a855f7]/10 border border-[#a855f7]/30 text-[#c084fc] text-xs font-mono">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>Has completado los 23 slots. Elimina un beat si deseas liberar un slot.</span>
                 </div>
@@ -756,13 +756,13 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                         key={beat.id}
                         className={`w-full flex items-center justify-between p-2.5 rounded-xl border transition-all ${
                           isSelected
-                            ? 'bg-amber-500/15 border-amber-500/80 shadow-md ring-1 ring-amber-500/30'
+                            ? 'bg-[#a855f7]/15 border-[#a855f7]/80 shadow-md ring-1 ring-[#a855f7]/30'
                             : 'bg-zinc-900/80 border-zinc-800 hover:border-zinc-700'
                         }`}
                       >
                         {/* Slot Number + Beat Details */}
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="text-[10px] font-mono font-black px-2 py-1 rounded bg-zinc-950 border border-zinc-800 text-amber-400 shrink-0">
+                          <span className="text-[10px] font-mono font-black px-2 py-1 rounded bg-zinc-950 border border-zinc-800 text-[#c084fc] shrink-0">
                             #{slotNumber.toString().padStart(2, '0')}
                           </span>
 
@@ -771,7 +771,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             className="w-9 h-9 rounded-lg border border-zinc-700 shadow flex items-center justify-center shrink-0 overflow-hidden relative"
                             style={{ background: beat.artworkGradient }}
                           >
-                            <Music className="w-4 h-4 text-amber-300" />
+                            <Music className="w-4 h-4 text-[#c084fc]" />
                           </div>
 
                           <div className="min-w-0 flex-1">
@@ -779,11 +779,11 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                               {beat.title}
                             </p>
                             <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-zinc-400 font-mono mt-0.5">
-                              <span className="text-amber-300 font-semibold">{beat.bpm} BPM</span>
+                              <span className="text-[#c084fc] font-semibold">{beat.bpm} BPM</span>
                               <span>•</span>
                               <span>{keyInfo.keySymbol}</span>
                               <span className="text-zinc-500 font-mono">⇄</span>
-                              <span className="text-amber-300/80 bg-amber-500/10 px-1 py-0.2 rounded border border-amber-500/20">
+                              <span className="text-[#c084fc]/80 bg-[#a855f7]/10 px-1 py-0.2 rounded border border-[#a855f7]/20">
                                 Rel. {keyInfo.relativeKey}
                               </span>
                               <span>•</span>
@@ -799,7 +799,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             onClick={(e) => handleTogglePreview(beat, e)}
                             className={`p-1.5 rounded-lg border text-xs font-mono transition-all ${
                               isPreviewing
-                                ? 'bg-amber-500 text-black border-amber-400 animate-pulse'
+                                ? 'bg-[#a855f7] text-white border-[#a855f7] animate-pulse'
                                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
                             }`}
                             title={isPreviewing ? 'Detener prueba' : 'Escuchar beat'}
@@ -809,7 +809,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
                           {/* Use / Active Badge */}
                           {isSelected ? (
-                            <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-amber-400 bg-amber-400/15 px-2.5 py-1 rounded-lg border border-amber-400/40 shadow-sm">
+                            <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-[#c084fc] bg-[#a855f7]/15 px-2.5 py-1 rounded-lg border border-[#a855f7]/40 shadow-sm">
                               <Check className="w-3.5 h-3.5 stroke-[3]" />
                               <span>EN USO</span>
                             </span>
@@ -817,7 +817,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             <button
                               disabled={isProcessing}
                               onClick={() => void handleUseSavedBeat(beat)}
-                              className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-amber-500 hover:text-black text-zinc-200 text-xs font-mono font-semibold transition-all border border-zinc-700 active:scale-95"
+                              className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-[#a855f7] hover:text-black text-zinc-200 text-xs font-mono font-semibold transition-all border border-zinc-700 active:scale-95"
                             >
                               Cargar
                             </button>
@@ -852,14 +852,14 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                       className="w-full flex items-center justify-between p-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 hover:bg-zinc-900/60 hover:border-zinc-700 cursor-pointer transition-all group"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="text-[10px] font-mono font-bold px-2 py-1 rounded bg-zinc-900 text-zinc-500 group-hover:text-amber-400 border border-zinc-800/80">
+                        <span className="text-[10px] font-mono font-bold px-2 py-1 rounded bg-zinc-900 text-zinc-500 group-hover:text-[#c084fc] border border-zinc-800/80">
                           #{slotNumber.toString().padStart(2, '0')}
                         </span>
                         <span className="text-xs font-mono text-zinc-500 group-hover:text-zinc-300">
                           Slot Disponible (Vacío)
                         </span>
                       </div>
-                      <button className="text-[11px] font-mono text-amber-400/80 group-hover:text-amber-300 font-semibold px-2 py-0.5 rounded hover:bg-amber-500/10">
+                      <button className="text-[11px] font-mono text-[#c084fc]/80 group-hover:text-[#c084fc] font-semibold px-2 py-0.5 rounded hover:bg-[#a855f7]/10">
                         + Asignar Beat
                       </button>
                     </div>
@@ -887,8 +887,8 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                   isStorageFull
                     ? 'border-zinc-800 bg-zinc-950/60 opacity-60 cursor-not-allowed'
                     : isDragging
-                    ? 'border-amber-400 bg-amber-500/10'
-                    : 'border-zinc-700 bg-zinc-900/60 hover:border-amber-500/60 hover:bg-zinc-900/90'
+                    ? 'border-[#a855f7] bg-[#a855f7]/10'
+                    : 'border-zinc-700 bg-zinc-900/60 hover:border-[#a855f7]/60 hover:bg-zinc-900/90'
                 }`}
               >
                 <input
@@ -906,7 +906,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                   className="hidden"
                 />
                 <div className="w-12 h-12 rounded-full bg-zinc-800/90 border border-zinc-700 flex items-center justify-center mx-auto mb-3 shadow-inner">
-                  <Upload className="w-6 h-6 text-amber-400" />
+                  <Upload className="w-6 h-6 text-[#c084fc]" />
                 </div>
                 <p className="text-sm font-semibold font-display text-zinc-100">
                   {isProcessing
@@ -922,7 +922,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                 </p>
 
                 {statusMsg && (
-                  <p className="text-xs font-mono text-amber-300 mt-2 font-medium bg-amber-950/40 p-2 rounded-lg border border-amber-500/30">
+                  <p className="text-xs font-mono text-[#c084fc] mt-2 font-medium bg-[#16141c]/90 p-2 rounded-lg border border-[#a855f7]/30">
                     {statusMsg}
                   </p>
                 )}
@@ -930,9 +930,9 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
               {/* DETECTED RESULTS SUMMARY BADGE */}
               {lastAnalysis && (
-                <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-zinc-900 border border-amber-500/40 shadow-lg space-y-1.5">
+                <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-zinc-900 border border-[#a855f7]/40 shadow-lg space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1">
+                    <span className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#c084fc] flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5" />
                       DETECCIÓN AUTOMÁTICA DEL BEAT
                     </span>
@@ -944,7 +944,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                     <div className="p-2 rounded-lg bg-zinc-950 border border-zinc-800">
                       <span className="text-[9px] text-zinc-500 block">TEMPO ESTIMADO</span>
                       <div className="flex items-center justify-between mt-0.5">
-                        <span className="text-sm font-bold text-amber-300">{lastAnalysis.bpm} BPM</span>
+                        <span className="text-sm font-bold text-[#c084fc]">{lastAnalysis.bpm} BPM</span>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -957,7 +957,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             }}
                             className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-bold transition-all ${
                               lastAnalysis.bpm < 115
-                                ? 'bg-amber-500 text-black font-extrabold shadow-sm'
+                                ? 'bg-[#a855f7] text-white font-extrabold shadow-sm'
                                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'
                             }`}
                             title="Modo 1x tiempo base"
@@ -973,7 +973,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                               setLastAnalysis({ ...lastAnalysis, bpm: target });
                               setCustomBpm(target);
                             }}
-                            className="px-1.5 py-0.5 text-[10px] rounded font-mono font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all"
+                            className="px-1.5 py-0.5 text-[10px] rounded font-mono font-bold bg-[#a855f7]/20 hover:bg-[#a855f7]/30 text-[#c084fc] border border-[#a855f7]/40 transition-all"
                             title="Ajuste Tresillo 1.5x (e.g. 95 ⇄ 142 BPM)"
                           >
                             1.5x
@@ -989,7 +989,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                             }}
                             className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-bold transition-all ${
                               lastAnalysis.bpm >= 115
-                                ? 'bg-amber-500 text-black font-extrabold shadow-sm'
+                                ? 'bg-[#a855f7] text-white font-extrabold shadow-sm'
                                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'
                             }`}
                             title="Modo x2 tiempo doble"
@@ -1001,11 +1001,11 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                     </div>
                     <div className="p-2 rounded-lg bg-zinc-950 border border-zinc-800">
                       <span className="text-[9px] text-zinc-500 block">TONALIDAD Y RELATIVA</span>
-                      <span className="text-xs font-bold text-amber-300 block truncate">
+                      <span className="text-xs font-bold text-[#c084fc] block truncate">
                         {lastAnalysis.tonalityName}
                       </span>
                       {lastAnalysis.relativeTonalityName && (
-                        <span className="text-[10px] text-amber-200/80 block mt-0.5 truncate">
+                        <span className="text-[10px] text-purple-200/80 block mt-0.5 truncate">
                           Relativa: <strong>{lastAnalysis.relativeTonalityName}</strong>
                         </span>
                       )}
@@ -1037,7 +1037,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setCustomBpm((p) => (p <= 112 ? Math.min(300, Math.round(p * 1.5)) : Math.max(40, Math.round(p / 1.5))))}
-                          className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[9px] font-mono text-amber-300 border border-amber-500/40"
+                          className="px-1 py-0.2 rounded bg-[#a855f7]/20 hover:bg-[#a855f7]/30 text-[9px] font-mono text-[#c084fc] border border-[#a855f7]/40"
                           title="Ajuste Tresillo 1.5x (e.g. 95 ⇄ 142 BPM)"
                         >
                           1.5x
@@ -1045,7 +1045,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setCustomBpm((p) => Math.min(300, Math.round(p * 2)))}
-                          className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/30 text-[9px] font-mono text-amber-300 border border-amber-500/40"
+                          className="px-1 py-0.2 rounded bg-[#a855f7]/20 hover:bg-[#a855f7]/30 text-[9px] font-mono text-[#c084fc] border border-[#a855f7]/40"
                           title="Multiplicar por 2 (x2)"
                         >
                           x2
@@ -1058,7 +1058,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                       max="300"
                       value={customBpm}
                       onChange={(e) => setCustomBpm(parseInt(e.target.value) || 120)}
-                      className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-amber-400"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-[#a855f7]"
                     />
                   </div>
 
@@ -1069,7 +1069,7 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
                     <select
                       value={customKey}
                       onChange={(e) => setCustomKey(e.target.value)}
-                      className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-amber-400"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-[#a855f7]"
                     >
                       {keys.map((k) => (
                         <option key={k} value={k}>

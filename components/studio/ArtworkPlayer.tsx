@@ -253,7 +253,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         <button
           type="button"
           onClick={() => onSeek(Math.max(0, currentTime - 5))}
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-zinc-600 hover:text-zinc-950 hover:bg-black/10 active:scale-90 transition-all cursor-pointer shrink-0"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer shrink-0"
           title="Retroceder 5 segundos"
         >
           <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
@@ -261,8 +261,16 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
 
         {/* Plato Negro Carbón Vinyl Disc */}
         <div className="relative group w-36 h-36 xs:w-44 xs:h-44 sm:w-52 sm:h-52 flex items-center justify-center shrink-0">
-          {/* Deep Platter Ambient Shadow */}
-          {!lightVisuals && <div data-studio-decoration="platter-shadow" className="absolute inset-0 rounded-full blur-2xl opacity-40 bg-black pointer-events-none" />}
+          {/* Soft Radial Purple Glow Behind Vinyl */}
+          {!lightVisuals && (
+            <div
+              data-studio-decoration="platter-shadow"
+              className="absolute -inset-8 rounded-full pointer-events-none"
+              style={{
+                background: 'radial-gradient(circle, var(--studio-vinyl-glow, rgba(168,85,247,0.18)) 0%, transparent 70%)',
+              }}
+            />
+          )}
 
           {/* Outer Vinyl Disc (Negro Carbón) */}
           <div
@@ -283,8 +291,8 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
             title={!beat && onOpenLoadBeat ? t.player.tapDisc : undefined}
             className={`relative w-full h-full rounded-full p-2 sm:p-2.5 shadow-2xl border-2 transition-all ${
               !beat && onOpenLoadBeat
-                ? 'border-amber-500/60 hover:border-amber-400 hover:scale-[1.02] active:scale-95 cursor-pointer'
-                : 'border-zinc-800/90'
+                ? 'border-[#fbbf24]/60 hover:border-[#fbbf24] hover:scale-[1.02] active:scale-95 cursor-pointer'
+                : 'border-[#a855f7]/35 ring-1 ring-[#fbbf24]/30'
             } bg-[#121216] ${
               isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin-paused'
             }`}
@@ -315,7 +323,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 </p>
               </div>
               <div className="absolute bottom-3 sm:bottom-4 text-center px-3 pointer-events-none">
-                <p className="text-[8px] sm:text-[9px] tracking-wider uppercase font-mono text-amber-400 font-extrabold drop-shadow">
+                <p className="text-[8px] sm:text-[9px] tracking-wider uppercase font-mono text-[#fbbf24] font-extrabold drop-shadow">
                   {beat ? `${currentBpm} BPM` : '+ BEAT'}
                 </p>
               </div>
@@ -330,9 +338,9 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
               onOpenBeatFX();
             }}
             title={t.player.beatFx}
-            className="absolute -bottom-1 -right-1 flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-zinc-950 hover:bg-zinc-900 text-zinc-200 hover:text-white border border-zinc-750 shadow-xl text-[9px] sm:text-[10px] font-mono backdrop-blur-md transition-all active:scale-95 cursor-pointer"
+            className="absolute -bottom-1 -right-1 flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#16141c] hover:bg-[#1e1a28] text-white border border-[#a855f7]/40 shadow-xl text-[9px] sm:text-[10px] font-mono backdrop-blur-md transition-all active:scale-95 cursor-pointer"
           >
-            <Sliders className="w-3 h-3 text-amber-400" />
+            <Sliders className="w-3 h-3 text-[#c084fc]" />
             <span>Beat FX</span>
           </button>
         </div>
@@ -341,7 +349,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         <button
           type="button"
           onClick={() => onSeek(Math.min(duration, currentTime + 5))}
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-zinc-600 hover:text-zinc-950 hover:bg-black/10 active:scale-90 transition-all cursor-pointer shrink-0"
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-90 transition-all cursor-pointer shrink-0"
           title="Avanzar 5s"
         >
           <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
@@ -351,14 +359,14 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
       {/* 2. Beat Title */}
       <div className="w-full text-center my-0.5 px-4">
         {beat ? (
-          <h2 className="text-sm sm:text-base md:text-lg font-black tracking-tight text-zinc-950 truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]">
+          <h2 className="text-sm sm:text-base md:text-lg font-black tracking-tight text-white truncate">
             {beat.title}
           </h2>
         ) : (
           <button
             type="button"
             onClick={onOpenLoadBeat}
-            className="text-sm sm:text-base md:text-lg font-black tracking-tight text-zinc-950 truncate drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)] hover:opacity-75 transition-opacity cursor-pointer"
+            className="text-sm sm:text-base md:text-lg font-black tracking-tight text-white truncate hover:text-[#c084fc] transition-colors cursor-pointer"
           >
             {t.player.selectABeat}
           </button>
@@ -366,11 +374,11 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
       </div>
 
       {/* 3. THE "TEMPO & ESCALAS" HUD CARD (Simple, crystal-clear, functional) */}
-      <div className="w-full bg-[#0e0e14]/95 border border-zinc-800 rounded-xl p-2 my-1 shadow-xl backdrop-blur-md">
-        <div className="grid grid-cols-2 gap-2 divide-x divide-zinc-800/80">
+      <div className="w-full bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-[#a855f7]/35 rounded-2xl p-2.5 my-1 shadow-[0_24px_60px_rgba(0,0,0,0.72)] backdrop-blur-md">
+        <div className="grid grid-cols-2 gap-2 divide-x divide-[#a855f7]/20">
           {/* LEFT: TEMPO (BPM) WITH SMOOTH DRAGGABLE SLIDER */}
           <div className="flex flex-col items-center justify-center px-1 space-y-1.5">
-            <span className="text-[10px] font-mono text-zinc-400 font-bold tracking-wider uppercase">
+            <span className="text-[10px] font-mono text-[#c084fc] font-bold tracking-wider uppercase">
               {t.player.tempo}
             </span>
 
@@ -380,7 +388,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeBpm(Math.max(40, currentBpm - 1))}
-                  className="w-7 h-7 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-amber-400 font-bold text-sm flex items-center justify-center transition-colors cursor-pointer select-none active:scale-95 shadow-sm"
+                  className="w-7 h-7 rounded-lg bg-white/[0.06] hover:bg-[#a855f7]/25 text-white/80 hover:text-white border border-white/10 font-bold text-sm flex items-center justify-center transition-colors cursor-pointer select-none active:scale-95 shadow-sm"
                   title="Reducir 1 BPM"
                 >
                   -
@@ -413,7 +421,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                       setIsEditingBpm(false);
                     }
                   }}
-                  className="w-16 bg-zinc-950 text-amber-400 font-mono font-extrabold text-sm text-center border border-amber-500 rounded-md px-1 py-0.5 focus:outline-none"
+                  className="w-16 bg-zinc-950 text-[#fbbf24] font-mono font-extrabold text-sm text-center border border-[#a855f7] rounded-md px-1 py-0.5 focus:outline-none"
                 />
               ) : (
                 <button
@@ -424,10 +432,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                       setIsEditingBpm(true);
                     }
                   }}
-                  className="text-base sm:text-lg font-mono font-extrabold text-amber-400 hover:text-amber-300 cursor-pointer select-none px-1.5 py-0.5 rounded-lg hover:bg-zinc-800/60 transition-all tracking-tight"
+                  className="text-base sm:text-lg font-mono font-extrabold text-[#fbbf24] hover:text-[#fde68a] cursor-pointer select-none px-1.5 py-0.5 rounded-lg hover:bg-white/[0.06] transition-all tracking-tight"
                   title="Toca para ingresar el BPM numérico o usa la barra deslizante abajo"
                 >
-                  {currentBpm} <span className="text-[11px] font-medium text-zinc-400">BPM</span>
+                  {currentBpm} <span className="text-[11px] font-medium text-white/60">BPM</span>
                 </button>
               )}
 
@@ -435,7 +443,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeBpm(Math.min(300, currentBpm + 1))}
-                  className="w-7 h-7 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-amber-400 font-bold text-sm flex items-center justify-center transition-colors cursor-pointer select-none active:scale-95 shadow-sm"
+                  className="w-7 h-7 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-[#c084fc] font-bold text-sm flex items-center justify-center transition-colors cursor-pointer select-none active:scale-95 shadow-sm"
                   title="Aumentar 1 BPM"
                 >
                   +
@@ -455,8 +463,8 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                   }}
                   className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${
                     !isDoubleTime
-                      ? 'bg-amber-500 text-black shadow-sm font-extrabold'
-                      : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                      ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
+                      : 'bg-white/[0.06] text-white/60 hover:text-white'
                   }`}
                   title={`Modo 1x tiempo base (${halfTimeBpm} BPM)`}
                 >
@@ -471,8 +479,8 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                   }}
                   className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${
                     isDoubleTime
-                      ? 'bg-amber-500 text-black shadow-sm font-extrabold'
-                      : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                      ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
+                      : 'bg-white/[0.06] text-white/60 hover:text-white'
                   }`}
                   title={`Modo x2 tiempo doble (${doubleTimeBpm} BPM)`}
                 >
@@ -484,7 +492,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
 
           {/* RIGHT: AFINACIÓN */}
           <div className="flex flex-col items-center justify-center px-1 space-y-1.5">
-            <span className="text-[10px] font-mono text-zinc-400 font-bold tracking-wider uppercase">
+            <span className="text-[10px] font-mono text-[#c084fc] font-bold tracking-wider uppercase">
               {t.player.tuning}
             </span>
 
@@ -492,14 +500,14 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
             {onChangeTonality ? (
               <div className="flex flex-col items-center w-full max-w-[170px] space-y-1">
                 <div className="flex items-center gap-1.5 w-full justify-center">
-                  {/* Root Note Selector */}
+                  {/* Root Note Selector (Gold accent for musical key) */}
                   <select
                     value={keyInfo.rootKey}
                     onChange={(e) => {
                       const newRoot = e.target.value as MusicalKey;
                       onChangeTonality(newRoot, keyInfo.scaleMode);
                     }}
-                    className="w-14 bg-zinc-800 text-amber-300 font-extrabold font-mono text-xs px-1.5 py-1 rounded-lg border border-zinc-700 focus:outline-none focus:border-amber-400 cursor-pointer text-center shrink-0 shadow-sm"
+                    className="w-14 bg-[#16141c] text-[#fbbf24] font-extrabold font-mono text-xs px-1.5 py-1 rounded-lg border border-[#a855f7]/35 focus:outline-none focus:border-[#a855f7] cursor-pointer text-center shrink-0 shadow-sm"
                     title="Fundamental"
                   >
                     {NOTE_NAMES.map((n) => (
@@ -516,7 +524,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                       const newMode = e.target.value as ScaleMode;
                       onChangeTonality(keyInfo.rootKey, newMode);
                     }}
-                    className="flex-1 min-w-0 bg-zinc-800 text-zinc-200 font-bold font-mono text-xs px-2 py-1 rounded-lg border border-zinc-700 focus:outline-none focus:border-amber-400 cursor-pointer truncate shadow-sm"
+                    className="flex-1 min-w-0 bg-[#16141c] text-white font-bold font-mono text-xs px-2 py-1 rounded-lg border border-[#a855f7]/35 focus:outline-none focus:border-[#a855f7] cursor-pointer truncate shadow-sm"
                     title="Scale"
                   >
                     {MAIN_SCALES.map((s) => (
@@ -528,12 +536,12 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 </div>
 
                 {/* Subtitle with relative key */}
-                <span className="text-[9px] font-mono text-zinc-400 tracking-tight truncate">
-                  {t.player.relative}: <strong className="text-amber-400">{getRelativeKey(keyInfo.rootKey, keyInfo.scaleMode).relativeRoot}</strong>
+                <span className="text-[9px] font-mono text-white/70 tracking-tight truncate">
+                  {t.player.relative}: <strong className="text-[#fbbf24]">{getRelativeKey(keyInfo.rootKey, keyInfo.scaleMode).relativeRoot}</strong>
                 </span>
               </div>
             ) : (
-              <span className="text-zinc-100 font-bold text-xs">{keyInfo.tonalityName}</span>
+              <span className="text-white font-bold text-xs">{keyInfo.tonalityName}</span>
             )}
 
             {/* Auto-detect button (subtle) */}
@@ -542,10 +550,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 type="button"
                 onClick={onDetectKeyAndBpm}
                 disabled={isAnalyzingBeat || isRecording}
-                className="text-[9px] font-mono text-zinc-500 hover:text-amber-400 flex items-center gap-1 transition-colors cursor-pointer"
+                className="text-[9px] font-mono text-white/60 hover:text-[#c084fc] flex items-center gap-1 transition-colors cursor-pointer"
                 title="DSP Analyzer"
               >
-                <Sparkles className={`w-2.5 h-2.5 ${isAnalyzingBeat ? 'animate-spin text-amber-400' : ''}`} />
+                <Sparkles className={`w-2.5 h-2.5 ${isAnalyzingBeat ? 'animate-spin text-[#c084fc]' : ''}`} />
                 <span>{isAnalyzingBeat ? t.player.analyzing : t.player.autoDetect}</span>
               </button>
             )}
@@ -567,11 +575,11 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           className="relative w-full h-8 flex items-center cursor-pointer group select-none touch-none"
         >
           {/* Background Track */}
-          <div className="w-full h-2 bg-black/30 rounded-full overflow-hidden relative shadow-inner">
+          <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden relative shadow-inner">
             {/* Loop Region highlight */}
             {loopSettings.enabled && duration > 0 && (
               <div
-                className="absolute top-0 bottom-0 bg-black/40 border-x border-black"
+                className="absolute top-0 bottom-0 bg-[#a855f7]/25 border-x border-[#fbbf24]/60"
                 style={{
                   left: `${(loopSettings.startSec / duration) * 100}%`,
                   width: `${((loopSettings.endSec - loopSettings.startSec) / duration) * 100}%`,
@@ -579,9 +587,9 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
               />
             )}
 
-            {/* Progress Fill */}
+            {/* Progress Fill (Purple -> Gold gradient) */}
             <div
-              className="h-full bg-zinc-950 rounded-full transition-all duration-75 relative shadow"
+              className="h-full bg-gradient-to-r from-[#a855f7] to-[#fbbf24] rounded-full transition-all duration-75 relative shadow-[0_0_12px_rgba(168,85,247,0.45)]"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -590,18 +598,18 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           <div
             className={`absolute top-1/2 -translate-y-1/2 w-4.5 h-4.5 rounded-full shadow-md border-2 border-white pointer-events-none transition-transform duration-75 ${
               isScrubbingProgress
-                ? 'scale-125 bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.8)]'
-                : 'bg-zinc-950 group-hover:scale-125'
+                ? 'scale-125 bg-[#fbbf24] shadow-[0_0_14px_rgba(251,191,36,0.85)]'
+                : 'bg-[#a855f7] group-hover:scale-125 shadow-[0_0_10px_rgba(168,85,247,0.6)]'
             }`}
             style={{ left: `calc(${progressPercent}% - 9px)` }}
           />
         </div>
 
         {/* Timestamps */}
-        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-zinc-950 px-0.5">
+        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-white/70 px-0.5">
           {isRecording ? (
-            <span className="flex items-center gap-1.5 text-red-600 font-extrabold font-mono animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
+            <span className="flex items-center gap-1.5 text-red-400 font-extrabold font-mono animate-pulse">
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
               🔴 REC {formatTime(displayTime)}
             </span>
           ) : (
@@ -660,14 +668,14 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
 
           {/* Center: THE TWO UNIFIED BUTTONS: 1 PLAY & 1 REC (100% DEAD CENTERED) */}
           <div className="flex items-center justify-center gap-2 sm:gap-3 shrink-0">
-            {/* 1. PLAY / PAUSE BUTTON */}
+            {/* 1. PLAY / PAUSE BUTTON (White circle, black icon, soft gold halo) */}
             <button
               type="button"
               onClick={onPlayPause}
-              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-lg active:scale-90 ${
+              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 bg-white text-black hover:bg-zinc-100 ring-1 ${
                 isPlaying
-                  ? 'bg-amber-400 text-zinc-950 shadow-amber-400/20'
-                  : 'bg-white text-zinc-950 hover:bg-amber-300 shadow-[0_4px_20px_rgba(255,255,255,0.18)]'
+                  ? 'ring-[#fbbf24] shadow-[0_0_28px_rgba(251,191,36,0.45)]'
+                  : 'ring-[#fbbf24]/50 shadow-[0_0_20px_rgba(251,191,36,0.28)]'
               }`}
               title={isPlaying ? t.player.pause : t.player.play}
             >
@@ -704,7 +712,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                     className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
                       isRecArmed
                         ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_4px_20px_rgba(239,68,68,0.35)] border border-red-400/50'
-                        : 'bg-zinc-900 border border-zinc-700 text-zinc-400 hover:border-amber-400/50 hover:text-white'
+                        : 'bg-zinc-900 border border-zinc-700 text-zinc-400 hover:border-[#a855f7]/50 hover:text-white'
                     }`}
                     title={
                       isRecArmed
@@ -753,7 +761,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 onClick={onToggleCountIn}
                 className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${
                   countInEnabled
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
+                    ? 'bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/40 shadow-sm'
                     : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
                 }`}
                 title={countInEnabled ? t.player.countInActive : t.player.countInInactive}
@@ -780,10 +788,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
               <button
                 type="button"
                 onClick={onRecoverAudio}
-                className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-[#c084fc] hover:text-purple-200 transition-colors cursor-pointer"
                 title={isEn ? 'Audio interrupted by OS/call/Bluetooth — tap to resume' : 'Audio interrumpido por llamada/Bluetooth — toca para reanudar'}
               >
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-[#a855f7] animate-ping shrink-0" />
                 <span className="truncate font-bold">
                   {audioHealth?.interruptionReason === 'device_disconnected'
                     ? (isEn ? 'Mic disconnected · Tap' : 'Mic desconectado · Reanudar')
@@ -795,11 +803,11 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAudioSettings}
-                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-amber-300 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#c084fc] transition-colors cursor-pointer"
                   title={isEn ? 'Select audio interface & hardware settings' : 'Seleccionar placa de audio y ajustes de hardware'}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${audioHealth?.state === 'running' ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
-                  <SlidersHorizontal className="w-3 h-3 text-amber-400 shrink-0" />
+                  <SlidersHorizontal className="w-3 h-3 text-[#c084fc] shrink-0" />
                   <span className="truncate">{activeInputLabel || (isEn ? 'Audio Interface' : 'Interfaz de Audio')}</span>
                   {audioHealth && (
                     <span className="text-[9px] text-zinc-400 shrink-0">
@@ -820,7 +828,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                     inputChannelMode === 'stereo'
                       ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
                       : inputChannelMode === 'ch2'
-                      ? 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
+                      ? 'bg-[#a855f7]/25 text-purple-200 border border-[#a855f7]/50'
                       : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
                   }`}
                   title={isEn ? 'Input channel: CH1 (Mono) / CH2 (Mono) / Stereo' : 'Canal de entrada: CH1 (Mono) / CH2 (Mono) / Estéreo'}
@@ -856,12 +864,12 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         {/* Dynamic Peak + RMS Mic Level Meter when recording or testing input */}
         {(isRecording || inputPreviewActive) && (
           <div className="w-full max-w-[310px] mt-1.5 flex flex-col items-center gap-0.5 animate-in fade-in duration-200">
-            <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-zinc-950 border border-zinc-800">
+            <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-white/10 border border-[#a855f7]/25">
               <div
                 className={`absolute inset-y-0 left-0 transition-all duration-75 ${
                   isSaturated
                     ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]'
-                    : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500'
+                    : 'bg-gradient-to-r from-[#a855f7] to-[#fbbf24]'
                 }`}
                 style={{ width: `${Math.min(100, Math.max(2, micLevel * 100))}%` }}
               />
@@ -870,15 +878,15 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 style={{ width: `${Math.min(100, Math.max(0, rmsLevel * 100))}%` }}
               />
             </div>
-            <div className="w-full flex items-center justify-between text-[9px] font-mono text-zinc-950/90 font-bold px-0.5">
+            <div className="w-full flex items-center justify-between text-[9px] font-mono text-white/70 font-bold px-0.5">
               <span>{channelLabel} · {peakDb <= -90 ? '-∞ dB' : `${Math.round(peakDb)} dBFS`}</span>
               {isSaturated ? (
-                <span className="text-red-900 bg-red-300/90 px-1.5 rounded flex items-center gap-0.5 animate-pulse">
+                <span className="text-red-200 bg-red-500/30 border border-red-400/50 px-1.5 rounded flex items-center gap-0.5 animate-pulse">
                   <AlertTriangle className="w-2.5 h-2.5" />
                   CLIP
                 </span>
               ) : (
-                <span>{isRecording ? 'REC' : 'TEST'}</span>
+                <span className="text-[#c084fc]">{isRecording ? 'REC' : 'TEST'}</span>
               )}
             </div>
           </div>
@@ -886,8 +894,8 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
       </div>
 
       {/* 6. Beat Volume Slider */}
-      <div className="w-full flex items-center gap-2 px-3 mt-3 pt-2 border-t border-black/20">
-        <Volume2 className="w-3.5 h-3.5 text-zinc-950 shrink-0" />
+      <div className="w-full flex items-center gap-2 px-3 mt-3 pt-2 border-t border-[#a855f7]/20">
+        <Volume2 className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
         <input
           type="range"
           min="0"
@@ -895,10 +903,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           step="0.02"
           value={beatVolume}
           onChange={(e) => onChangeBeatVolume(parseFloat(e.target.value))}
-          className="w-full accent-zinc-950 cursor-pointer h-1.5 bg-black/25 rounded-lg appearance-none"
+          className="w-full accent-[#a855f7] cursor-pointer h-1.5 bg-white/15 rounded-lg appearance-none"
           title={t.player.beatVolume}
         />
-        <span className="text-[10px] font-mono text-zinc-950 font-bold w-8 text-right tabular-nums">
+        <span className="text-[10px] font-mono text-white/70 font-bold w-8 text-right tabular-nums">
           {Math.round(beatVolume * 100)}%
         </span>
       </div>

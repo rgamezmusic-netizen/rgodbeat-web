@@ -80,21 +80,21 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
 
   return (
     <div className="w-full max-w-md mx-auto px-2 my-1.5">
-      <div className="bg-[#0e0e14]/90 border border-zinc-800 rounded-2xl p-2.5 shadow-xl backdrop-blur-md flex flex-col gap-2">
+      <div className="bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-[#a855f7]/35 rounded-2xl p-2.5 shadow-[0_24px_60px_rgba(0,0,0,0.72)] backdrop-blur-md flex flex-col gap-2">
         {/* Main Row: Lista Desplegable de Voces + FX + Mute + Solo + Vol */}
         <div className="flex items-center justify-between gap-1.5 flex-wrap sm:flex-nowrap">
           {/* 1. Track Selector Dropdown (Lista Desplegable) */}
           <div className="relative flex-1 min-w-[140px] flex items-center">
-            <div className="absolute left-2.5 pointer-events-none flex items-center text-amber-400">
+            <div className="absolute left-2.5 pointer-events-none flex items-center text-[#c084fc]">
               <Mic className="w-3.5 h-3.5" />
             </div>
             <select
               value={selectedTrackId}
               onChange={(e) => onSelectTrack(e.target.value as VocalTrackId)}
-              className={`w-full appearance-none pl-8 pr-7 py-1.5 rounded-xl bg-zinc-900 border text-xs font-mono font-bold transition-all cursor-pointer focus:outline-none focus:ring-1 focus:ring-amber-500/50 ${
+              className={`w-full appearance-none pl-8 pr-7 py-1.5 rounded-xl bg-[#0c0b0f] border text-xs font-mono font-bold transition-all cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#a855f7]/60 ${
                 isRecording && activeRecordingTrackId === currentTrack.id
                   ? 'border-red-500/60 text-red-300 ring-1 ring-red-500/30'
-                  : 'border-zinc-750 text-zinc-200 hover:border-zinc-600'
+                  : 'border-[#a855f7]/30 text-white hover:border-[#c084fc]/60'
               }`}
               title="Selecciona la pista vocal activa para grabar y editar"
             >
@@ -121,8 +121,8 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
             onClick={() => onOpenPresets?.(currentTrack.id)}
             className={`flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer active:scale-95 shrink-0 ${
               activePreset
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-sm shadow-cyan-500/15'
-                : 'bg-zinc-850 hover:bg-zinc-800 text-zinc-300 hover:text-amber-300 border border-zinc-750'
+                ? 'bg-[#a855f7]/25 text-[#c084fc] border border-[#a855f7]/60 shadow-sm shadow-purple-500/20'
+                : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/80 hover:text-white border border-white/10'
             }`}
             title={activePreset ? `Preset: ${activePreset.label}` : 'Elegir preset vocal (Radio, Voz Pro, etc.)'}
           >
@@ -135,15 +135,15 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
             onClick={() => onOpenFX(currentTrack.id)}
             className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer active:scale-95 shrink-0 ${
               hasFXApplied
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-sm shadow-amber-500/20'
-                : 'bg-zinc-850 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-750'
+                ? 'bg-[#a855f7]/25 text-[#c084fc] border border-[#a855f7]/60 shadow-sm shadow-purple-500/20'
+                : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/70 hover:text-white border border-white/10'
             }`}
             title="Abrir Auto-Tune y Efectos de Voz"
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>FX</span>
             {isTuneActive && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#a855f7] animate-pulse" />
             )}
           </button>
 
@@ -167,7 +167,7 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
               onClick={() => onToggleSolo(currentTrack.id)}
               className={`w-7 h-7 rounded-lg text-[11px] font-mono font-extrabold flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                 currentTrack.isSolo
-                  ? 'bg-amber-500 text-black font-black border border-amber-400 shadow-sm shadow-amber-500/30'
+                  ? 'bg-[#a855f7] text-white font-black border border-[#a855f7] shadow-sm shadow-purple-500/30'
                   : 'bg-zinc-850 hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 border border-zinc-750'
               }`}
               title={currentTrack.isSolo ? 'Quitar Solo' : 'Solo pista (S)'}
@@ -185,7 +185,7 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
                 disabled={!canUndo}
                 className={`p-1.5 rounded-lg transition-all ${
                   canUndo
-                    ? 'text-amber-300 hover:bg-zinc-800 cursor-pointer active:scale-95'
+                    ? 'text-[#c084fc] hover:bg-zinc-800 cursor-pointer active:scale-95'
                     : 'text-zinc-700 opacity-40 cursor-not-allowed'
                 }`}
                 title="Deshacer toma / cambio (Ctrl+Z)"
@@ -198,7 +198,7 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
                 disabled={!canRedo}
                 className={`p-1.5 rounded-lg transition-all ${
                   canRedo
-                    ? 'text-amber-300 hover:bg-zinc-800 cursor-pointer active:scale-95'
+                    ? 'text-[#c084fc] hover:bg-zinc-800 cursor-pointer active:scale-95'
                     : 'text-zinc-700 opacity-40 cursor-not-allowed'
                 }`}
                 title="Rehacer toma / cambio (Ctrl+Y)"
@@ -213,7 +213,7 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
             <button
               type="button"
               onClick={onAddBackingTrack}
-              className="p-1.5 rounded-lg bg-zinc-850 hover:bg-zinc-800 text-zinc-400 hover:text-amber-300 border border-zinc-750 text-xs transition-all active:scale-95 shrink-0"
+              className="p-1.5 rounded-lg bg-zinc-850 hover:bg-zinc-800 text-zinc-400 hover:text-[#c084fc] border border-zinc-750 text-xs transition-all active:scale-95 shrink-0"
               title="Agregar pista extra de coros"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -236,7 +236,7 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
               step="0.02"
               value={currentTrack.volume}
               onChange={(e) => onChangeVolume(currentTrack.id, parseFloat(e.target.value))}
-              className="w-full accent-amber-400 cursor-pointer h-1 bg-zinc-800 rounded-lg appearance-none"
+              className="w-full accent-[#a855f7] cursor-pointer h-1 bg-zinc-800 rounded-lg appearance-none"
               title={`Volumen de ${currentTrack.name}`}
             />
             <span className="text-[10px] font-mono text-zinc-400 w-8 text-right tabular-nums">

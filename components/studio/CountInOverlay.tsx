@@ -19,7 +19,7 @@ export const CountInOverlay: React.FC<CountInOverlayProps> = ({ beatNumber, onCa
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-md cursor-pointer select-none animate-in fade-in duration-100"
     >
       <div className="text-center flex flex-col items-center pointer-events-auto">
-        <p className="text-xs uppercase font-mono tracking-widest text-amber-400 font-bold mb-3 animate-pulse">
+        <p className="text-xs uppercase font-mono tracking-widest text-[#c084fc] font-bold mb-3 animate-pulse">
           PREPÁRATE · CONTEO DE 1 COMPÁS
         </p>
 
@@ -38,7 +38,7 @@ export const CountInOverlay: React.FC<CountInOverlayProps> = ({ beatNumber, onCa
               key={b}
               className={`w-3.5 h-3.5 rounded-full transition-all duration-150 ${
                 b === beatNumber
-                  ? 'bg-amber-400 scale-125 shadow-[0_0_12px_rgba(251,191,36,0.8)]'
+                  ? 'bg-[#a855f7] scale-125 shadow-[0_0_12px_rgba(251,191,36,0.8)]'
                   : b < beatNumber
                   ? 'bg-amber-600'
                   : 'bg-zinc-800'

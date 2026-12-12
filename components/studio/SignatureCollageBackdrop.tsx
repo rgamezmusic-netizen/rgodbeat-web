@@ -57,7 +57,7 @@ export const SignatureCollageBackdrop: React.FC = () => {
       className="pointer-events-none select-none absolute inset-0 overflow-hidden z-0"
     >
       {/* Ambient gradient lighting to give depth to the collage */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/[0.04] via-transparent to-black/60" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-purple-500/[0.08] via-transparent to-black/70" />
 
       {/* Scattered RGodbeat signature elements */}
       {collageItems.map((item, idx) => (
@@ -69,7 +69,7 @@ export const SignatureCollageBackdrop: React.FC = () => {
           src="/images/rgodbeat-logo.png"
           alt=""
           loading="lazy"
-          className="absolute object-contain filter brightness-150 drop-shadow-[0_0_12px_rgba(251,191,36,0.15)] transition-opacity"
+          className="absolute object-contain filter brightness-150 drop-shadow-[0_0_12px_rgba(168,85,247,0.18)] transition-opacity"
           style={{
             aspectRatio: "979 / 345",
             top: item.top,

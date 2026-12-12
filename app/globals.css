@@ -22,6 +22,25 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+
+  /* RGodBeat Studio Obsidian + Purple + Minimal Gold Theme Tokens */
+  --studio-bg: #08080a;
+  --studio-card-top: #16141c;
+  --studio-card-bottom: #0c0b0f;
+  --studio-card: linear-gradient(180deg, #16141c 0%, #0c0b0f 100%);
+  --studio-border: rgba(168, 85, 247, 0.35);
+  --studio-border-subtle: rgba(168, 85, 247, 0.18);
+  --studio-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  --studio-vinyl-glow: rgba(168, 85, 247, 0.18);
+  --studio-accent: #a855f7;
+  --studio-accent-strong: #7c3aed;
+  --studio-accent-hover: #c084fc;
+  --studio-primary-gradient: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%);
+  --studio-progress-gradient: linear-gradient(90deg, #a855f7 0%, #fbbf24 100%);
+  --studio-gold: #fbbf24;
+  --studio-text: #ffffff;
+  --studio-text-secondary: rgba(255, 255, 255, 0.7);
+  --studio-label: #c084fc;
 }
 
 * {

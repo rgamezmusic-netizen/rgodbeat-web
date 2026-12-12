@@ -173,14 +173,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenLoadBeat}
-            className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 hover:border-amber-500/50 hover:bg-zinc-850 cursor-pointer transition-all shadow-sm shrink-0 active:scale-95"
+            className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-[#16141c] border border-[#a855f7]/35 hover:border-[#c084fc]/70 hover:bg-[#1e1a28] cursor-pointer transition-all shadow-sm shrink-0 active:scale-95"
             title={`Beat: ${currentBeatTitle || 'Beat actual'}. Clic para cambiar beat o cargar audio`}
           >
-            <Music className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0" />
+            <Music className="w-4 h-4 sm:w-5 sm:h-5 text-[#c084fc] shrink-0" />
           </button>
 
           {/* VIEW SWITCHER CLUSTER: MÁS GRANDE Y OCUPANDO EL CENTRO */}
-          <div className="flex-1 max-w-[340px] sm:max-w-[440px] h-10 sm:h-11 flex items-center bg-zinc-900/95 p-1 rounded-2xl border border-zinc-800 shadow-inner gap-1 min-w-0">
+          <div className="flex-1 max-w-[340px] sm:max-w-[440px] h-10 sm:h-11 flex items-center bg-[#16141c] p-1 rounded-2xl border border-[#a855f7]/35 shadow-inner gap-1 min-w-0">
             {/* Button 2: Ventana Principal (Grabador) */}
             <button
               type="button"
@@ -188,8 +188,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label="Grabador"
               className={`flex-1 h-full px-1 sm:px-4 flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl text-xs sm:text-sm font-mono font-bold transition-all cursor-pointer min-w-0 ${
                 activeView === 'studio'
-                  ? 'bg-amber-500 text-black shadow-md shadow-amber-500/25 font-black scale-[1.02]'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850'
+                  ? 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white shadow-md shadow-purple-500/30 font-black scale-[1.02]'
+                  : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
               }`}
               title="Ventana Principal: Grabador & Reproductor"
             >
@@ -204,8 +204,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label="Edición"
               className={`flex-1 h-full px-1 sm:px-4 flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl text-xs sm:text-sm font-mono font-bold transition-all cursor-pointer relative min-w-0 ${
                 activeView === 'editor'
-                  ? 'bg-amber-500 text-black shadow-md shadow-amber-500/25 font-black scale-[1.02]'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850'
+                  ? 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white shadow-md shadow-purple-500/30 font-black scale-[1.02]'
+                  : 'text-white/70 hover:text-white hover:bg-white/[0.06]'
               }`}
               title="Ventana de Edición: Multitrack & Tomas"
             >
@@ -225,15 +225,15 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-expanded={showProjectMenu}
               aria-controls={showProjectMenu ? 'studio-project-menu' : undefined}
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 hover:border-amber-500/50 hover:bg-zinc-850 text-zinc-300 hover:text-white transition-all shrink-0 cursor-pointer shadow-sm active:scale-95"
+              className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-[#16141c] border border-[#a855f7]/35 hover:border-[#c084fc]/70 hover:bg-[#1e1a28] text-white/80 hover:text-white transition-all shrink-0 cursor-pointer shadow-sm active:scale-95"
               title={t.topBar.projectOptions}
             >
-              <FolderKanban className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0" />
+              <FolderKanban className="w-4 h-4 sm:w-5 sm:h-5 text-[#c084fc] shrink-0" />
             </button>
 
             {/* Dropdown Menu Box */}
             {showProjectMenu && (
-              <div id="studio-project-menu" className="absolute left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-auto sm:right-0 mt-2 w-56 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-2xl bg-[#0e0e14] border border-zinc-700/80 shadow-2xl z-50 p-2 space-y-1 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
+              <div id="studio-project-menu" className="absolute left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-auto sm:right-0 mt-2 w-56 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-2xl bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-[#a855f7]/35 shadow-[0_24px_60px_rgba(0,0,0,0.75)] z-50 p-2 space-y-1 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
                 {/* Save Cloud */}
                 {onSaveCloudProject && (
                   <button
@@ -242,12 +242,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       onSaveCloudProject();
                     }}
                     disabled={isSavingCloud}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono text-amber-300 hover:bg-amber-500/15 transition-all text-left cursor-pointer"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono text-[#c084fc] hover:bg-[#a855f7]/15 transition-all text-left cursor-pointer"
                   >
                     {isSavingCloud ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#c084fc]" />
                     ) : (
-                      <Cloud className="w-4 h-4 text-amber-400" />
+                      <Cloud className="w-4 h-4 text-[#c084fc]" />
                     )}
                     <span>{isSavingCloud ? t.topBar.savingCloud : t.topBar.saveCloud}</span>
                   </button>
@@ -313,7 +313,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     setShowProjectMenu(false);
                     onOpenSettings();
                   }} className="w-full min-h-11 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono text-zinc-300 hover:bg-zinc-800 transition-all text-left cursor-pointer">
-                    <Settings className="w-4 h-4 text-amber-400" />
+                    <Settings className="w-4 h-4 text-[#c084fc]" />
                     <span>{t.topBar.appSettings}</span>
                   </button>
                 )}
@@ -325,7 +325,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     }}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono text-zinc-300 hover:bg-zinc-800 transition-all text-left cursor-pointer"
                   >
-                    <Smartphone className="w-4 h-4 text-amber-400" />
+                    <Smartphone className="w-4 h-4 text-[#c084fc]" />
                     <span>{t.topBar.installApp}</span>
                   </button>
                 )}
@@ -356,7 +356,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={onUndo}
               disabled={!canUndo}
               className={`p-1.5 rounded-md text-xs transition-all ${
-                canUndo ? 'text-amber-300 hover:bg-zinc-800 cursor-pointer' : 'text-zinc-600 opacity-40 cursor-not-allowed'
+                canUndo ? 'text-[#c084fc] hover:bg-zinc-800 cursor-pointer' : 'text-zinc-600 opacity-40 cursor-not-allowed'
               }`}
               title="Deshacer (Ctrl+Z)"
             >
@@ -366,7 +366,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               onClick={onRedo}
               disabled={!canRedo}
               className={`p-1.5 rounded-md text-xs transition-all ${
-                canRedo ? 'text-amber-300 hover:bg-zinc-800 cursor-pointer' : 'text-zinc-600 opacity-40 cursor-not-allowed'
+                canRedo ? 'text-[#c084fc] hover:bg-zinc-800 cursor-pointer' : 'text-zinc-600 opacity-40 cursor-not-allowed'
               }`}
               title="Rehacer (Ctrl+Y)"
             >
@@ -415,7 +415,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
               {/* Account Dropdown Menu */}
               {showAccountMenu && (
-                <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#0e0e14] border border-zinc-700/80 shadow-2xl z-50 p-3 space-y-3 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-zinc-700/80 shadow-2xl z-50 p-3 space-y-3 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 font-bold text-xs shrink-0">
                       <User className="w-4 h-4" />
@@ -452,10 +452,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenUnlockModal}
-                className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-xs font-mono font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 hover:border-amber-400 transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
+                className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl text-xs font-mono font-bold bg-[#a855f7]/15 hover:bg-[#a855f7]/25 text-[#c084fc] border border-[#a855f7]/40 hover:border-[#a855f7] transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
                 title={t.topBar.login}
               >
-                <User className="w-3.5 h-3.5 text-amber-400" />
+                <User className="w-3.5 h-3.5 text-[#c084fc]" />
                 <span className="hidden xs:inline">{t.topBar.login}</span>
                 <span className="xs:hidden">{t.topBar.login}</span>
               </button>
@@ -466,14 +466,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={toggleLocale}
-            className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold bg-zinc-900 border border-zinc-800 hover:border-amber-400/50 text-zinc-300 hover:text-white transition-all shrink-0 cursor-pointer shadow-sm active:scale-95"
+            className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-bold bg-zinc-900 border border-zinc-800 hover:border-[#a855f7]/50 text-zinc-300 hover:text-white transition-all shrink-0 cursor-pointer shadow-sm active:scale-95"
             title={locale === 'es' ? 'Switch to English' : 'Cambiar a Español'}
             aria-label={locale === 'es' ? 'Switch to English' : 'Cambiar a Español'}
           >
-            <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className={locale === 'es' ? 'text-amber-400 font-black' : 'text-zinc-500'}>ES</span>
+            <Globe className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
+            <span className={locale === 'es' ? 'text-[#c084fc] font-black' : 'text-zinc-500'}>ES</span>
             <span className="text-zinc-650">/</span>
-            <span className={locale === 'en' ? 'text-amber-400 font-black' : 'text-zinc-500'}>EN</span>
+            <span className={locale === 'en' ? 'text-[#c084fc] font-black' : 'text-zinc-500'}>EN</span>
           </button>
         </div>
       </header>

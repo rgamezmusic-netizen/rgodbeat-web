@@ -159,17 +159,17 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-[#0d0c12] border border-amber-500/35 rounded-2xl shadow-[0_0_60px_rgba(245,158,11,0.2)] overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-lg bg-[#0d0c12] border border-[#a855f7]/35 rounded-2xl shadow-[0_0_60px_rgba(245,158,11,0.2)] overflow-hidden flex flex-col max-h-[92vh]">
         {/* Subtle Ambient Glow */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-[#a855f7]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-zinc-800 flex items-start justify-between relative z-10 shrink-0">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              <span className="text-[10px] sm:text-[11px] font-mono tracking-[0.2em] text-amber-400 uppercase font-bold">
+              <span className="w-2 h-2 rounded-full bg-[#a855f7] animate-pulse" />
+              <span className="text-[10px] sm:text-[11px] font-mono tracking-[0.2em] text-[#c084fc] uppercase font-bold">
                 ACCESO & CUENTA // RGODBEAT STUDIO
               </span>
             </div>
@@ -201,7 +201,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
             onClick={() => { setActiveTab('login'); setAuthError(null); }}
             className={`flex-1 py-2 text-xs font-mono font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'login'
-                ? 'bg-amber-500 text-black shadow-md'
+                ? 'bg-[#a855f7] text-white shadow-md'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
             }`}
           >
@@ -214,7 +214,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
             onClick={() => { setActiveTab('signup'); setAuthError(null); }}
             className={`flex-1 py-2 text-xs font-mono font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'signup'
-                ? 'bg-amber-500 text-black shadow-md'
+                ? 'bg-[#a855f7] text-white shadow-md'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
             }`}
           >
@@ -227,7 +227,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
             onClick={() => { setActiveTab('passes'); setAuthError(null); }}
             className={`flex-1 py-2 text-xs font-mono font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'passes'
-                ? 'bg-amber-500 text-black shadow-md'
+                ? 'bg-[#a855f7] text-white shadow-md'
                 : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
             }`}
           >
@@ -257,7 +257,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
               {userEmail && (
                 <div className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between text-xs font-mono text-zinc-300">
                   <span>Conectado como: <strong>{userEmail}</strong></span>
-                  <span className="text-[10px] text-amber-400">(Modo Demo)</span>
+                  <span className="text-[10px] text-[#c084fc]">(Modo Demo)</span>
                 </div>
               )}
 
@@ -273,7 +273,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                     placeholder="tu@email.com"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-amber-500 rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
+                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-[#a855f7] rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
                   />
                 </div>
               </div>
@@ -290,7 +290,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                     placeholder="••••••••"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-amber-500 rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
+                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-[#a855f7] rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
                   />
                 </div>
               </div>
@@ -298,7 +298,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
               <button
                 type="submit"
                 disabled={isLoadingAuth}
-                className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-98 disabled:opacity-50 cursor-pointer mt-4"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-98 disabled:opacity-50 cursor-pointer mt-4"
               >
                 {isLoadingAuth ? (
                   <>
@@ -317,7 +317,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                 <button
                   type="button"
                   onClick={() => { setActiveTab('signup'); setAuthError(null); }}
-                  className="text-xs text-zinc-400 hover:text-amber-300 font-mono transition-colors underline"
+                  className="text-xs text-zinc-400 hover:text-[#c084fc] font-mono transition-colors underline"
                 >
                   ¿No tienes cuenta todavía? Regístrate aquí
                 </button>
@@ -339,7 +339,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                     placeholder="Tu nombre o alias"
                     value={signupName}
                     onChange={(e) => setSignupName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-amber-500 rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
+                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-[#a855f7] rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
                   />
                 </div>
               </div>
@@ -356,7 +356,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                     placeholder="tu@email.com"
                     value={signupEmail}
                     onChange={(e) => setSignupEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-amber-500 rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
+                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-[#a855f7] rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
                   />
                 </div>
               </div>
@@ -374,7 +374,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                     placeholder="••••••••"
                     value={signupPassword}
                     onChange={(e) => setSignupPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-amber-500 rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
+                    className="w-full pl-9 pr-3 py-2.5 bg-zinc-900/90 border border-zinc-750 focus:border-[#a855f7] rounded-xl text-xs sm:text-sm text-white placeholder-zinc-500 font-mono outline-none transition-all shadow-inner"
                   />
                 </div>
               </div>
@@ -382,7 +382,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
               <button
                 type="submit"
                 disabled={isLoadingAuth}
-                className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-98 disabled:opacity-50 cursor-pointer mt-4"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-98 disabled:opacity-50 cursor-pointer mt-4"
               >
                 {isLoadingAuth ? (
                   <>
@@ -401,7 +401,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                 <button
                   type="button"
                   onClick={() => { setActiveTab('login'); setAuthError(null); }}
-                  className="text-xs text-zinc-400 hover:text-amber-300 font-mono transition-colors underline"
+                  className="text-xs text-zinc-400 hover:text-[#c084fc] font-mono transition-colors underline"
                 >
                   ¿Ya tienes cuenta? Inicia sesión aquí
                 </button>
@@ -420,34 +420,34 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* OPTION 1: PASE 30 DÍAS x $10 USD */}
-                <div className="p-4 rounded-xl bg-gradient-to-b from-amber-500/10 to-zinc-900/60 border border-amber-500/40 flex flex-col justify-between space-y-3 relative overflow-hidden group hover:border-amber-400 transition-all">
+                <div className="p-4 rounded-xl bg-gradient-to-b from-amber-500/10 to-zinc-900/60 border border-[#a855f7]/40 flex flex-col justify-between space-y-3 relative overflow-hidden group hover:border-[#a855f7] transition-all">
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-amber-300 font-bold bg-amber-500/20 px-2 py-0.5 rounded">
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-[#c084fc] font-bold bg-[#a855f7]/20 px-2 py-0.5 rounded">
                         PASE 30 DÍAS
                       </span>
-                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <Sparkles className="w-4 h-4 text-[#c084fc]" />
                     </div>
                     <div>
                       <div className="text-2xl font-extrabold text-white font-mono">
                         $10 <span className="text-xs text-zinc-400 font-normal">USD</span>
                       </div>
-                      <div className="text-[11px] text-amber-200/90 font-medium">
+                      <div className="text-[11px] text-purple-200/90 font-medium">
                         Acceso Total por 1 Mes
                       </div>
                     </div>
 
                     <ul className="space-y-1.5 text-[11px] text-zinc-300 font-mono">
                       <li className="flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                         <span>Todas las pistas vocales</span>
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                         <span>Sube beats desde tu celular/PC</span>
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                         <span>Exportación WAV y stems separados</span>
                       </li>
                     </ul>
@@ -456,7 +456,7 @@ export const UnlockPassModal: React.FC<UnlockPassModalProps> = ({
                   <button
                     onClick={handleBuyPass}
                     disabled={isLoadingCheckout}
-                    className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.25)] active:scale-95 cursor-pointer disabled:opacity-50"
+                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(245,158,11,0.25)] active:scale-95 cursor-pointer disabled:opacity-50"
                   >
                     {isLoadingCheckout ? (
                       <>

@@ -529,11 +529,11 @@ const ExportDialog: React.FC<ExportModalProps> = ({
   const connectionPending = !youtubeStatus || (!rgIdentityReady && !rgError);
   const participationBlocked = Boolean(rgError || (rgArtist && rgArtist.status !== 'active'));
   const buttonClass = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45';
-  const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2.5 text-base text-white outline-none focus:border-amber-400 disabled:opacity-50';
+  const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2.5 text-base text-white outline-none focus:border-[#a855f7] disabled:opacity-50';
 
   return (
     <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-5">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="export-title" tabIndex={-1} className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#101014] text-white shadow-2xl">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="export-title" tabIndex={-1} className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-b from-[#16141c] to-[#0c0b0f] text-white shadow-2xl">
         <header className="flex shrink-0 items-center gap-3 border-b border-white/[0.07] px-5 py-4">
           {view !== 'choose' && !isDemo && <button type="button" aria-label="Volver a exportar" disabled={isBusy} onClick={() => setView('choose')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-40"><ArrowLeft size={20} /></button>}
           <div className="min-w-0 flex-1">
@@ -545,19 +545,19 @@ const ExportDialog: React.FC<ExportModalProps> = ({
 
         <div ref={content} className="min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           {isDemo ? <div className="space-y-5 py-3 text-center">
-            <Lock className="mx-auto text-amber-400" size={32} />
+            <Lock className="mx-auto text-[#c084fc]" size={32} />
             <h3 className="text-xl font-bold">Tu canción está lista para salir</h3>
             <p className="text-sm leading-relaxed text-zinc-400">Activa tu pase de Studio para publicar en YouTube o descargar tu canción.</p>
-            <button type="button" onClick={() => { onClose(); onOpenUnlockModal?.(); }} className={`${buttonClass} bg-amber-400 text-black hover:bg-amber-300`}>Activar Studio <ArrowRight size={18} /></button>
+            <button type="button" onClick={() => { onClose(); onOpenUnlockModal?.(); }} className={`${buttonClass} bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white`}>Activar Studio <ArrowRight size={18} /></button>
           </div> : view === 'choose' ? <div className="space-y-3">
-            <section className="relative isolate overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-amber-400/[0.12] to-amber-400/[0.03] p-5">
+            <section className="relative isolate overflow-hidden rounded-2xl border border-[#a855f7]/25 bg-gradient-to-b from-amber-400/[0.12] to-amber-400/[0.03] p-5">
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-contain bg-center bg-no-repeat opacity-[0.08]" style={{ backgroundImage: "url('/images/rgodbeat-studio-logo.png')" }} />
               <div className="mb-5 flex items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-amber-300"><Sparkles size={14} /> RG REWARDS</span>
-                <Trophy className="text-amber-400" size={24} />
+                <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-[#c084fc]"><Sparkles size={14} /> RG REWARDS</span>
+                <Trophy className="text-[#c084fc]" size={24} />
               </div>
               <h3 className="text-2xl font-bold leading-tight tracking-tight">{t.export.takeToTop}</h3>
-              <div className="my-5 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-amber-200">
+              <div className="my-5 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-purple-200">
                 <span className="flex items-center gap-1.5"><Trophy size={15} /> {t.export.topPoints}</span>
                 <span className="flex items-center gap-1.5"><Coins size={15} /> {t.export.rgRewards}</span>
               </div>
@@ -573,23 +573,23 @@ const ExportDialog: React.FC<ExportModalProps> = ({
             <h3 tabIndex={-1} className="text-xl font-bold outline-none">{t.export.videoOnYouTube}</h3>
             <p className="text-sm text-emerald-200">{t.export.uploadCompleted}</p>
             <p className="text-sm text-zinc-400">{youtubeResult.privacy === 'private' ? 'Privado' : youtubeResult.privacy === 'public' ? t.export.public : t.export.unlisted}</p>
-            <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm leading-relaxed text-amber-100">
-              <Trophy size={22} className="mx-auto mb-2 text-amber-300" />
+            <div className="rounded-2xl border border-[#a855f7]/20 bg-[#a855f7]/5 p-4 text-sm leading-relaxed text-purple-100">
+              <Trophy size={22} className="mx-auto mb-2 text-[#c084fc]" />
               <p>{youtubeResult.rgPublicationLinked === true ? 'Tu publicación quedó vinculada al Top 23.' : 'Tu vídeo se publicó. Falta vincular tu participación al Top 23.'}</p>
               {youtubeResult.rgPublicationLinked === true && <div className="mt-3 space-y-2">
                 <p>{publicationRewardMessages(youtubeResult.rewards).score}</p>
                 <p>{publicationRewardMessages(youtubeResult.rewards).credits}</p>
                 {youtubeResult.rewards?.balanceRg != null && <p>Saldo: {youtubeResult.rewards.balanceRg.toLocaleString('es')} RG</p>}
               </div>}
-              {youtubeResult.rgPublicationError && <p className="mt-2 text-xs text-amber-200">{youtubeResult.rgPublicationError}</p>}
-              {youtubeResult.rgLink && (youtubeResult.rgPublicationLinked !== true || youtubeResult.rewards?.score !== 'recorded' || !['credited', 'not_awarded'].includes(youtubeResult.rewards?.credits || '')) && <button type="button" onClick={() => void handleRetryRgLink()} disabled={rgLoading} className={`${buttonClass} mt-3 bg-amber-400 text-black hover:bg-amber-300`}>{rgLoading ? 'Consultando…' : youtubeResult.rgPublicationLinked ? 'Actualizar puntos y RG' : 'Reintentar participación'}</button>}
+              {youtubeResult.rgPublicationError && <p className="mt-2 text-xs text-purple-200">{youtubeResult.rgPublicationError}</p>}
+              {youtubeResult.rgLink && (youtubeResult.rgPublicationLinked !== true || youtubeResult.rewards?.score !== 'recorded' || !['credited', 'not_awarded'].includes(youtubeResult.rewards?.credits || '')) && <button type="button" onClick={() => void handleRetryRgLink()} disabled={rgLoading} className={`${buttonClass} mt-3 bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white`}>{rgLoading ? 'Consultando…' : youtubeResult.rgPublicationLinked ? 'Actualizar puntos y RG' : 'Reintentar participación'}</button>}
             </div>
-            <Link href="/rg/wallet" prefetch={false} className={`${buttonClass} border border-amber-300/20 text-amber-200`}>Ver mi wallet RG <ArrowRight size={17} /></Link>
+            <Link href="/rg/wallet" prefetch={false} className={`${buttonClass} border border-amber-300/20 text-purple-200`}>Ver mi wallet RG <ArrowRight size={17} /></Link>
             <a href={youtubeResult.videoUrl} target="_blank" rel="noreferrer" className={`${buttonClass} bg-red-600 text-white hover:bg-red-500`}>Ver en YouTube <ExternalLink size={17} /></a>
             <button type="button" onClick={handleClose} disabled={isBusy} className={`${buttonClass} bg-white/5 hover:bg-white/10`}>{t.export.returnToStudio}</button>
           </div> : <form id="youtube-publish-form" className="space-y-4" onSubmit={event => { event.preventDefault(); void handlePublishToYouTube(); }}>
             <h3 tabIndex={-1} className="sr-only outline-none">Publica y entra al Top</h3>
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-200"><Trophy size={18} className="mt-0.5 shrink-0" /><p>Suma puntos para el Top 23 y compite por premios en RG.</p></div>
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#a855f7]/20 bg-[#a855f7]/5 p-3 text-xs leading-relaxed text-purple-200"><Trophy size={18} className="mt-0.5 shrink-0" /><p>Suma puntos para el Top 23 y compite por premios en RG.</p></div>
             <label className="block text-sm text-zinc-300">{t.export.artistName}
               <input value={artistName} maxLength={80} required autoComplete="nickname" onChange={event => setArtistName(event.target.value)} disabled={isBusy} placeholder="Tu nombre de artista" className={inputClass} />
             </label>
@@ -610,7 +610,7 @@ const ExportDialog: React.FC<ExportModalProps> = ({
                   checked={includeLyrics}
                   onChange={(e) => setIncludeLyrics(e.target.checked)}
                   disabled={isBusy}
-                  className="h-4 w-4 accent-amber-400"
+                  className="h-4 w-4 accent-[#a855f7]"
                 />
               </label>
 
@@ -621,7 +621,7 @@ const ExportDialog: React.FC<ExportModalProps> = ({
                   checked={useStageBackground}
                   onChange={(e) => setUseStageBackground(e.target.checked)}
                   disabled={isBusy}
-                  className="h-4 w-4 accent-amber-400"
+                  className="h-4 w-4 accent-[#a855f7]"
                 />
               </label>
 
@@ -630,7 +630,7 @@ const ExportDialog: React.FC<ExportModalProps> = ({
                   {coverImage ? coverImage.name : 'Imagen de portada'}
                 </span>
                 <div className="flex items-center gap-2">
-                  <label className="cursor-pointer text-xs font-medium text-amber-300 hover:text-amber-200">
+                  <label className="cursor-pointer text-xs font-medium text-[#c084fc] hover:text-purple-200">
                     {coverImage ? 'Cambiar' : 'Elegir archivo'}
                     <input
                       aria-label="Elegir portada"
@@ -681,33 +681,33 @@ const ExportDialog: React.FC<ExportModalProps> = ({
                   <legend>Audiencia</legend>
                   <p className="mt-0.5 text-[11px] text-zinc-400">Contenido para público general / adultos (no dirigido a niños).</p>
                   <div className="mt-2 flex gap-5">
-                    <label className="flex min-h-11 items-center gap-2"><input type="radio" name="youtubeKids" checked={!madeForKids} onChange={() => setMadeForKids(false)} className="h-4 w-4 accent-amber-400" /> No es para niños</label>
-                    <label className="flex min-h-11 items-center gap-2"><input type="radio" name="youtubeKids" checked={madeForKids} onChange={() => setMadeForKids(true)} className="h-4 w-4 accent-amber-400" /> Sí, es para niños</label>
+                    <label className="flex min-h-11 items-center gap-2"><input type="radio" name="youtubeKids" checked={!madeForKids} onChange={() => setMadeForKids(false)} className="h-4 w-4 accent-[#a855f7]" /> No es para niños</label>
+                    <label className="flex min-h-11 items-center gap-2"><input type="radio" name="youtubeKids" checked={madeForKids} onChange={() => setMadeForKids(true)} className="h-4 w-4 accent-[#a855f7]" /> Sí, es para niños</label>
                   </div>
                 </fieldset>
               </div>
             </details>
-            <label className="flex min-h-11 items-start gap-2.5 text-xs leading-relaxed text-zinc-300"><input type="checkbox" checked={hasRights} onChange={event => setHasRights(event.target.checked)} disabled={isBusy} required className="mt-0.5 h-4 w-4 shrink-0 accent-amber-400" />Tengo los derechos del audio y la imagen para publicar en YouTube.</label>
+            <label className="flex min-h-11 items-start gap-2.5 text-xs leading-relaxed text-zinc-300"><input type="checkbox" checked={hasRights} onChange={event => setHasRights(event.target.checked)} disabled={isBusy} required className="mt-0.5 h-4 w-4 shrink-0 accent-[#a855f7]" />Tengo los derechos del audio y la imagen para publicar en YouTube.</label>
           </form> : view === 'advanced' ? <div className="space-y-3">
             <h3 tabIndex={-1} className="sr-only outline-none">Más opciones</h3>
             <button type="button" onClick={() => void handleExportAllRawStems()} disabled={!beat || !hasRecordings || isBusy} className={`${buttonClass} justify-start border border-white/10 bg-white/5 hover:bg-white/10`}><Mic size={18} className="text-blue-300" />{isExportingRawStems ? 'Preparando voces…' : 'Voces sin efectos'}</button>
             <button type="button" onClick={() => void handleExportAllWetStems()} disabled={!beat || !hasRecordings || isBusy} className={`${buttonClass} justify-start border border-white/10 bg-white/5 hover:bg-white/10`}><Sliders size={18} className="text-purple-300" />{isExportingWetStems ? 'Preparando voces…' : 'Voces con efectos'}</button>
-            <button type="button" onClick={() => void handleExportBeatStem()} disabled={!beat || isBusy} className={`${buttonClass} justify-start border border-white/10 bg-white/5 hover:bg-white/10`}><Music size={18} className="text-amber-300" />{isExportingBeatStem ? 'Preparando instrumental…' : 'Solo instrumental'}</button>
+            <button type="button" onClick={() => void handleExportBeatStem()} disabled={!beat || isBusy} className={`${buttonClass} justify-start border border-white/10 bg-white/5 hover:bg-white/10`}><Music size={18} className="text-[#c084fc]" />{isExportingBeatStem ? 'Preparando instrumental…' : 'Solo instrumental'}</button>
             {hasRecordings ? <>
               <details className="rounded-xl border border-white/10 text-sm">
                 <summary className="cursor-pointer p-3 text-zinc-400">Elegir una pista de voz</summary>
                 <div className="space-y-1 px-3 pb-3">{recordedTracks.map(track => <button key={track.id} type="button" disabled={isBusy} onClick={() => void handleExportSingleRawStem(track)} className={`${buttonClass} justify-between bg-white/5 text-left hover:bg-white/10`}><span className="min-w-0 truncate">{track.name}</span>{downloadingStemId === `raw-${track.id}` ? <Loader2 size={17} className="shrink-0 animate-spin" /> : <Download size={17} className="shrink-0 text-zinc-400" />}</button>)}</div>
               </details>
-              <button type="button" disabled={isBusy} onClick={() => setView('delivery')} className={`${buttonClass} justify-start border border-amber-400/20 bg-amber-400/5 text-amber-200 hover:bg-amber-400/10`}><Send size={18} /> Enviar voces a RGODBEAT <ArrowRight size={17} className="ml-auto" /></button>
+              <button type="button" disabled={isBusy} onClick={() => setView('delivery')} className={`${buttonClass} justify-start border border-[#a855f7]/20 bg-[#a855f7]/5 text-purple-200 hover:bg-[#a855f7]/10`}><Send size={18} /> Enviar voces a RGODBEAT <ArrowRight size={17} className="ml-auto" /></button>
             </> : <p className="py-2 text-xs text-zinc-500">Graba voces para descargar o enviar tus pistas.</p>}
           </div> : beat && hasRecordings ? <div><h3 tabIndex={-1} className="sr-only outline-none">Enviar voces a RGODBEAT</h3><StemDeliveryForm key={beat.id} engine={engine} beat={beat} tracks={tracks} disabled={isBusy} onBusyChange={setIsSendingStems} /></div> : null}
         </div>
-        {!isDemo && view === 'youtube' && !youtubeResult && <footer className="shrink-0 space-y-3 border-t border-white/[0.07] bg-[#101014] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {!isDemo && view === 'youtube' && !youtubeResult && <footer className="shrink-0 space-y-3 border-t border-white/[0.07] bg-gradient-to-b from-[#16141c] to-[#0c0b0f] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {youtubeLoading && youtubeProgress && <div role="status" aria-live="polite" className="space-y-2 rounded-xl bg-white/5 p-3">
             <p className="flex items-center justify-between gap-2 text-xs text-zinc-300"><span>{youtubeProgress.label}</span>{youtubeUploadPercent !== null && <span>{youtubeUploadPercent}%</span>}</p>
-            <div role="progressbar" aria-label={youtubeProgress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={youtubeUploadPercent ?? undefined} aria-valuetext={youtubeProgress.label} className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className={`h-full rounded-full bg-amber-400 ${youtubeUploadPercent === null ? 'animate-pulse' : ''}`} style={{ width: youtubeUploadPercent === null ? '35%' : `${youtubeUploadPercent}%` }} /></div>
+            <div role="progressbar" aria-label={youtubeProgress.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={youtubeUploadPercent ?? undefined} aria-valuetext={youtubeProgress.label} className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className={`h-full rounded-full bg-[#a855f7] ${youtubeUploadPercent === null ? 'animate-pulse' : ''}`} style={{ width: youtubeUploadPercent === null ? '35%' : `${youtubeUploadPercent}%` }} /></div>
           </div>}
-          {!youtubeLoading && (youtubeStatus && !youtubeStatus.available || participationBlocked) && <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100" role="alert">
+          {!youtubeLoading && (youtubeStatus && !youtubeStatus.available || participationBlocked) && <div className="rounded-xl border border-[#a855f7]/20 bg-[#a855f7]/5 p-3 text-xs leading-relaxed text-purple-100" role="alert">
             <p>{rgError || (rgArtist && rgArtist.status !== 'active' ? 'Tu perfil de artista no está activo para participar.' : youtubeStatus?.code && youtubeStatus.error || 'YouTube no está disponible ahora. Puedes descargar tu canción y volver a intentarlo.')}</p>
             {youtubeStatus?.canReconnect && ['channelAuthorization', 'insufficientPermissions', 'channelMismatch'].includes(youtubeStatus.code || '') && <a href="/admin/youtube" target="_blank" rel="noreferrer" className="mt-2 flex min-h-11 items-center gap-2 font-semibold underline">Volver a autorizar canal <ExternalLink size={14} /></a>}
             <button type="button" disabled={isBusy} onClick={retryConnection} className="mt-1 min-h-11 font-semibold underline">Volver a comprobar</button>

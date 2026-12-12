@@ -59,7 +59,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
           <span className="text-xs font-bold tracking-wider uppercase font-mono text-zinc-400">
             VOCALES ({tracks.length} PISTAS · 2 LEADS)
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#a855f7]" />
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-zinc-500 font-mono">
@@ -68,7 +68,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
           {onAddBackingTrack && canAddMoreTracks && (
             <button
               onClick={onAddBackingTrack}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold transition-all active:scale-95"
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#a855f7]/20 hover:bg-[#a855f7]/30 text-[#c084fc] border border-[#a855f7]/40 text-[10px] font-mono font-bold transition-all active:scale-95"
               title="Agregar pista extra de coros (hasta 2)"
             >
               <Plus className="w-3 h-3" />
@@ -106,7 +106,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                 isThisRecording
                   ? 'bg-red-950/30 border-red-500/80 shadow-[0_0_20px_rgba(239,68,68,0.3)]'
                   : isSelected
-                  ? 'bg-zinc-900 border-amber-500/50 shadow-md ring-1 ring-amber-500/30'
+                  ? 'bg-zinc-900 border-[#a855f7]/50 shadow-md ring-1 ring-[#a855f7]/30'
                   : hasTake
                   ? 'bg-zinc-900/80 border-zinc-800/90 hover:border-zinc-700/80'
                   : 'bg-zinc-950/60 border-zinc-850 hover:border-zinc-800'
@@ -119,11 +119,11 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                   <div
                     className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
                       isSelected
-                        ? 'border-amber-400 bg-amber-400/20'
+                        ? 'border-[#a855f7] bg-[#a855f7]/20'
                         : 'border-zinc-700 bg-zinc-900'
                     }`}
                   >
-                    {isSelected && <div className="w-2 h-2 rounded-full bg-amber-400" />}
+                    {isSelected && <div className="w-2 h-2 rounded-full bg-[#a855f7]" />}
                   </div>
 
                   <div className="truncate">
@@ -230,7 +230,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                     onClick={() => onToggleSolo(track.id)}
                     className={`w-7 h-7 rounded text-[11px] font-mono font-bold flex items-center justify-center transition-all ${
                       track.isSolo
-                        ? 'bg-amber-500 text-black shadow-sm font-extrabold'
+                        ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
                         : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
                     }`}
                     title="Pista Solitaria (Solo)"
@@ -261,7 +261,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                   {isTuneActive && (
                     <span
                       onClick={() => onOpenFX(track.id)}
-                      className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500 text-black shadow-sm cursor-pointer hover:bg-amber-400 transition-all"
+                      className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#a855f7] text-white shadow-sm cursor-pointer hover:bg-[#c084fc] transition-all"
                       title="Auto-Tune Activo"
                     >
                       TUNE {Math.round(track.fx.tune.speed * 100)}%
@@ -271,7 +271,7 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                     onClick={() => onOpenFX(track.id)}
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono transition-all ${
                       hasFXApplied
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        ? 'bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/40'
                         : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
                     }`}
                     title="Efectos de Pista (Auto-Tune, EQ, Comp, Saturación, Delay, Reverb)"
@@ -298,11 +298,11 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center gap-1">
-                  <span className={`text-[10px] font-bold ${isNonLead ? 'text-amber-400' : 'text-zinc-400'}`}>
+                  <span className={`text-[10px] font-bold ${isNonLead ? 'text-[#c084fc]' : 'text-zinc-400'}`}>
                     PANORÁMICO
                   </span>
                   {isNonLead && (
-                    <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                    <span className="text-[9px] px-1 py-0.2 rounded bg-[#a855f7]/10 text-[#c084fc] border border-[#a855f7]/20">
                       Estéreo
                     </span>
                   )}
@@ -318,13 +318,13 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                     value={track.pan ?? 0}
                     onChange={(e) => onChangePan && onChangePan(track.id, parseFloat(e.target.value))}
                     onDoubleClick={() => onChangePan && onChangePan(track.id, 0)}
-                    className="w-24 sm:w-28 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
+                    className="w-24 sm:w-28 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
                     title={`Panorámico: ${formatPan(track.pan ?? 0)} (Doble clic para centrar)`}
                   />
                   <span className="text-[9px] text-zinc-500 font-bold">R</span>
                   <button
                     onClick={() => onChangePan && onChangePan(track.id, 0)}
-                    className="text-[9px] font-bold text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700/80 min-w-[28px] text-center"
+                    className="text-[9px] font-bold text-[#c084fc] hover:text-purple-200 px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700/80 min-w-[28px] text-center"
                     title="Restablecer al centro (C)"
                   >
                     {formatPan(track.pan ?? 0)}
@@ -339,9 +339,9 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
         {onAddBackingTrack && canAddMoreTracks && (
           <button
             onClick={onAddBackingTrack}
-            className="w-full py-2.5 px-3 rounded-xl border border-dashed border-zinc-700 hover:border-amber-500/60 bg-zinc-950/40 hover:bg-zinc-900/40 text-zinc-400 hover:text-amber-300 text-xs font-mono font-medium flex items-center justify-center gap-2 transition-all group"
+            className="w-full py-2.5 px-3 rounded-xl border border-dashed border-zinc-700 hover:border-[#a855f7]/60 bg-zinc-950/40 hover:bg-zinc-900/40 text-zinc-400 hover:text-[#c084fc] text-xs font-mono font-medium flex items-center justify-center gap-2 transition-all group"
           >
-            <Plus className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+            <Plus className="w-4 h-4 text-[#c084fc] group-hover:scale-110 transition-transform" />
             <span>+ Agregar Pista de Coro / Apoyo (Hasta 2 adicionales)</span>
           </button>
         )}

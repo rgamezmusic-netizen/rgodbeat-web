@@ -3454,15 +3454,15 @@ export default function App() {
   return (
     <div data-studio-visual-mode={lightVisuals ? 'light' : 'standard'} data-studio-ready={isStartupResolved && !startupError ? 'true' : 'false'} className={`w-full max-w-[100vw] ${
       activeView === 'editor'
-        ? 'bg-[#09090b] text-white h-dvh max-h-dvh overflow-hidden'
-        : 'bg-[#fbbf24] text-zinc-950 h-dvh max-h-dvh overflow-hidden justify-between'
-    } flex flex-col selection:bg-amber-500/30 selection:text-amber-200 transition-colors duration-200`}>
+        ? 'bg-[var(--studio-bg)] text-white h-dvh max-h-dvh overflow-hidden'
+        : 'bg-[var(--studio-bg)] text-white h-dvh max-h-dvh overflow-hidden justify-between'
+    } flex flex-col selection:bg-purple-500/30 selection:text-purple-100 transition-colors duration-200`}>
       {/* 1-Bar Count In Metronome Visual Overlay */}
       <CountInOverlay beatNumber={countInBeat} onCancel={handleCancelCountIn} />
       {isStartingNewProject && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm"
           role="dialog" aria-modal="true" aria-label="Creando proyecto" aria-busy="true">
-          <p className="rounded-2xl border border-amber-500/40 bg-zinc-950 p-6 text-white" role="status">
+          <p className="rounded-2xl border border-[#a855f7]/35 bg-gradient-to-b from-[#16141c] to-[#0c0b0f] p-6 text-white shadow-[0_24px_60px_rgba(0,0,0,0.72)]" role="status">
             Creando proyecto…
           </p>
         </div>
@@ -3470,7 +3470,7 @@ export default function App() {
       {(isLoadingCloud || isOpeningDeviceProject) && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm"
           role="dialog" aria-modal="true" aria-label="Abriendo proyecto" aria-busy="true">
-          <p className="rounded-2xl border border-amber-500/40 bg-zinc-950 p-6 text-white" role="status">
+          <p className="rounded-2xl border border-[#a855f7]/40 bg-zinc-950 p-6 text-white" role="status">
             Abriendo proyecto…
           </p>
         </div>
@@ -3525,12 +3525,12 @@ export default function App() {
         <div className="flex min-w-0 items-center justify-between gap-3">
           <p className="min-w-0 truncate">
             <span>{localBackupStatus}</span><span className="text-zinc-600"> · </span>
-            <span className={cloudBackupNotice ? 'text-amber-200' : 'text-zinc-400'}>
+            <span className={cloudBackupNotice ? 'text-purple-200' : 'text-zinc-400'}>
               {cloudWorkPaused ? 'Nube pausada' : cloudBackupStatus || (isCheckingCloud ? 'Conectando…' : accessStatus.isLoggedIn ? 'Nube conectada' : 'Inicia sesión para usar la nube')}
             </span>
           </p>
           {(cloudWorkPaused || cloudNeedsCheck) && <button type="button" disabled={isCheckingCloud}
-            className="shrink-0 underline underline-offset-2 text-amber-200 cursor-pointer disabled:cursor-wait disabled:opacity-60"
+            className="shrink-0 underline underline-offset-2 text-purple-200 cursor-pointer disabled:cursor-wait disabled:opacity-60"
             onClick={() => {
               if (cloudRequiresSignIn) { setUnlockModalReason('general'); setIsUnlockModalOpen(true); }
               else void retryCloudBackup(true);
@@ -3539,11 +3539,11 @@ export default function App() {
         <details className="mt-0.5 text-zinc-500">
           <summary className="w-fit cursor-pointer">Estado y opciones</summary>
           <div className="mt-1 space-y-1.5">
-            {cloudBackupNotice && <p className="text-amber-200">{cloudBackupNotice}</p>}
+            {cloudBackupNotice && <p className="text-purple-200">{cloudBackupNotice}</p>}
             {cloudBackupDiagnostic && <p className="break-all">{cloudBackupDiagnostic}</p>}
             {cloudNeedsCheck && !cloudWorkPaused && <button type="button" className="underline underline-offset-2 cursor-pointer"
               onClick={() => setDeviceWorkingMode(true)}>Trabajar en dispositivo</button>}
-            {recoveryNotice && <p className="text-amber-200">{recoveryNotice}</p>}
+            {recoveryNotice && <p className="text-purple-200">{recoveryNotice}</p>}
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               <button type="button" disabled={isRecording || isSavingDevice || !isStartupResolved}
                 className="underline underline-offset-2 text-zinc-200 disabled:opacity-50 cursor-pointer"
@@ -3552,7 +3552,7 @@ export default function App() {
                 className="underline underline-offset-2 text-zinc-400 disabled:opacity-50 cursor-pointer"
                 onClick={handleRestoreLocalPrevious}>Recuperar anterior local</button>}
             </div>
-            {startupError && <p className="text-amber-300">{startupError} <button className="underline cursor-pointer" onClick={() => window.location.reload()}>Reintentar</button></p>}
+            {startupError && <p className="text-[#c084fc]">{startupError} <button className="underline cursor-pointer" onClick={() => window.location.reload()}>Reintentar</button></p>}
           </div>
         </details>
       </div>
@@ -3562,12 +3562,12 @@ export default function App() {
         !['admin@rgodbeat.com', 'rgamezmusic@gmail.com', 'rgodbeat@gmail.com'].includes(
           accessStatus.email?.toLowerCase() || ''
         ) && (
-          <div className="bg-gradient-to-r from-red-950/95 via-amber-950/90 to-red-950/95 border-b border-amber-500/40 px-3 sm:px-6 py-2.5 flex items-center justify-between text-xs text-amber-100 z-20 shadow-lg shrink-0">
+          <div className="bg-gradient-to-r from-red-950/95 via-[#16141c]/90 to-red-950/95 border-b border-[#a855f7]/40 px-3 sm:px-6 py-2.5 flex items-center justify-between text-xs text-purple-100 z-20 shadow-lg shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 animate-bounce" />
+              <AlertTriangle className="w-4 h-4 text-[#c084fc] shrink-0 animate-bounce" />
               <span className="truncate sm:whitespace-normal font-sans">
                 Tu pase vence en{' '}
-                <span className="text-amber-300 font-bold underline font-mono">
+                <span className="text-[#c084fc] font-bold underline font-mono">
                   {accessStatus.daysRemaining} {accessStatus.daysRemaining === 1 ? 'día' : 'días'}
                 </span>
               </span>
@@ -3578,7 +3578,7 @@ export default function App() {
                   setUnlockModalReason('general');
                   setIsUnlockModalOpen(true);
                 }}
-                className="px-3 py-1 rounded-lg bg-amber-500 text-black font-extrabold hover:bg-amber-400 active:scale-95 text-xs transition-all cursor-pointer shadow-md"
+                className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-extrabold active:scale-95 text-xs transition-all cursor-pointer shadow-md"
               >
                 Renovar Pase ($10)
               </button>
@@ -3595,9 +3595,9 @@ export default function App() {
 
       {/* Local Previous Recording Available Banner (when current project has no takes) */}
       {hasLocalPrevious && !hasRecordings && (
-        <div className="bg-amber-950/50 border-b border-amber-500/30 px-3 sm:px-6 py-2 flex items-center justify-between text-xs text-amber-200 z-20 shrink-0">
+        <div className="bg-[#16141c]/90 border-b border-[#a855f7]/30 px-3 sm:px-6 py-2 flex items-center justify-between text-xs text-purple-100 z-20 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#fbbf24] shrink-0" />
             <span className="truncate">
               Tienes una <strong>grabación anterior guardada en este dispositivo</strong>.
             </span>
@@ -3606,7 +3606,7 @@ export default function App() {
             type="button"
             onClick={handleRestoreLocalPrevious}
             disabled={isRecording || !isStartupResolved}
-            className="px-3 py-1 rounded-lg bg-amber-500 text-black font-bold hover:bg-amber-400 active:scale-95 text-xs transition-all shrink-0 ml-3 cursor-pointer"
+            className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-bold active:scale-95 text-xs transition-all shrink-0 ml-3 cursor-pointer"
           >
             Abrir grabación anterior
           </button>
@@ -3638,7 +3638,7 @@ export default function App() {
       <main className={`flex-1 min-h-0 flex flex-col items-center w-full mx-auto ${
         activeView === 'editor'
           ? 'overflow-y-auto px-1 sm:px-4 pb-1 pt-1 bg-[#09090b]'
-          : 'overflow-hidden px-2 pb-1 pt-0.5 bg-gradient-to-b from-[#fcd34d] via-[#fbbf24] to-[#f59e0b] justify-between'
+          : 'overflow-hidden px-2 pb-1 pt-0.5 bg-[var(--studio-bg)] justify-between'
       }`}>
         {activeView === 'studio' ? (
           <div className="w-full max-w-xl flex-1 min-h-0 flex flex-col items-center justify-between">
@@ -3787,14 +3787,14 @@ export default function App() {
       </main>
 
       {/* Bottom Screen Export Action Dock: Spacious, easy to reach on mobile & desktop */}
-      <footer className="shrink-0 z-40 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800/80 px-4 py-2 flex items-center justify-between pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+      <footer className="shrink-0 z-40 bg-[#0c0b0f]/95 backdrop-blur-md border-t border-[#a855f7]/25 px-4 py-2 flex items-center justify-between pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-12px_40px_rgba(0,0,0,0.75)]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24] shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.7)]" />
           <div className="flex flex-col min-w-0">
-            <span className="text-xs font-mono font-bold text-zinc-100 truncate">
+            <span className="text-xs font-mono font-bold text-white truncate">
               {currentBeat?.title || 'Mi Proyecto'}
             </span>
-            <span className="text-[10px] font-mono text-zinc-400 truncate">
+            <span className="text-[10px] font-mono text-white/70 truncate">
               {tracks.reduce((acc, t) => acc + (t.clips?.length || (t.buffer ? 1 : 0)), 0)} tomas de voz
             </span>
           </div>
@@ -3804,7 +3804,7 @@ export default function App() {
           type="button"
           onClick={handleExport}
           disabled={isRecording}
-          className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-amber-600 hover:from-amber-300 hover:to-amber-500 text-black font-mono font-bold text-xs sm:text-sm tracking-wide shadow-lg shadow-amber-500/25 active:scale-95 transition-all cursor-pointer shrink-0"
+          className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono font-bold text-xs sm:text-sm tracking-wide shadow-lg shadow-purple-500/30 active:scale-95 transition-all cursor-pointer shrink-0"
           title="Publicar en YouTube o descargar tu canción"
         >
           <Download className="w-4 h-4 stroke-[2.5]" />
@@ -3814,7 +3814,7 @@ export default function App() {
 
       {/* Toast Notification Container */}
       {toastMessage && (
-        <div role="status" aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-[210] flex items-start gap-2 px-4 py-2.5 rounded-2xl bg-zinc-900/95 text-white border border-zinc-700 shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom duration-200 text-xs leading-relaxed font-mono w-max max-w-[90vw]">
+        <div role="status" aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-[210] flex items-start gap-2 px-4 py-2.5 rounded-2xl bg-[#16141c]/95 text-white border border-[#a855f7]/35 shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom duration-200 text-xs leading-relaxed font-mono w-max max-w-[90vw]">
           {toastMessage.type === 'error' && (
             <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
           )}
@@ -3822,7 +3822,7 @@ export default function App() {
             <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
           )}
           {toastMessage.type === 'info' && (
-            <Info className="w-4 h-4 text-amber-400 shrink-0" />
+            <Info className="w-4 h-4 text-[#c084fc] shrink-0" />
           )}
           <span className="min-w-0 whitespace-normal break-words">{toastMessage.text}</span>
         </div>

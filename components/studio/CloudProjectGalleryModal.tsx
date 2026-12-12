@@ -37,7 +37,7 @@ export function CloudProjectGalleryModal(props: Props) {
   useModalFocus(true, dialog, close);
   const busy = props.loading || props.opening || isDeleting;
   return <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={close}>
-    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="cloud-gallery-title" tabIndex={-1} onClick={event => event.stopPropagation()} className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-3xl border border-white/15 bg-[#101014] p-5 text-white shadow-2xl sm:p-7">
+    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="cloud-gallery-title" tabIndex={-1} onClick={event => event.stopPropagation()} className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-3xl border border-white/15 bg-gradient-to-b from-[#16141c] to-[#0c0b0f] p-5 text-white shadow-2xl sm:p-7">
       <div className="flex items-start justify-between gap-3">
         <div><Cloud className="mb-3 text-emerald-400" size={28} /><h2 id="cloud-gallery-title" className="text-xl font-bold">{t.gallery.title}</h2></div>
         <button type="button" aria-label={t.common.close} onClick={close} disabled={props.opening || isDeleting} className="rounded-xl p-2 hover:bg-white/10 disabled:opacity-40"><X size={22} /></button>
@@ -46,7 +46,7 @@ export function CloudProjectGalleryModal(props: Props) {
       {props.owner && <p className="mt-2 break-all text-xs text-emerald-300">{props.owner}</p>}
       {!props.requiresSignIn && <button type="button" disabled={busy} onClick={() => { setConfirmDeleteSlot(null); props.onRefresh(); }} className="my-4 flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40"><RefreshCw size={16} />{t.gallery.refresh}</button>}
       {props.loading && <p role="status" className="flex items-center gap-2 py-5 text-sm text-zinc-300"><Loader2 className="animate-spin" size={18} />{t.gallery.querying}</p>}
-      {props.error && <div role="alert" className="my-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-200"><p>{props.error}</p><button type="button" disabled={busy} onClick={props.requiresSignIn ? props.onSignIn : props.onRefresh} className="mt-3 underline disabled:opacity-40">{props.requiresSignIn ? t.topBar.login : t.common.confirm}</button></div>}
+      {props.error && <div role="alert" className="my-4 rounded-xl border border-[#a855f7]/30 bg-[#a855f7]/10 p-4 text-sm text-purple-200"><p>{props.error}</p><button type="button" disabled={busy} onClick={props.requiresSignIn ? props.onSignIn : props.onRefresh} className="mt-3 underline disabled:opacity-40">{props.requiresSignIn ? t.topBar.login : t.common.confirm}</button></div>}
       {!props.loading && !props.error && props.slots && <>
         {!props.slots.some(slot => slot.hasProject) && <p className="my-4 text-sm text-zinc-300">{t.gallery.noProjects}</p>}
         <div className="grid gap-3 sm:grid-cols-2">

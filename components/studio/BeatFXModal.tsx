@@ -20,7 +20,7 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
       <div className="w-full max-w-md bg-[#111115] border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 text-white">
         <div className="flex items-center justify-between pb-3 border-b border-zinc-850">
           <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-amber-400" />
+            <Sliders className="w-4 h-4 text-[#c084fc]" />
             <h3 className="text-base font-bold font-display uppercase tracking-wide">
               BEAT FILTER & FX
             </h3>
@@ -37,7 +37,7 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
           {/* LOW PASS FILTER */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300">
+              <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
                 LOW PASS FILTER
               </p>
               <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
@@ -64,7 +64,7 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
           {/* HIGH PASS FILTER */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300">
+              <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
                 HIGH PASS FILTER
               </p>
               <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
@@ -91,7 +91,7 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
           {/* BEAT VOLUME */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold font-mono uppercase tracking-wider text-amber-300">
+              <span className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
                 BEAT MASTER VOLUME
               </span>
               <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
@@ -122,7 +122,7 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
           </button>
           <button
             onClick={onClose}
-            className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-mono text-xs font-bold transition-all shadow-md"
+            className="flex-1 py-2 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-bold transition-all shadow-md"
           >
             Done
           </button>

@@ -15,10 +15,10 @@ export default function StudioPage() {
 
   return (
     <div
-      className="min-h-screen bg-[#09090b] text-white"
+      className="min-h-screen bg-[var(--studio-bg)] text-white"
       style={{
         minHeight: "100dvh",
-        backgroundColor: "#09090b",
+        backgroundColor: "var(--studio-bg, #08080a)",
         color: "#ffffff",
       }}
     >
@@ -30,8 +30,8 @@ export default function StudioPage() {
         <div
           style={{
             minHeight: "100dvh",
-            backgroundColor: "#09090b",
-            color: "#fbbf24",
+            backgroundColor: "var(--studio-bg, #08080a)",
+            color: "var(--studio-label, #c084fc)",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -47,7 +47,7 @@ export default function StudioPage() {
               fontSize: "12px",
               letterSpacing: "0.18em",
               fontWeight: 800,
-              color: "#fbbf24",
+              color: "var(--studio-label, #c084fc)",
               textTransform: "uppercase",
             }}
           >
