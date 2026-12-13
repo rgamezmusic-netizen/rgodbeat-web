@@ -26,6 +26,10 @@ import { BeatData, LoopSettings, VocalClip, VocalTrack, VocalTrackId } from '@/l
 import { parseKeyAndGetRelative } from '@/lib/studio/audio/beatAnalyzer';
 import { getVocalPresetById } from '@/lib/studio/audio/vocalPresets';
 import { ClipWaveform } from './ClipWaveform';
+import {
+  LiveRecordingWaveform,
+  type LiveRecordingWaveformData,
+} from './LiveRecordingWaveform';
 import { resampleWaveformPeaks } from '@/lib/studio/audio/waveform';
 import {
   faderPositionToGain,
@@ -90,6 +94,7 @@ interface TimelineWorkspaceProps {
   isRecArmed?: boolean;
   onToggleRecArmed?: () => void;
   activeRecordingTrackId?: VocalTrackId | null;
+  getLiveRecordingWaveform?: () => LiveRecordingWaveformData | null;
   onStartRecord?: (trackId: VocalTrackId) => void;
   onStopRecord?: () => void;
   onSplitTake?: (trackId: VocalTrackId, clipId?: string, splitTimeSec?: number) => void;
@@ -141,6 +146,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   isRecArmed = false,
   onToggleRecArmed,
   activeRecordingTrackId = null,
+  getLiveRecordingWaveform,
   onStartRecord,
   onStopRecord,
   onSplitTake,
@@ -1911,6 +1917,17 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       style={{ left: `${TIMELINE_GUTTER + tick.sec * basePixelsPerSec}px` }}
                     />
                   ))}
+
+                  {/* Live Writing Waveform Clip while recording on this track */}
+                  {isThisRecording && getLiveRecordingWaveform && (
+                    <LiveRecordingWaveform
+                      mode="timeline"
+                      getLiveRecordingWaveform={getLiveRecordingWaveform}
+                      pixelsPerSec={basePixelsPerSec}
+                      gutterPx={TIMELINE_GUTTER}
+                      currentTime={currentTime}
+                    />
+                  )}
 
                   {/* Recorded Audio Clips along this same line */}
                   {clips.map((clip, clipIndex) => {

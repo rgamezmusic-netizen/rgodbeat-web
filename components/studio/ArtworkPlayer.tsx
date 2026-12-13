@@ -24,6 +24,10 @@ import {
   formatGainDb,
   gainToFaderPosition,
 } from '@/lib/studio/audio/faderCurve';
+import {
+  LiveRecordingWaveform,
+  type LiveRecordingWaveformData,
+} from './LiveRecordingWaveform';
 import type { AudioHealthStatus, AudioInputMeter, InputChannelMode } from '@/lib/studio/audio/audioDevices';
 
 interface ArtworkPlayerProps {
@@ -65,6 +69,7 @@ interface ArtworkPlayerProps {
   getMicLevel?: () => number;
   getMicStatus?: () => { level: number; isSaturated: boolean; gainReductionDb: number };
   getInputMeter?: () => AudioInputMeter;
+  getLiveRecordingWaveform?: () => LiveRecordingWaveformData | null;
   inputChannelMode?: InputChannelMode;
   onCycleInputChannelMode?: () => void;
   inputPreviewActive?: boolean;
@@ -112,6 +117,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
   getMicLevel,
   getMicStatus,
   getInputMeter,
+  getLiveRecordingWaveform,
   inputChannelMode = 'ch1',
   onCycleInputChannelMode,
   inputPreviewActive = false,
@@ -890,6 +896,12 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 <span className="text-[#c084fc]">{isRecording ? 'REC' : 'TEST'}</span>
               )}
             </div>
+            {isRecording && getLiveRecordingWaveform && (
+              <LiveRecordingWaveform
+                mode="strip"
+                getLiveRecordingWaveform={getLiveRecordingWaveform}
+              />
+            )}
           </div>
         )}
       </div>

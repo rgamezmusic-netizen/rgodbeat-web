@@ -3770,6 +3770,7 @@ export default function App() {
               getMicLevel={() => (engine ? engine.getMicInputLevel() : 0)}
               getMicStatus={() => (engine ? engine.getMicInputStatus() : { level: 0, isSaturated: false, gainReductionDb: 0 })}
               getInputMeter={() => (engine ? engine.getInputMeter() : { peak: 0, rms: 0, peakDb: -100, rmsDb: -100, clipping: false })}
+              getLiveRecordingWaveform={() => (engine ? engine.getLiveRecordingWaveform() : null)}
               inputChannelMode={audioHardwareConfig.channelMode}
               onCycleInputChannelMode={handleCycleInputChannelMode}
               inputPreviewActive={inputPreviewActive}
@@ -3866,6 +3867,7 @@ export default function App() {
               isRecArmed={isRecArmed}
               onToggleRecArmed={handleToggleRecArmed}
               activeRecordingTrackId={activeRecordingTrackId}
+              getLiveRecordingWaveform={() => (engine ? engine.getLiveRecordingWaveform() : null)}
               onStartRecord={handleStartRecord}
               onStopRecord={handleStopRecord}
               onSplitTake={handleSplitTake}

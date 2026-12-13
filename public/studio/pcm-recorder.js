@@ -8,7 +8,8 @@ class StudioPCMRecorder extends AudioWorkletProcessor {
     this.channels = requestedChannels;
     this.recording = false;
     this.startFrame = Infinity;
-    this.chunkSize = 4096;
+    // 1024 frames (~21ms @ 48kHz) gives silky-smooth live waveform writing & 4x finer crash recovery
+    this.chunkSize = 1024;
     this.chunkL = new Float32Array(this.chunkSize);
     this.chunkR = requestedChannels === 2 ? new Float32Array(this.chunkSize) : null;
     this.length = 0;

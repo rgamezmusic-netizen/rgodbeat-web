@@ -208,6 +208,12 @@ export class AudioEngine {
   private latestVocalTracks: VocalTrack[] = [];
   private disposed = false;
   private recordedPCMChunks: Float32Array[] = [];
+  private liveRecPeaks: number[] = [];
+  private liveRecRms: number[] = [];
+  private liveRecSampleAcc = 0;
+  private liveRecPeakAcc = 0;
+  private liveRecSqSumAcc = 0;
+  private readonly liveRecBucketSec = 0.025; // 40 waveform columns/sec for crisp live writing
   private recordingTakeId = '';
   private recordingStartBeatTime = 0;
   private recordingLatencyCompensation = -0.025; // -25ms default pocket calibration
@@ -1916,29 +1922,16 @@ export class AudioEngine {
       return;
     }
 
-    if (peak >= 0.85) {
+    if (peak >= 0.96) {
       this.micIsClipping = true;
       this.micClipTimestamp = Date.now();
-      // Fast attack limiter: prevent overdrive while recording
-      const target = Math.max(0.38, this.micInputGainValue * (peak > 0.96 ? 0.75 : 0.86));
-      this.micInputGainValue = target;
-      this.micInputGain?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.008);
     } else if (Date.now() - this.micClipTimestamp > 1400) {
       this.micIsClipping = false;
-      // Gentle, smooth optical release recovery: if the vocal level has subsided and gain was reduced,
-      // slowly recover towards nominal sensitivity (1.50) without pumping or abrupt steps
-      if (peak < 0.50 && this.micInputGainValue < 1.48) {
-        const nominal = 1.50;
-        const target = Math.min(nominal, this.micInputGainValue + 0.04);
-        this.micInputGainValue = target;
-        this.micInputGain?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.6);
-      }
     }
-    // Anti-Saturation Soft-Knee Saturation:
-    // If incoming audio exceeds 0.78, apply analog tape-style soft saturation.
-    // Transients approaching full scale are smoothly rounded into warm harmonic saturation
-    // rather than nasty, buzzy digital square-wave distortion.
-    if (peak > 0.78) {
+
+    // Preserve pristine natural vocal dynamics without auto-gain pumping;
+    // only apply transparent true-peak soft-knee protection if a sample actually clips (> 0.96).
+    if (peak > 0.96) {
       const saturated = new Float32Array(samples.length);
       for (let i = 0; i < samples.length; i++) {
         saturated[i] = softSaturateSample(samples[i]);
@@ -1962,11 +1955,71 @@ export class AudioEngine {
     if (this.currentRecordingChannels === 2) {
       this.recordedPCMChunksR.push(samplesR ?? samples);
     }
+
+    // Feed real-time 25ms Peak + RMS buckets so the UI draws the waveform being written live
+    const bucketSamples = Math.max(64, Math.round(this.ctx.sampleRate * this.liveRecBucketSec));
+    for (let i = 0; i < samples.length; i++) {
+      const sL = samples[i];
+      const absL = Math.abs(sL);
+      let abs = absL;
+      let sq = sL * sL;
+      if (samplesR) {
+        const sR = samplesR[i];
+        const absR = Math.abs(sR);
+        if (absR > abs) abs = absR;
+        sq = (sq + sR * sR) * 0.5;
+      }
+      if (abs > this.liveRecPeakAcc) this.liveRecPeakAcc = abs;
+      this.liveRecSqSumAcc += sq;
+      this.liveRecSampleAcc++;
+      if (this.liveRecSampleAcc >= bucketSamples) {
+        this.liveRecPeaks.push(this.liveRecPeakAcc);
+        this.liveRecRms.push(Math.sqrt(this.liveRecSqSumAcc / this.liveRecSampleAcc));
+        this.liveRecPeakAcc = 0;
+        this.liveRecSqSumAcc = 0;
+        this.liveRecSampleAcc = 0;
+      }
+    }
+
     if (this.recordingTrackId) this.callbacks.onRecordingCheckpoint?.({
       takeId: this.recordingTakeId, trackId: this.recordingTrackId,
       start: this.recordingStartBeatTime, sampleRate: this.ctx.sampleRate,
       index: this.recordedPCMChunks.length - 1, samples,
     });
+  }
+
+  private resetLiveRecordingWaveform() {
+    this.liveRecPeaks = [];
+    this.liveRecRms = [];
+    this.liveRecSampleAcc = 0;
+    this.liveRecPeakAcc = 0;
+    this.liveRecSqSumAcc = 0;
+  }
+
+  /**
+   * Returns the live Peak + RMS waveform currently being written during recording.
+   * Zero-copy direct read for 60fps Canvas rendering in Timeline and Recorder views.
+   */
+  public getLiveRecordingWaveform(): {
+    trackId: VocalTrackId;
+    startSec: number;
+    bucketSec: number;
+    peaks: number[];
+    rms: number[];
+    durationSec: number;
+  } | null {
+    if (!this.isRecording || !this.recordingTrackId) return null;
+    const durationSec =
+      this.liveRecPeaks.length * this.liveRecBucketSec +
+      (this.ctx ? this.liveRecSampleAcc / this.ctx.sampleRate : 0);
+    return {
+      trackId: this.recordingTrackId,
+      startSec: this.recordingStartBeatTime,
+      bucketSec: this.liveRecBucketSec,
+      peaks: this.liveRecPeaks,
+      rms: this.liveRecRms,
+      durationSec,
+    };
   }
 
   private async setupPCMRecorder() {
@@ -2085,8 +2138,8 @@ export class AudioEngine {
       }
     }
 
-    // In Pro Interface Mode (Unity Gain), keep the exact preamp signal untouched.
-    // In mobile/standard mode, apply smart auto-compensation for quiet mics & true-peak safety.
+    // Preserve bit-exact natural 32-bit float PCM dynamics on all interfaces and mics.
+    // Only apply transparent true-peak soft-knee protection if a sample actually clips (> 0.98).
     if (!this.proInterfaceMode) {
       let peak = 0;
       for (let i = 0; i < length; i++) {
@@ -2097,14 +2150,7 @@ export class AudioEngine {
           if (absR > peak) peak = absR;
         }
       }
-      if (peak > 0.005 && peak < 0.35) {
-        const targetPeak = 0.75;
-        const autoCompensationGain = Math.min(3.0, targetPeak / peak);
-        for (let i = 0; i < length; i++) {
-          outputL[i] = softSaturateSample(outputL[i] * autoCompensationGain);
-          if (outputR) outputR[i] = softSaturateSample(outputR[i] * autoCompensationGain);
-        }
-      } else if (peak > 0.92) {
+      if (peak > 0.98) {
         for (let i = 0; i < length; i++) {
           outputL[i] = softSaturateSample(outputL[i]);
           if (outputR) outputR[i] = softSaturateSample(outputR[i]);
@@ -2247,6 +2293,7 @@ export class AudioEngine {
       this.currentRecordingChannels = this.inputChannelMode === 'stereo' ? 2 : 1;
       this.recordedPCMChunks = [];
       this.recordedPCMChunksR = [];
+      this.resetLiveRecordingWaveform();
       this.capturedFirstFrame = null;
       this.captureNextFrame = null;
       this.captureEndFrame = Infinity;
@@ -2323,6 +2370,7 @@ export class AudioEngine {
       const takeId = this.recordingTakeId;
       this.recordedPCMChunks = [];
       this.recordedPCMChunksR = [];
+      this.resetLiveRecordingWaveform();
       this.capturedFirstFrame = null;
       this.captureNextFrame = null;
       this.recordingTrackId = newTrackId;
@@ -2375,6 +2423,7 @@ export class AudioEngine {
       const chunksR = this.recordedPCMChunksR;
       this.recordedPCMChunks = [];
       this.recordedPCMChunksR = [];
+      this.resetLiveRecordingWaveform();
       if (trackId && chunks.some(chunk => chunk.length > 0)) {
         this.commitRecordedPCM(trackId, this.recordingStartBeatTime, chunks, this.recordingTakeId,
           this.capturedFirstFrame === null ? 0 : Math.max(0, this.captureEndFrame - this.capturedFirstFrame), chunksR);
