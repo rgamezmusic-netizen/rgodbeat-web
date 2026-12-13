@@ -15,7 +15,6 @@ import type { RecordingCheckpoint } from './recordingRecovery';
 import {
   analyzeAudioBufferRms,
   computeNoiseGateCurveSlice,
-  computeVocalCalibrationGain,
   enhanceVocalAudioBuffer,
   type AudioRmsAnalysis,
 } from './vocalEnhance';
@@ -313,8 +312,8 @@ export class AudioEngine {
       rawState === 'running'
         ? 'running'
         : rawState === 'interrupted'
-        ? 'interrupted'
-        : 'suspended';
+          ? 'interrupted'
+          : 'suspended';
     this.callbacks.onAudioStateChange({
       state,
       sampleRate: this.ctx.sampleRate,
@@ -367,7 +366,7 @@ export class AudioEngine {
           if (session.type !== 'playback') {
             session.type = 'playback';
           }
-        } catch {}
+        } catch { }
         return; // W3C AudioSession API directly elevates OS hardware, no media tag needed
       }
 
@@ -382,9 +381,9 @@ export class AudioEngine {
 
       const p = this.silentAudioEl.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
+        p.catch(() => { });
       }
-    } catch {}
+    } catch { }
   }
 
   /**
@@ -443,62 +442,37 @@ export class AudioEngine {
   private setupMasterGraph() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // Clean studio mixing headroom (-2.0 dB) before master safety limiter
     this.masterGainNode = this.ctx.createGain();
-    this.masterGainNode.gain.setValueAtTime(0.92, t); // -0.7 dB clean output headroom
+    this.masterGainNode.gain.setValueAtTime(0.80, t);
 
-    // 1. Master Low-End Sidechain Filter at 80 Hz (4th-order Linkwitz-Riley: 24 dB/oct, phase-flat sum):
-    //    Sub-bass & kick fundamentals <= 80 Hz bypass masterCompressor so low-end never pumps the vocal.
-    this.masterBassFilter = this.ctx.createBiquadFilter();
-    this.masterBassFilter.type = 'lowpass';
-    this.masterBassFilter.frequency.setValueAtTime(80, t);
-    this.masterBassFilter.Q.setValueAtTime(0.7071, t);
+    // Clear unused legacy split-band nodes (splitting around DynamicsCompressorNode caused a 6ms phase mismatch)
+    this.masterBassFilter = null;
+    this.masterBassFilter2 = null;
+    this.masterMidHighFilter = null;
+    this.masterMidHighFilter2 = null;
+    this.masterCompressorNode = null;
 
-    this.masterBassFilter2 = this.ctx.createBiquadFilter();
-    this.masterBassFilter2.type = 'lowpass';
-    this.masterBassFilter2.frequency.setValueAtTime(80, t);
-    this.masterBassFilter2.Q.setValueAtTime(0.7071, t);
-
-    // 2. Master Mids & Highs (> 80 Hz): Studio Glue Compressor (sidechained from 80 Hz)
-    this.masterMidHighFilter = this.ctx.createBiquadFilter();
-    this.masterMidHighFilter.type = 'highpass';
-    this.masterMidHighFilter.frequency.setValueAtTime(80, t);
-    this.masterMidHighFilter.Q.setValueAtTime(0.7071, t);
-
-    this.masterMidHighFilter2 = this.ctx.createBiquadFilter();
-    this.masterMidHighFilter2.type = 'highpass';
-    this.masterMidHighFilter2.frequency.setValueAtTime(80, t);
-    this.masterMidHighFilter2.Q.setValueAtTime(0.7071, t);
-
-    this.masterCompressorNode = this.ctx.createDynamicsCompressor();
-    this.masterCompressorNode.threshold.setValueAtTime(-3.5, t);
-    this.masterCompressorNode.knee.setValueAtTime(6.0, t);
-    this.masterCompressorNode.ratio.setValueAtTime(2.2, t);
-    this.masterCompressorNode.attack.setValueAtTime(0.022, t); // 22ms lets drum punch and consonants through
-    this.masterCompressorNode.release.setValueAtTime(0.095, t); // 95ms musical release
-
-    // 3. True-Peak Safety Ceiling Limiter (-0.4 dBFS)
+    // Single phase-coherent True-Peak Safety Limiter (-2.0 dBFS threshold) + -1.2 dBFS output ceiling
+    // Guarantees zero phase smear and keeps hardware interfaces (e.g. Apollo Twin X) cleanly out of the red.
     this.masterLimiterNode = this.ctx.createDynamicsCompressor();
-    this.masterLimiterNode.threshold.setValueAtTime(-0.4, t);
-    this.masterLimiterNode.knee.setValueAtTime(2.0, t);
-    this.masterLimiterNode.ratio.setValueAtTime(20.0, t);
-    this.masterLimiterNode.attack.setValueAtTime(0.001, t);
-    this.masterLimiterNode.release.setValueAtTime(0.045, t);
+    this.masterLimiterNode.threshold.setValueAtTime(-2.0, t);
+    this.masterLimiterNode.knee.setValueAtTime(4.0, t);
+    this.masterLimiterNode.ratio.setValueAtTime(16.0, t);
+    this.masterLimiterNode.attack.setValueAtTime(0.002, t);
+    this.masterLimiterNode.release.setValueAtTime(0.070, t);
+
+    const masterCeilingGain = this.ctx.createGain();
+    masterCeilingGain.gain.setValueAtTime(0.86, t); // -1.3 dBFS safe ceiling
 
     this.masterAnalyserNode = this.ctx.createAnalyser();
     this.masterAnalyserNode.fftSize = 128;
     this.masterAnalyserNode.smoothingTimeConstant = 0.8;
 
-    // Routing: <= 80 Hz bypasses masterCompressor; > 80 Hz receives glue; LR4 branches recombine in-phase into limiter
-    this.masterGainNode.connect(this.masterBassFilter);
-    this.masterBassFilter.connect(this.masterBassFilter2);
-    this.masterBassFilter2.connect(this.masterLimiterNode);
-
-    this.masterGainNode.connect(this.masterMidHighFilter);
-    this.masterMidHighFilter.connect(this.masterMidHighFilter2);
-    this.masterMidHighFilter2.connect(this.masterCompressorNode);
-    this.masterCompressorNode.connect(this.masterLimiterNode);
-
-    this.masterLimiterNode.connect(this.masterAnalyserNode);
+    // Direct, 100% phase-coherent serial master chain
+    this.masterGainNode.connect(this.masterLimiterNode);
+    this.masterLimiterNode.connect(masterCeilingGain);
+    masterCeilingGain.connect(this.masterAnalyserNode);
     this.masterAnalyserNode.connect(this.ctx.destination);
 
     // Setup Beat FX Chain
@@ -602,12 +576,12 @@ export class AudioEngine {
   private getTargetBeatVolume(): number {
     if (this.isBeatMuted) return 0;
     const base = typeof this.beatFX?.volume === 'number' ? Math.max(0, Math.min(2.0, this.beatFX.volume)) : 0.80;
-    // BandLab-style studio recording compensation: soften the pre-mastered instrumental during active
-    // recording with monitoring enabled so the artist's vocal monitoring cuts through clearly without strain.
+    // Give pre-mastered 0 dBFS beats -2.6 dB internal mix headroom so vocals sit cleanly on top without clipping
+    const beatWithHeadroom = base * 0.74;
     if (this.isRecording && this.isMonitoringEnabled) {
-      return base * 0.70;
+      return beatWithHeadroom * 0.75;
     }
-    return base;
+    return beatWithHeadroom;
   }
 
   private syncBeatVolume(timeConstant = 0.05) {
@@ -1220,25 +1194,24 @@ export class AudioEngine {
       }
 
       const clips = getTrackClips(track).filter(c => c.buffer && c.buffer.length > 1);
-      const beatRms = this.beatData?.buffer && this.beatData.buffer.length > 1
-        ? this.getCachedBufferAnalysis(this.beatData.buffer).activeRms
-        : 0.16;
       let trackAutoGain = 1.0;
       let deEsser6800Db = -2.4;
       let deEsser8200Db = -1.2;
       if (clips.length > 0) {
-        let rmsSum = 0;
         let maxPeak = 0;
         let sib6800Sum = 0;
         let sib8200Sum = 0;
         for (const c of clips) {
           const a = this.getCachedBufferAnalysis(c.buffer);
-          rmsSum += a.activeRms;
           if (a.peak > maxPeak) maxPeak = a.peak;
           sib6800Sum += a.deEsser6800Db;
           sib8200Sum += a.deEsser8200Db;
         }
-        trackAutoGain = computeVocalCalibrationGain(rmsSum / clips.length, maxPeak, beatRms);
+        // Honest studio gain staging: unity 1.0 for healthy takes (Apollo / normal mics),
+        // and only a gentle peak-safe lift (capped so peak never exceeds 0.65) for ultra-quiet phone takes.
+        if (maxPeak > 0.005 && maxPeak < 0.25) {
+          trackAutoGain = Math.min(1.8, 0.55 / maxPeak);
+        }
         deEsser6800Db = sib6800Sum / clips.length;
         deEsser8200Db = sib8200Sum / clips.length;
       }
@@ -1250,8 +1223,6 @@ export class AudioEngine {
       } else if (hasAnySolo && !track.isSolo) {
         effectiveVolume = 0;
       }
-      // Beat-referenced RMS vocal calibration keeps vocals sitting upfront on commercial beats
-      const VOCAL_PLAYBACK_CALIBRATION = 1.35;
       const bpm = this.beatData?.bpm || 140;
 
       this.applyVocalChannelParameters(
@@ -1261,7 +1232,7 @@ export class AudioEngine {
         bpm,
         t,
         true,
-        effectiveVolume * trackAutoGain * VOCAL_PLAYBACK_CALIBRATION,
+        effectiveVolume * trackAutoGain,
         deEsser6800Db,
         deEsser8200Db
       );
@@ -1311,9 +1282,9 @@ export class AudioEngine {
     if (this.masterGainNode) {
       try {
         this.masterGainNode.gain.cancelScheduledValues(this.ctx.currentTime);
-        this.masterGainNode.gain.setValueAtTime(0.92, this.ctx.currentTime);
+        this.masterGainNode.gain.setValueAtTime(0.80, this.ctx.currentTime);
       } catch {
-        this.masterGainNode.gain.value = 0.92;
+        this.masterGainNode.gain.value = 0.80;
       }
     }
 
@@ -1721,7 +1692,7 @@ export class AudioEngine {
         this.silentAudioEl.removeAttribute('src');
         this.silentAudioEl.load();
         this.silentAudioEl = null;
-      } catch {}
+      } catch { }
     }
 
     // 2. iOS WebKit AudioSession MUST be in 'play-and-record' mode before calling getUserMedia
@@ -1748,11 +1719,11 @@ export class AudioEngine {
         const builtIn = audioInputs.find((d) => {
           const lbl = (d.label || '').toLowerCase();
           const isExternal = lbl.includes('headset') || lbl.includes('wired') || lbl.includes('cable') ||
-                             lbl.includes('auricular') || lbl.includes('bluetooth') || lbl.includes('airpods') ||
-                             lbl.includes('external') || lbl.includes('usb');
+            lbl.includes('auricular') || lbl.includes('bluetooth') || lbl.includes('airpods') ||
+            lbl.includes('external') || lbl.includes('usb');
           const isPhone = lbl.includes('phone') || lbl.includes('iphone') || lbl.includes('built-in') ||
-                          lbl.includes('internal') || lbl.includes('integrado') || lbl.includes('dispositivo') ||
-                          lbl.includes('default');
+            lbl.includes('internal') || lbl.includes('integrado') || lbl.includes('dispositivo') ||
+            lbl.includes('default');
           return isPhone && !isExternal;
         });
         if (builtIn?.deviceId) {
@@ -1829,11 +1800,11 @@ export class AudioEngine {
   }
 
   private beginRecordingAudio() {
-    if (!this.ctx) void this.ensureAudioContext({ resume: false }).catch(() => {});
+    if (!this.ctx) void this.ensureAudioContext({ resume: false }).catch(() => { });
     if (this.ctx && (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
       // Begin activation in the real gesture, but let the user take their time
       // answering the microphone dialog. Verify/bound audio after permission.
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch(() => { });
     }
   }
 
@@ -1869,9 +1840,9 @@ export class AudioEngine {
     if (this.scriptProcessor) this.scriptProcessor.onaudioprocess = null;
     if (this.pcmRecorder) this.pcmRecorder.port.onmessage = null;
     for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
-      this.micHighPassFilter, this.micInputGain,
-      this.micAnalyser, this.monitoringGainNode, this.scriptProcessor,
-      this.pcmRecorder, this.recorderSilentGain]) {
+    this.micHighPassFilter, this.micInputGain,
+    this.micAnalyser, this.monitoringGainNode, this.scriptProcessor,
+    this.pcmRecorder, this.recorderSilentGain]) {
       try { node?.disconnect(); } catch { /* Already disconnected. */ }
     }
     this.micSource = null;
@@ -2203,10 +2174,12 @@ export class AudioEngine {
     const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     let offset = 0;
     for (const chunk of this.recordedPCMChunks) { buffer.getChannelData(0).set(chunk, offset); offset += chunk.length; }
-    return { trackId: this.recordingTrackId, clip: {
-      id: this.recordingTakeId, name: 'Toma en curso', buffer, tunedBuffer: null,
-      startBeatOffset: this.recordingStartBeatTime, duration: buffer.duration, isLocked: true,
-    } };
+    return {
+      trackId: this.recordingTrackId, clip: {
+        id: this.recordingTakeId, name: 'Toma en curso', buffer, tunedBuffer: null,
+        startBeatOffset: this.recordingStartBeatTime, duration: buffer.duration, isLocked: true,
+      }
+    };
   }
 
   private buildMicInputGraph(stream: MediaStream) {
@@ -2215,8 +2188,8 @@ export class AudioEngine {
 
     // Tear down any previous mic DSP nodes while keeping stream alive
     for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
-      this.micHighPassFilter, this.micInputGain, this.micAnalyser,
-      this.monitoringGainNode]) {
+    this.micHighPassFilter, this.micInputGain, this.micAnalyser,
+    this.monitoringGainNode]) {
       try { node?.disconnect(); } catch { /* ignore */ }
     }
 
@@ -3345,7 +3318,7 @@ export class AudioEngine {
       await ctxWithSink.setSinkId(normalizedId);
       // Switching CoreAudio output sinks (e.g. Mac speakers -> Universal Audio Apollo) can suspend AudioContext
       if (this.ctx.state !== 'running') {
-        await this.ctx.resume().catch(() => {});
+        await this.ctx.resume().catch(() => { });
       }
       return true;
     } catch (err) {
@@ -3354,7 +3327,7 @@ export class AudioEngine {
         try {
           await ctxWithSink.setSinkId('');
           if (this.ctx.state !== 'running') {
-            await this.ctx.resume().catch(() => {});
+            await this.ctx.resume().catch(() => { });
           }
         } catch {
           // ignore
