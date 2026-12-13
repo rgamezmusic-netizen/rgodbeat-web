@@ -778,33 +778,35 @@ export class AudioEngine {
     highCut2.type = 'lowpass';
     highCut2.Q.setValueAtTime(0.7071, t);
 
-    // Stage 2: Two-Stage Serial Vocal Compression + Preset Saturation
+    // Stage 2: Classic 2-Stage Vocal Compression (1176 peak catcher -> LA-2A optical leveler) + 4x Oversampled Saturator
     const compressor = ctx.createDynamicsCompressor();
-    compressor.knee.setValueAtTime(8, t);
-    compressor.attack.setValueAtTime(0.004, t);
-    compressor.release.setValueAtTime(0.065, t);
+    compressor.knee.setValueAtTime(10, t);
+    compressor.attack.setValueAtTime(0.008, t);
+    compressor.release.setValueAtTime(0.085, t);
 
     const levelerCompressor = ctx.createDynamicsCompressor();
-    levelerCompressor.knee.setValueAtTime(12, t);
-    levelerCompressor.attack.setValueAtTime(0.022, t);
-    levelerCompressor.release.setValueAtTime(0.160, t);
+    levelerCompressor.knee.setValueAtTime(18, t);
+    levelerCompressor.attack.setValueAtTime(0.025, t);
+    levelerCompressor.release.setValueAtTime(0.22, t);
 
     const saturation = ctx.createWaveShaper();
-    saturation.oversample = '2x';
+    saturation.oversample = '4x';
 
-    // Stage 3: Post-FX 3-Band General User Voice Balance (AFTER preset character & saturation)
+    // Stage 3: Post-FX 3-Band Musical Studio Vocal EQ (Neve / SSL / Maag asymmetric voicing)
     const lowEq = ctx.createBiquadFilter();
     lowEq.type = 'lowshelf';
-    lowEq.frequency.setValueAtTime(130, t);
+    lowEq.frequency.setValueAtTime(220, t);
+    lowEq.Q.setValueAtTime(0.7071, t);
 
     const midEq = ctx.createBiquadFilter();
     midEq.type = 'peaking';
-    midEq.frequency.setValueAtTime(2100, t);
-    midEq.Q.setValueAtTime(0.85, t);
+    midEq.frequency.setValueAtTime(3200, t);
+    midEq.Q.setValueAtTime(0.72, t);
 
     const highEq = ctx.createBiquadFilter();
     highEq.type = 'highshelf';
-    highEq.frequency.setValueAtTime(9500, t);
+    highEq.frequency.setValueAtTime(12000, t);
+    highEq.Q.setValueAtTime(0.7071, t);
 
     // Stage 4A: Stereo Micro-Doubler (keeps center solid while widening sides smoothly)
     const doublerHp = ctx.createBiquadFilter();
@@ -1081,7 +1083,8 @@ export class AudioEngine {
     setParam(nodes.highCut2.frequency, bp.highCut2Freq);
     setParam(nodes.highCut2.Q, bp.highCutQ);
 
-    // Stage 2: 2-Stage Compression & Character Saturation (true bypass at 0% for natural raw vocal)
+    // Stage 2: 2-Stage Compression (1176 peak catcher + LA-2A optical glue) & 4x Oversampled Saturator
+    // True transparent bypass at 0%, smooth tight vocal glue from 1% to 100% with zero pumping
     const compAmount = Math.max(0, Math.min(1, track.fx.comp.amount));
     if (compAmount <= 0.005) {
       setParam(nodes.compressor.threshold, 0);
@@ -1089,20 +1092,53 @@ export class AudioEngine {
       setParam(nodes.levelerCompressor.threshold, 0);
       setParam(nodes.levelerCompressor.ratio, 1);
     } else {
-      setParam(nodes.compressor.threshold, -8 - compAmount * 15);
-      setParam(nodes.compressor.ratio, 1.4 + compAmount * 3.2);
-      setParam(nodes.levelerCompressor.threshold, -10 - compAmount * 14);
-      setParam(nodes.levelerCompressor.ratio, 1.2 + compAmount * 1.8);
+      setParam(nodes.compressor.threshold, -10 - compAmount * 18);
+      setParam(nodes.compressor.ratio, 2.0 + compAmount * 3.5);
+      setParam(nodes.levelerCompressor.threshold, -12 - compAmount * 14);
+      setParam(nodes.levelerCompressor.ratio, 1.5 + compAmount * 2.0);
     }
 
     const satAmount = Math.max(0, Math.min(1, track.fx.saturation.amount));
     nodes.saturation.curve =
       satAmount <= 0.005 ? null : makeVocalSaturationCurve(satAmount, profile.saturationMode);
 
-    // Stage 3: Post-FX 3-Band General User Voice Balance
-    setParam(nodes.lowEq.gain, track.fx.eq.low);
-    setParam(nodes.midEq.gain, track.fx.eq.mid);
-    setParam(nodes.highEq.gain, track.fx.eq.high);
+    // Stage 3: Musical Asymmetric 3-Band Studio Vocal EQ (smooth cuts vs silky boosts)
+    const lowVal = Math.max(-12, Math.min(12, track.fx.eq.low));
+    const midVal = Math.max(-12, Math.min(12, track.fx.eq.mid));
+    const highVal = Math.max(-12, Math.min(12, track.fx.eq.high));
+
+    if (lowVal < -0.05) {
+      if (nodes.lowEq.type !== 'peaking') nodes.lowEq.type = 'peaking';
+      setParam(nodes.lowEq.frequency, 250, 0.03);
+      setParam(nodes.lowEq.Q, 0.85, 0.03);
+      setParam(nodes.lowEq.gain, lowVal * 0.75, 0.03);
+    } else {
+      if (nodes.lowEq.type !== 'lowshelf') nodes.lowEq.type = 'lowshelf';
+      setParam(nodes.lowEq.frequency, 220, 0.03);
+      setParam(nodes.lowEq.gain, lowVal * 0.7, 0.03);
+    }
+
+    if (midVal < -0.05) {
+      // Cutting MID clears nasal/boxy congestion around 1.65 kHz
+      setParam(nodes.midEq.frequency, 1650, 0.03);
+      setParam(nodes.midEq.Q, 1.05, 0.03);
+      setParam(nodes.midEq.gain, midVal * 0.72, 0.03);
+    } else {
+      // Boosting MID adds silky vocal clarity & presence at 3.2 kHz (never nasal 2.1 kHz)
+      setParam(nodes.midEq.frequency, 3200, 0.03);
+      setParam(nodes.midEq.Q, 0.72, 0.03);
+      setParam(nodes.midEq.gain, midVal * 0.68, 0.03);
+    }
+
+    if (highVal < -0.05) {
+      // Cutting HIGH gently tames harshness from 7.5 kHz upward
+      setParam(nodes.highEq.frequency, 7500, 0.03);
+      setParam(nodes.highEq.gain, highVal * 0.72, 0.03);
+    } else {
+      // Boosting HIGH adds Maag-style silky studio Air at 12 kHz without brittle sibilance
+      setParam(nodes.highEq.frequency, 12000, 0.03);
+      setParam(nodes.highEq.gain, highVal * 0.68, 0.03);
+    }
 
     // Stage 4: Stereo Doubler, Delay & Reverb Sends
     setParam(nodes.doublerMix.gain, profile.doublerMix);
@@ -1145,7 +1181,7 @@ export class AudioEngine {
     setParam(nodes.reverbPreDelay.delayTime, profile.reverbPreDelaySec, 0.04);
     setParam(nodes.reverbMix.gain, Math.max(0, Math.min(1, track.fx.reverb.mix)), 0.05);
 
-    const compMakeupGain = compAmount <= 0.005 ? 1.0 : 1.0 + compAmount * 0.34;
+    const compMakeupGain = compAmount <= 0.005 ? 1.0 : 1.0 + Math.pow(compAmount, 1.1) * 0.28;
     setParam(nodes.trackGain.gain, effectiveGain * compMakeupGain * profile.outputMakeup);
     if (nodes.panner) {
       setParam(nodes.panner.pan, Math.max(-1, Math.min(1, track.pan ?? 0)));

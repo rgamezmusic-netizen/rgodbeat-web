@@ -199,9 +199,9 @@ export function quantizeFrequencyToScale(
   // Calculate target frequency: targetFreq = 440 * 2^((bestMidi - 69)/12)
   const targetFreq = 440 * Math.pow(2, (bestMidi - 69) / 12);
 
-  // Interpolate based on retune speed (Hard tune = instant 100%, lower speed = smoother pull)
-  const pullFactor = Math.min(1, Math.max(0, retuneSpeed * 1.1));
-  return freqHz + (targetFreq - freqHz) * pullFactor;
+  // At high retune speed (>= 0.85), lock 100% onto the exact target scale note for crisp Auto-Tune jumps
+  const pullFactor = retuneSpeed >= 0.85 ? 1.0 : Math.min(1, Math.max(0, Math.pow(retuneSpeed, 0.8)));
+  return freqHz * Math.pow(targetFreq / freqHz, pullFactor);
 }
 
 /**
@@ -245,35 +245,43 @@ export function playKnobClickSound(audioCtx?: AudioContext | null, isTurningOn: 
 }
 
 /**
- * Pitch detection using YIN / Normalized Autocorrelation
+ * YIN Pitch Detection with voiced/unvoiced confidence check (skips sibilants, breaths & noise).
  */
 function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
   const frameSize = frame.length;
-  const minLag = Math.floor(sampleRate / 800); // ~800 Hz max vocal frequency
-  const maxLag = Math.floor(sampleRate / 75);  // ~75 Hz min vocal frequency
+  const minLag = Math.floor(sampleRate / 850); // ~850 Hz max vocal F0
+  const maxLag = Math.floor(sampleRate / 70);  // ~70 Hz min vocal F0
 
   if (maxLag >= frameSize) return 0;
 
-  // Energy check to skip silence
+  // Energy & zero-crossing rate check: skip silence and unvoiced sibilants ("S", "SH", "F", "T")
   let energy = 0;
+  let zeroCrossings = 0;
   for (let i = 0; i < frameSize; i++) {
-    energy += frame[i] * frame[i];
+    const s = frame[i];
+    energy += s * s;
+    if (i > 0 && ((s >= 0 && frame[i - 1] < 0) || (s < 0 && frame[i - 1] >= 0))) {
+      zeroCrossings++;
+    }
   }
-  if (energy < 0.002) return 0; // silence
+  const rms = Math.sqrt(energy / frameSize);
+  if (rms < 0.008) return 0; // silence / room noise
+  const zcrHz = (zeroCrossings * sampleRate) / (2 * frameSize);
+  if (zcrHz > 2400) return 0; // unvoiced fricative/sibilant consonant — pass untouched!
 
-  // Difference function d(t)
+  // Difference function d(tau)
+  const halfLen = frameSize - maxLag;
   const d = new Float32Array(maxLag + 1);
   for (let tau = 1; tau <= maxLag; tau++) {
     let sum = 0;
-    const len = frameSize - tau;
-    for (let i = 0; i < len; i++) {
+    for (let i = 0; i < halfLen; i++) {
       const diff = frame[i] - frame[i + tau];
       sum += diff * diff;
     }
     d[tau] = sum;
   }
 
-  // Cumulative mean normalized difference function d'(t)
+  // Cumulative mean normalized difference function d'(tau)
   const dPrime = new Float32Array(maxLag + 1);
   dPrime[0] = 1;
   let runningSum = 0;
@@ -282,8 +290,8 @@ function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
     dPrime[tau] = runningSum > 0 ? (d[tau] * tau) / runningSum : 1;
   }
 
-  // Find first minimum below threshold
-  const threshold = 0.15;
+  // Find first local minimum below strict voiced threshold (prevents octave/flanger errors)
+  const threshold = 0.14;
   let bestTau = 0;
   for (let tau = minLag; tau <= maxLag; tau++) {
     if (dPrime[tau] < threshold) {
@@ -295,7 +303,6 @@ function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
     }
   }
 
-  // Fallback to absolute minimum if threshold wasn't met
   if (bestTau === 0) {
     let minVal = Infinity;
     for (let tau = minLag; tau <= maxLag; tau++) {
@@ -304,12 +311,12 @@ function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
         bestTau = tau;
       }
     }
-    if (minVal > 0.45) return 0; // Unvoiced / noise
+    if (minVal > 0.28) return 0; // unvoiced / breathy noise
   }
 
   if (bestTau <= 0) return 0;
 
-  // Parabolic interpolation for sub-sample accuracy
+  // Parabolic interpolation for sub-sample period accuracy
   const x0 = bestTau > 1 ? bestTau - 1 : bestTau;
   const x2 = bestTau < maxLag ? bestTau + 1 : bestTau;
   let refinedTau = bestTau;
@@ -318,7 +325,7 @@ function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
     const s1 = dPrime[bestTau];
     const s2 = dPrime[x2];
     const bottom = 2 * (s0 - 2 * s1 + s2);
-    if (bottom !== 0) {
+    if (Math.abs(bottom) > 1e-9) {
       refinedTau = bestTau + (s0 - s2) / bottom;
     }
   }
@@ -326,24 +333,37 @@ function detectPitchInFrame(frame: Float32Array, sampleRate: number): number {
   return sampleRate / refinedTau;
 }
 
-// Catmull-Rom cubic spline interpolation for clean, anti-aliased sub-sample resampling
-function interpolateHermite(data: Float32Array, pos: number): number {
-  const i = Math.floor(pos);
-  const f = pos - i;
-  if (i < 1 || i >= data.length - 2) {
-    return data[Math.max(0, Math.min(data.length - 1, i))] || 0;
+/**
+ * 3-point median filter on detected F0 contour to eliminate single-frame octave glitches.
+ */
+function medianSmoothPitchContour(freqs: Float32Array): Float32Array {
+  const n = freqs.length;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = freqs[Math.max(0, i - 1)];
+    const b = freqs[i];
+    const c = freqs[Math.min(n - 1, i + 1)];
+    if (a > 0 && b > 0 && c > 0) {
+      out[i] = a + b + c - Math.min(a, b, c) - Math.max(a, b, c);
+    } else if (b > 0 && (a > 0 || c > 0)) {
+      out[i] = b;
+    } else {
+      out[i] = 0;
+    }
   }
-  const p0 = data[i - 1];
-  const p1 = data[i];
-  const p2 = data[i + 1];
-  const p3 = data[i + 2];
-  return p1 + 0.5 * f * (p2 - p0 + f * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + f * (3.0 * (p1 - p2) + p3 - p0)));
+  return out;
 }
 
 /**
- * High-performance Studio-Grade Auto-Tune Pitch Correction Engine
- * Uses Pitch-Synchronous Overlap-Add (PSOLA) / Granular Resynthesis with Hann crossfades
- * and Catmull-Rom cubic interpolation to eliminate comb filtering and phase cancellation.
+ * True Time-Domain Pitch-Synchronous Overlap-Add (TD-PSOLA) Studio Auto-Tune Engine.
+ *
+ * Why this eliminates flanger completely & gives authentic note-snapping:
+ * 1. Tracks exact vocal glottal pitch marks (phase-locked waveform peaks) per pitch period.
+ * 2. Quantizes voiced periods to the exact target note in the chosen Key & Scale with
+ *    authentic retune-speed response (crisp hard-tune note jumps at high speed, natural glide at low).
+ * 3. Overlaps 2-period Hann grains synchronously at the new target period T_target WITHOUT
+ *    resampling grains — preserving natural vocal formants with ZERO comb-filtering/flanger!
+ * 4. Passes unvoiced consonants ("S", "T", "K", breaths) through 100% untouched via smooth crossfade.
  */
 export async function processVocalTune(
   audioCtx: BaseAudioContext,
@@ -351,7 +371,6 @@ export async function processVocalTune(
   tuneFX: VocalTuneFX,
   signal?: AbortSignal
 ): Promise<AudioBuffer> {
-  // If tune is disabled or speed is 0 (OFF detent), return untouched buffer
   if (!tuneFX.enabled || tuneFX.speed <= 0.01) {
     return inputBuffer;
   }
@@ -367,80 +386,164 @@ export async function processVocalTune(
   );
 
   const outBuffer = audioCtx.createBuffer(numChannels, length, sampleRate);
+  const analysisWin = Math.max(1024, Math.min(2048, Math.round(sampleRate * 0.032))); // ~32ms analysis window
+  const analysisHop = Math.max(128, Math.round(sampleRate * 0.008)); // 8ms hop for crisp note-jump tracking
+  const numFrames = Math.max(1, Math.ceil(length / analysisHop));
 
-  // 1024-sample window with 256-sample hop (4x 75% overlap for artifact-free reconstruction)
-  const frameSize = 1024;
-  const hopSize = 256;
-  const numFrames = Math.max(1, Math.ceil((length - frameSize) / hopSize) + 1);
-
-  // Pre-calculate Hann window
-  const window = new Float32Array(frameSize);
-  for (let i = 0; i < frameSize; i++) {
-    window[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (frameSize - 1)));
-  }
-
-  const center = frameSize / 2;
+  // Speed controls how fast the target pitch locks onto the quantized note:
+  // speed = 1.0 -> instant crisp Auto-Tune note jump
+  // speed = 0.5 -> smooth natural vocal tuning
+  const retuneSpeed = Math.max(0.01, Math.min(1, tuneFX.speed));
+  const retuneAlpha = retuneSpeed >= 0.92
+    ? 0.92
+    : Math.min(0.85, Math.max(0.08, Math.pow(retuneSpeed, 1.8) * 0.85));
 
   for (let ch = 0; ch < numChannels; ch++) {
     const input = inputBuffer.getChannelData(ch);
     const output = outBuffer.getChannelData(ch);
-    const norm = new Float32Array(length);
 
-    const frame = new Float32Array(frameSize);
-    let smoothedRatio = 1.0;
+    // 1. Analyze F0 pitch contour across the take
+    const rawFreqs = new Float32Array(numFrames);
+    const frameBuf = new Float32Array(analysisWin);
+    const halfWin = analysisWin >> 1;
 
     for (let f = 0; f < numFrames; f++) {
       if (signal?.aborted) throw new DOMException('Afinación cancelada', 'AbortError');
-      // Yield regularly so editing, transport and cancellation remain responsive on phones.
-      if (f > 0 && f % 24 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      const offset = f * hopSize;
-      for (let i = 0; i < frameSize; i++) {
-        frame[i] = input[offset + i] ?? 0;
+      if (f > 0 && f % 48 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      const center = f * analysisHop;
+      const start = center - halfWin;
+      for (let i = 0; i < analysisWin; i++) {
+        const idx = start + i;
+        frameBuf[i] = idx >= 0 && idx < length ? input[idx] : 0;
       }
+      rawFreqs[f] = detectPitchInFrame(frameBuf, sampleRate);
+    }
 
-      // Detect vocal fundamental frequency
-      const detectedFreq = detectPitchInFrame(frame, sampleRate);
+    const freqs = medianSmoothPitchContour(rawFreqs);
 
-      if (detectedFreq >= 70 && detectedFreq <= 900) {
-        // Quantize to target scale note with retune speed
-        const targetFreq = quantizeFrequencyToScale(detectedFreq, validPitchClasses, tuneFX.speed);
-        const rawRatio = targetFreq / detectedFreq;
-        const clampedRatio = Math.max(0.67, Math.min(1.5, rawRatio)); // max +-7 semitones correction
+    const getF0At = (pos: number): number => {
+      const fIdx = Math.max(0, Math.min(numFrames - 1, Math.round(pos / analysisHop)));
+      return freqs[fIdx];
+    };
 
-        // Responsive smoothing
-        const smoothing = 0.2 + Math.max(0, Math.min(1, tuneFX.humanize)) * 0.65;
-        smoothedRatio = smoothedRatio * smoothing + clampedRatio * (1 - smoothing);
+    // 2. Build phase-locked glottal pitch marks (analysis epochs) across voiced segments
+    const markPos: number[] = [];
+    const markPeriod: number[] = [];
+    const markVoiced: boolean[] = [];
 
-        for (let i = 0; i < frameSize; i++) {
-          const srcPos = offset + center + (i - center) * smoothedRatio;
-          const s = interpolateHermite(input, srcPos);
-          const w = window[i];
-          const outIdx = offset + i;
-          output[outIdx] += s * w;
-          norm[outIdx] += w;
+    let cursor = 0;
+    while (cursor < length) {
+      const f0 = getF0At(cursor);
+      if (f0 >= 70 && f0 <= 850) {
+        const period = Math.round(sampleRate / f0);
+        // Snap pitch mark to local positive peak (glottal closure epoch) for exact phase lock
+        const searchHalf = Math.max(4, Math.floor(period * 0.25));
+        const lo = Math.max(0, cursor - searchHalf);
+        const hi = Math.min(length - 1, cursor + searchHalf);
+        let bestIdx = cursor;
+        let bestVal = -Infinity;
+        for (let i = lo; i <= hi; i++) {
+          if (input[i] > bestVal) {
+            bestVal = input[i];
+            bestIdx = i;
+          }
         }
+        const lastMark = markPos.length > 0 ? markPos[markPos.length - 1] : -period;
+        const clampedMark = Math.max(lastMark + Math.max(16, Math.floor(period * 0.55)), bestIdx);
+        if (clampedMark >= length) break;
+        markPos.push(clampedMark);
+        markPeriod.push(period);
+        markVoiced.push(true);
+        cursor = clampedMark + period;
       } else {
-        // Unvoiced frame (consonants, breaths, silence) - pass through pristine
-        smoothedRatio = 1.0;
-        for (let i = 0; i < frameSize; i++) {
-          const s = input[offset + i] ?? 0;
-          const w = window[i];
-          const outIdx = offset + i;
-          output[outIdx] += s * w;
-          norm[outIdx] += w;
-        }
+        const step = Math.round(sampleRate * 0.01);
+        markPos.push(cursor);
+        markPeriod.push(step);
+        markVoiced.push(false);
+        cursor += step;
       }
     }
 
-    // Normalization pass to eliminate amplitude ripple and preserve unity gain
-    for (let i = 0; i < length; i++) {
-      const weight = norm[i];
-      if (weight > 0.001) {
-        const val = output[i] / weight;
-        output[i] = Math.max(-1.0, Math.min(1.0, val));
-      } else {
-        output[i] = input[i];
+    if (markPos.length < 3) {
+      output.set(input);
+      continue;
+    }
+
+    // 3. True TD-PSOLA Synthesis: overlap-add phase-locked grains at exact quantized target period
+    const psolaBuf = new Float32Array(length);
+    const psolaNorm = new Float32Array(length);
+    const voicedMask = new Float32Array(length);
+
+    let synthPos = markPos[0];
+    let markIdx = 0;
+    let smoothedTargetFreq = 0;
+
+    while (synthPos < length) {
+      while (markIdx + 1 < markPos.length && markPos[markIdx + 1] <= synthPos) {
+        markIdx++;
       }
+      let nearest = markIdx;
+      if (
+        markIdx + 1 < markPos.length &&
+        Math.abs(markPos[markIdx + 1] - synthPos) < Math.abs(markPos[markIdx] - synthPos)
+      ) {
+        nearest = markIdx + 1;
+      }
+
+      if (!markVoiced[nearest]) {
+        smoothedTargetFreq = 0;
+        synthPos += markPeriod[nearest];
+        continue;
+      }
+
+      const origPeriod = markPeriod[nearest];
+      const origFreq = sampleRate / Math.max(1, origPeriod);
+      const quantizedFreq = quantizeFrequencyToScale(origFreq, validPitchClasses, retuneSpeed);
+
+      if (smoothedTargetFreq <= 0) {
+        smoothedTargetFreq = quantizedFreq;
+      } else {
+        smoothedTargetFreq =
+          smoothedTargetFreq + (quantizedFreq - smoothedTargetFreq) * retuneAlpha;
+      }
+
+      const clampedTargetFreq = Math.max(
+        origFreq * 0.67,
+        Math.min(origFreq * 1.5, smoothedTargetFreq)
+      );
+      const targetPeriod = Math.max(
+        Math.round(sampleRate / 900),
+        Math.min(Math.round(sampleRate / 65), Math.round(sampleRate / clampedTargetFreq))
+      );
+
+      // Extract a 2-period Hann-windowed grain centered on the exact analysis pitch mark
+      const analysisCenter = markPos[nearest];
+      const halfGrain = Math.max(16, origPeriod);
+      const synthCenter = Math.round(synthPos);
+
+      for (let k = -halfGrain; k <= halfGrain; k++) {
+        const outIdx = synthCenter + k;
+        if (outIdx < 0 || outIdx >= length) continue;
+        const srcIdx = analysisCenter + k;
+        if (srcIdx < 0 || srcIdx >= length) continue;
+        const w = 0.5 * (1 + Math.cos((Math.PI * k) / halfGrain));
+        psolaBuf[outIdx] += input[srcIdx] * w;
+        psolaNorm[outIdx] += w;
+        if (w > voicedMask[outIdx]) voicedMask[outIdx] = w;
+      }
+
+      synthPos += targetPeriod;
+    }
+
+    // 4. Smoothly blend phase-locked TD-PSOLA voiced regions with 100% untouched unvoiced consonants
+    const smoothSamples = Math.max(32, Math.round(sampleRate * 0.006));
+    let maskAvg = 0;
+    const maskAlpha = 1 / smoothSamples;
+    for (let i = 0; i < length; i++) {
+      const targetMask = voicedMask[i] > 0.05 && psolaNorm[i] > 0.05 ? 1 : 0;
+      maskAvg += (targetMask - maskAvg) * maskAlpha;
+      const tunedSample = psolaNorm[i] > 0.05 ? psolaBuf[i] / psolaNorm[i] : input[i];
+      output[i] = Math.max(-1.0, Math.min(1.0, input[i] * (1 - maskAvg) + tunedSample * maskAvg));
     }
   }
 

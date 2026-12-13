@@ -152,7 +152,7 @@ export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
       airFreqHz: 11000,
       airGainDb: 2.0,
       saturationMode: 'glass',
-      doublerMix: 0.1,
+      doublerMix: 0,
       reverbPreDelaySec: 0.032,
       outputMakeup: 1.0,
     },
@@ -230,7 +230,7 @@ export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
       airFreqHz: 11500,
       airGainDb: 1.2,
       saturationMode: 'tape',
-      doublerMix: 0.16,
+      doublerMix: 0,
       reverbPreDelaySec: 0.038,
       outputMakeup: 1.0,
     },
@@ -269,7 +269,7 @@ export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
       airFreqHz: 9500,
       airGainDb: -0.8,
       saturationMode: 'tape',
-      doublerMix: 0.06,
+      doublerMix: 0,
       reverbPreDelaySec: 0.02,
       outputMakeup: 1.0,
     },
@@ -302,57 +302,61 @@ export function makeVocalSaturationCurve(
     return curve;
   }
 
-  // Smooth exponential response so 0..40% gives fine studio control
-  const shaped = Math.pow(safeAmount, 1.35);
+  // Smooth perceptual response so the entire 0%..100% range stays musical and warm — never harsh or broken
+  const shaped = Math.pow(safeAmount, 1.25);
 
   if (mode === 'radio') {
     // Warm vintage broadcast saturation — musical soft clipping, strictly unity-normalized
-    const drive = 1.0 + shaped * 3.2;
+    const drive = 1.0 + shaped * 2.2;
     const norm = Math.tanh(drive);
-    const asym = 0.04 * shaped;
+    const asym = 0.03 * shaped;
     const zeroOffset = Math.tanh(asym * drive);
     for (let i = 0; i < n; i++) {
       const x = (i * 2) / (n - 1) - 1;
       if (Math.abs(x) < 1e-7) {
         curve[i] = 0;
       } else {
-        const y = (Math.tanh((x + asym) * drive) - zeroOffset) / norm;
-        curve[i] = Math.max(-1, Math.min(1, y * 0.96));
+        const sat = (Math.tanh((x + asym) * drive) - zeroOffset) / norm;
+        const blended = x * (1 - shaped * 0.65) + sat * (shaped * 0.65);
+        curve[i] = Math.max(-1, Math.min(1, blended * 0.96));
       }
     }
     return curve;
   }
 
   if (mode === 'glass') {
-    // Subtle crystalline sheen — gentle harmonic polish without harshness
-    const drive = 1.0 + shaped * 1.9;
+    // Subtle crystalline sheen — gentle harmonic polish without harshness even at 100%
+    const drive = 1.0 + shaped * 1.45;
     const norm = Math.tanh(drive);
     for (let i = 0; i < n; i++) {
       const x = (i * 2) / (n - 1) - 1;
-      const y = Math.tanh(x * drive) / norm;
-      const blended = x * (1 - shaped * 0.55) + y * (shaped * 0.55);
+      const sat = Math.tanh(x * drive) / norm;
+      const blended = x * (1 - shaped * 0.48) + sat * (shaped * 0.48);
       curve[i] = Math.max(-1, Math.min(1, blended));
     }
     return curve;
   }
 
-  // 'tape': Ableton Saturator–inspired Analog Clip curve:
-  // Linear crystal-clear core for quiet/normal vocal levels (|x| <= threshold) transitioning
-  // smoothly into C1-continuous hyperbolic analog warmth on louder peaks (zero haze on breaths).
-  const knee = 0.28 * (1 - shaped * 0.45);
-  const drive = 1.0 + shaped * 2.6;
-  const headroom = Math.max(0.05, 1 - knee);
+  // 'tape': Warm Analog Tube/Tape Saturator (parallel linear core + smooth C1 soft-knee warmth)
+  // Stays rich, thick, and pleasing from 1% all the way to 100% — zero fizz or harsh clipping.
+  const knee = 0.34 * (1 - shaped * 0.42);
+  const drive = 1.0 + shaped * 1.75;
+  const headroom = Math.max(0.1, 1 - knee);
   const norm = knee + headroom * Math.tanh(drive);
+  const wetMix = shaped * 0.72;
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / (n - 1) - 1;
     const absX = Math.abs(x);
+    let sat: number;
     if (absX <= knee) {
-      curve[i] = x / Math.max(0.5, norm);
+      sat = x / Math.max(0.5, norm);
     } else {
       const excess = (absX - knee) / headroom;
       const curved = knee + headroom * Math.tanh(excess * drive);
-      curve[i] = Math.max(-1, Math.min(1, (Math.sign(x) * curved) / Math.max(0.5, norm)));
+      sat = (Math.sign(x) * curved) / Math.max(0.5, norm);
     }
+    const out = x * (1 - wetMix) + sat * wetMix;
+    curve[i] = Math.max(-1, Math.min(1, out));
   }
   return curve;
 }
@@ -373,8 +377,8 @@ export function getVocalPresetProfile(fx: VocalFX): VocalPresetDspProfile {
       fx.reverb?.preset === 'ROOM'
         ? 0.015
         : fx.reverb?.preset === 'HALL'
-        ? 0.036
-        : 0.026,
+          ? 0.036
+          : 0.026,
   };
 }
 

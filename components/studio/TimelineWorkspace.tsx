@@ -642,13 +642,24 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     return `R${Math.round(pan * 100)}`;
   };
 
-  // State to track if the user is scrubbing the playhead (prevents any accidental channel or clip move)
+  // State to track if the user is scrubbing the playhead or panning the timeline canvas
   const [isScrubbingPlayhead, setIsScrubbingPlayhead] = useState<boolean>(false);
+  const [isPanningCanvas, setIsPanningCanvas] = useState<boolean>(false);
+  const [followPlayhead, setFollowPlayhead] = useState<boolean>(true);
 
-  // Follow the actual playhead while audio runs, without moving clips or seeking.
-  // Leave manual horizontal scrolling alone when playback is paused.
+  const jumpToPlayhead = () => {
+    setFollowPlayhead(true);
+    const viewport = containerRef.current;
+    if (!viewport) return;
+    const playheadX = trackHeaderWidth + TIMELINE_GUTTER + currentTime * basePixelsPerSec;
+    const targetScroll = Math.max(0, playheadX - trackHeaderWidth - (viewport.clientWidth - trackHeaderWidth) * 0.35);
+    viewport.scrollTo({ left: targetScroll, behavior: 'smooth' });
+  };
+
+  // Follow the actual playhead while audio runs ONLY when followPlayhead is enabled.
+  // Manual panning/scrolling detaches follow cleanly so the user can freely inspect any section.
   useEffect(() => {
-    if ((!isPlaying && !isRecording) || isDraggingClip || isScrubbingPlayhead) return;
+    if (!followPlayhead || (!isPlaying && !isRecording) || isDraggingClip || isScrubbingPlayhead || isPanningCanvas) return;
     const viewport = containerRef.current;
     if (!viewport) return;
     const playheadX = trackHeaderWidth + TIMELINE_GUTTER + currentTime * basePixelsPerSec;
@@ -660,7 +671,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     } else if (playheadX < visibleLeft) {
       viewport.scrollLeft = Math.max(0, playheadX - trackHeaderWidth - margin);
     }
-  }, [currentTime, isPlaying, isRecording, isDraggingClip, isScrubbingPlayhead, basePixelsPerSec, trackHeaderWidth]);
+  }, [followPlayhead, currentTime, isPlaying, isRecording, isDraggingClip, isScrubbingPlayhead, isPanningCanvas, basePixelsPerSec, trackHeaderWidth]);
 
   // Unified Playhead Scrubber Handler (Works seamlessly from TOP ruler, BOTTOM bar, or playhead handle)
   const startPlayheadScrub = (clientX: number) => {
@@ -710,31 +721,87 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
     if (isRecording) return;
     e.stopPropagation();
     e.preventDefault();
+    setFollowPlayhead(true);
     startPlayheadScrub(e.clientX);
   };
 
   const handlePlayheadTouchStart = (e: React.TouchEvent) => {
     if (isRecording) return;
     e.stopPropagation();
+    setFollowPlayhead(true);
     startPlayheadScrub(e.touches[0].clientX);
   };
 
   const handleRulerMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (isRecording) return;
     e.stopPropagation();
+    setFollowPlayhead(true);
     startPlayheadScrub(e.clientX);
   };
 
   const handleRulerTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (isRecording) return;
     e.stopPropagation();
+    setFollowPlayhead(true);
     startPlayheadScrub(e.touches[0].clientX);
   };
 
-  // Safe lane clicking: Sets playhead without triggering clip dragging or channel movement
-  const handleLaneClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    // Only allow setting playhead position when playback is stopped and not finishing a drag
-    if (isRecording || isDraggingClip || isScrubbingPlayhead || justDraggedRef.current) return;
+  // Single-click + drag on empty timeline space pans/scrolls freely without moving the playhead
+  const handleLaneMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || isDraggingClip || isScrubbingPlayhead) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.closest('[data-clip-item]') ||
+      target.closest('button') ||
+      target.closest('input') ||
+      target.closest('select')
+    ) {
+      return;
+    }
+    const viewport = containerRef.current;
+    if (!viewport) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startScrollLeft = viewport.scrollLeft;
+    const startScrollTop = viewport.scrollTop;
+    let moved = false;
+
+    const onMove = (moveEvt: MouseEvent) => {
+      const dx = moveEvt.clientX - startX;
+      const dy = moveEvt.clientY - startY;
+      if (!moved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+        moved = true;
+        setIsPanningCanvas(true);
+        if (isPlayingRef.current) {
+          setFollowPlayhead(false);
+        }
+      }
+      if (moved) {
+        viewport.scrollLeft = Math.max(0, startScrollLeft - dx);
+        viewport.scrollTop = Math.max(0, startScrollTop - dy);
+      }
+    };
+
+    const onEnd = () => {
+      if (moved) {
+        setIsPanningCanvas(false);
+        justDraggedRef.current = true;
+        setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 80);
+      }
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onEnd);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+  };
+
+  // Double-click on any lane explicitly moves the playhead to that exact position
+  const handleLaneDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isRecording || isDraggingClip || isScrubbingPlayhead) return;
     const target = e.target as HTMLElement;
     if (target.closest('[data-clip-item]') || target.closest('button') || target.closest('input')) {
       return;
@@ -1240,6 +1307,22 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             {formatTime(currentTime)}
           </span>
           <span className="text-zinc-600 hidden sm:inline">· {Math.round(bpm)} BPM</span>
+          <button
+            type="button"
+            onClick={jumpToPlayhead}
+            className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-all cursor-pointer ${
+              followPlayhead
+                ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/50'
+                : 'bg-zinc-800 hover:bg-[#a855f7]/20 text-zinc-300 hover:text-white border-zinc-700'
+            }`}
+            title={
+              followPlayhead
+                ? 'Siguiendo la línea de tiempo automáticamente (arrastra el fondo para explorar libremente)'
+                : 'Volver a la línea de tiempo y seguirla'
+            }
+          >
+            {followPlayhead ? '● Seguir' : '↺ Ir al cabezal'}
+          </button>
         </div>
 
         {activeSelectedClip && !isRecording ? (
@@ -1616,9 +1699,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
             {/* Beat Waveform Track Body */}
             <div
-              onClick={handleLaneClick}
-              className="relative flex-1 h-full cursor-pointer bg-zinc-900/20"
-              title="Haz clic para ubicar el cursor de reproducción"
+              onMouseDown={handleLaneMouseDown}
+              onDoubleClick={handleLaneDoubleClick}
+              className={`relative flex-1 h-full bg-zinc-900/20 ${isPanningCanvas ? 'cursor-grabbing' : 'cursor-grab'}`}
+              title="Arrastra para explorar · Doble clic para mover la línea de tiempo"
             >
               {/* Musical Grid Lines in Beat Lane */}
               {gridTicks.map((tick, idx) => (
@@ -1900,9 +1984,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
                 {/* Track Audio Lane */}
                 <div
-                  onClick={handleLaneClick}
-                  className="relative flex-1 h-full cursor-pointer bg-zinc-900/10"
-                  title="Haz clic para ubicar el cursor de reproducción"
+                  onMouseDown={handleLaneMouseDown}
+                  onDoubleClick={handleLaneDoubleClick}
+                  className={`relative flex-1 h-full bg-zinc-900/10 ${isPanningCanvas ? 'cursor-grabbing' : 'cursor-grab'}`}
+                  title="Arrastra para explorar · Doble clic para mover la línea de tiempo"
                 >
                   {/* Musical Grid Lines: Downbeats vs Sub-beats */}
                   {gridTicks.map((tick, idx) => (
