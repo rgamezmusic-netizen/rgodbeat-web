@@ -76,6 +76,10 @@ export interface VocalFX {
   comp: {
     amount: number;     // 0 to 1 (0% to 100%)
   };
+  deEsser?: {
+    amount: number;     // 0 to 1 (0% to 100%, 0 = bypassed)
+    frequency?: number; // Sibilance center Hz (default 6500, range 4500-9500)
+  };
   saturation: {
     amount: number;     // 0 to 1 (Clean -> Warm -> Drive)
   };
@@ -87,6 +91,8 @@ export interface VocalFX {
   reverb: {
     preset: 'ROOM' | 'PLATE' | 'HALL';
     mix: number;        // 0 to 1
+    lowCutFreq?: number;  // High-pass filter on reverb wet return (Hz, default 280)
+    highCutFreq?: number; // Low-pass filter on reverb wet return (Hz, default 5500)
   };
 }
 

@@ -130,6 +130,7 @@ const CloudProjectGalleryModal = dynamic(() => import('./CloudProjectGalleryModa
 const CloudProjectSaveModal = dynamic(() => import('./CloudProjectSaveModal').then(mod => mod.CloudProjectSaveModal));
 
 const defaultVocalFX = (): VocalFX => ({
+  presetId: undefined,
   tune: {
     enabled: false,
     speed: 0.0, // 0 is clicked OFF detent
@@ -139,30 +140,39 @@ const defaultVocalFX = (): VocalFX => ({
     humanize: 0.1,
   },
   eq: {
-    lowCut: true,
-    lowCutFreq: 100,
+    lowCut: false,
+    lowCutFreq: 90,
+    highCut: false,
+    highCutFreq: 19000,
     low: 0,
     mid: 0,
     high: 0,
   },
   comp: {
-    amount: 0.35, // light natural vocal compression
+    amount: 0, // 0% natural raw vocal by default
+  },
+  deEsser: {
+    amount: 0, // 0% bypassed until user dials in
+    frequency: 6500,
   },
   saturation: {
-    amount: 0.15, // subtle tape warmth
+    amount: 0, // 0% clean by default
   },
   delay: {
     division: 'OFF',
-    mix: 0.25,
-    feedback: 0.35,
+    mix: 0,
+    feedback: 0.25,
   },
   reverb: {
     preset: 'PLATE',
-    mix: 0.2, // subtle ambience
+    mix: 0, // 0% dry by default
+    lowCutFreq: 280,
+    highCutFreq: 5500,
   },
 });
 
 // 6 Vocal Tracks: Lead 1, Lead 2, Double, Harmony 1, Harmony 2, Adlibs
+// All start 100% natural/clean so the user dials in each effect gradually per channel.
 const initialTracks: VocalTrack[] = [
   {
     id: 'lead1',
@@ -187,11 +197,7 @@ const initialTracks: VocalTrack[] = [
     pan: 0,
     isMuted: false,
     isSolo: false,
-    fx: {
-      ...defaultVocalFX(),
-      comp: { amount: 0.4 },
-      reverb: { preset: 'PLATE', mix: 0.25 },
-    },
+    fx: defaultVocalFX(),
     clips: [],
   },
   {
@@ -204,11 +210,7 @@ const initialTracks: VocalTrack[] = [
     pan: -0.3,
     isMuted: false,
     isSolo: false,
-    fx: {
-      ...defaultVocalFX(),
-      comp: { amount: 0.45 },
-      reverb: { preset: 'ROOM', mix: 0.15 },
-    },
+    fx: defaultVocalFX(),
     clips: [],
   },
   {
@@ -221,10 +223,7 @@ const initialTracks: VocalTrack[] = [
     pan: -0.6,
     isMuted: false,
     isSolo: false,
-    fx: {
-      ...defaultVocalFX(),
-      reverb: { preset: 'HALL', mix: 0.3 },
-    },
+    fx: defaultVocalFX(),
     clips: [],
   },
   {
@@ -237,10 +236,7 @@ const initialTracks: VocalTrack[] = [
     pan: 0.6,
     isMuted: false,
     isSolo: false,
-    fx: {
-      ...defaultVocalFX(),
-      reverb: { preset: 'HALL', mix: 0.35 },
-    },
+    fx: defaultVocalFX(),
     clips: [],
   },
   {
@@ -253,12 +249,7 @@ const initialTracks: VocalTrack[] = [
     pan: 0.35,
     isMuted: false,
     isSolo: false,
-    fx: {
-      ...defaultVocalFX(),
-      saturation: { amount: 0.4 },
-      delay: { division: '1/4', mix: 0.35, feedback: 0.4 },
-      reverb: { preset: 'HALL', mix: 0.4 },
-    },
+    fx: defaultVocalFX(),
     clips: [],
   },
 ];
@@ -761,7 +752,12 @@ export default function App() {
     volume: 0.80,
   });
   const [isBeatMuted, setIsBeatMuted] = useState<boolean>(false);
-  const [isRecArmed, setIsRecArmed] = useState<boolean>(true);
+  const [isRecArmed, setIsRecArmed] = useState<boolean>(false);
+  const isRecArmedRef = useRef<boolean>(false);
+  const setRecArmedState = useCallback((next: boolean) => {
+    isRecArmedRef.current = next;
+    setIsRecArmed(next);
+  }, []);
   const [monitoringEnabled, setMonitoringEnabled] = useState<boolean>(false);
   const [preferPhoneMic, setPreferPhoneMic] = useState<boolean>(false);
 
@@ -956,16 +952,22 @@ export default function App() {
     setMonitoringEnabled(next);
     if (engine) {
       engine.setMonitoringEnabled(next);
+      // Open live input preview immediately when enabling monitoring while idle so the artist hears themselves right away
+      if (next && !isRecordingRef.current) {
+        void engine.startInputPreview().then((started) => {
+          if (started) setInputPreviewActive(true);
+        });
+      }
     }
     if (next) {
       if (bluetoothSyncEnabled) {
         showToast(
-          'Monitoreo ACTIVO. Aviso: Audífonos inalámbricos (Bluetooth) tienen ~180ms de retraso por antena. Para escucharte sin retraso usa audífonos de CABLE.',
+          'Monitoreo directo ACTIVO. Aviso: audífonos Bluetooth añaden retraso por antena; usa cable o interfaz para latencia mínima.',
           'info'
         );
       } else {
         showToast(
-          'Monitoreo compensado ACTIVO (estilo BandLab): Compresión y presencia vocal en tiempo real en audífonos.',
+          'Monitoreo directo ACTIVO (voz natural, sin compresión y mínima latencia).',
           'info'
         );
       }
@@ -1304,6 +1306,10 @@ export default function App() {
         const stillRecording = audioEngine.getIsRecording();
         setIsRecording(stillRecording);
         isRecordingRef.current = stillRecording;
+        if (!stillRecording) {
+          isRecArmedRef.current = false;
+          setIsRecArmed(false);
+        }
         setActiveRecordingTrackId(audioEngine.getRecordingTrackId());
         setIsPlaying(audioEngine.getIsPlaying());
         startupCallbacksRef.current?.pushUndoSnapshot('Grabación de voz');
@@ -1369,14 +1375,18 @@ export default function App() {
       },
       onRecordingAborted: () => {
         isRecordingRef.current = false;
+        isRecArmedRef.current = false;
         setIsRecording(false);
+        setIsRecArmed(false);
         setActiveRecordingTrackId(null);
         setIsPlaying(audioEngine.getIsPlaying());
         setCountInBeat(0);
       },
       onError: (msg) => {
         isRecordingRef.current = false;
+        isRecArmedRef.current = false;
         setIsRecording(false);
+        setIsRecArmed(false);
         setActiveRecordingTrackId(null);
         setIsPlaying(audioEngine.getIsPlaying());
         setCountInBeat(0);
@@ -2143,14 +2153,14 @@ export default function App() {
     showToast(`Escala actualizada: ${rootKey} ${scaleName} (Aplicada a todas las pistas)`, 'success');
   };
 
-  // Transport Handlers
+  // Transport Handlers (DAW state machine: Play/Stop + explicit Record Arm that resets to OFF after recording)
   const handlePlayPause = async () => {
     if (!engine) return;
-    if (isRecording) {
+    if (isRecordingRef.current) {
       await handleStopRecord();
       return;
     }
-    if (isPlaying) {
+    if (engine.getIsPlaying() || isPlaying) {
       engine.pause();
       setIsPlaying(false);
       return;
@@ -2198,6 +2208,12 @@ export default function App() {
       return;
     }
 
+    // If REC is explicitly armed (red), pressing Play starts recording AFTER beat & audio are ready
+    if (isRecArmedRef.current) {
+      await handleStartRecord(selectedTrackId);
+      return;
+    }
+
     await engine.play(tracksRef.current);
     setIsPlaying(engine.getIsPlaying());
   };
@@ -2238,14 +2254,17 @@ export default function App() {
   }, [engine, showToast]);
 
   const handleToggleRecArmed = async () => {
-    const next = !isRecArmed;
-    setIsRecArmed(next);
-    if (!next) {
+    if (isRecordingRef.current) {
       await handleStopRecord();
+      return;
+    }
+    const next = !isRecArmedRef.current;
+    setRecArmedState(next);
+    if (!next) {
       engine?.releaseMicrophone();
-      showToast('Micrófono en reposo', 'info');
+      showToast('REC desactivado', 'info');
     } else {
-      showToast('REC listo', 'info');
+      showToast('REC activado — pulsa Play para grabar', 'info');
     }
   };
 
@@ -2282,8 +2301,34 @@ export default function App() {
       return;
     }
 
-    if (!isRecArmed) {
-      setIsRecArmed(true);
+    // Ensure beat buffer is hydrated on engine before starting recording
+    const activeBeat = currentBeatRef.current;
+    if (!engine.getBeat() && activeBeat) {
+      if (activeBeat.buffer && activeBeat.buffer.length > 1) {
+        engine.setBeat(activeBeat);
+      } else {
+        const ctx = await engine.ensureAudioContext({ resume: true });
+        const catId = getCatalogBeatId(activeBeat.id, activeBeat.catalogBeatId);
+        const restoredAudio = catId
+          ? await fetchCatalogBeatById(ctx, catId).catch(() => null)
+          : await loadSavedBeat(ctx, activeBeat.id).catch(() => null);
+        if (restoredAudio && restoredAudio.buffer.length > 1 && currentBeatRef.current?.id === activeBeat.id) {
+          currentBeatRef.current = restoredAudio;
+          setCurrentBeat(restoredAudio);
+          engine.setBeat(restoredAudio);
+        }
+      }
+    }
+
+    if (!engine.getBeat()) {
+      showToast('Carga un beat primero para grabar.', 'info');
+      setShowLoadBeatModal(true);
+      setRecArmedState(false);
+      return;
+    }
+
+    if (!isRecArmedRef.current) {
+      setRecArmedState(true);
     }
 
     // Check if punching in over existing take
@@ -2335,21 +2380,38 @@ export default function App() {
 
   async function handleStopRecord() {
     ++recordingPreparationRef.current;
-    if (!engine) return;
+    isRecordingRef.current = false;
+    setRecArmedState(false);
+    setCountInBeat(0);
+    if (!engine) {
+      setIsRecording(false);
+      setIsPlaying(false);
+      setActiveRecordingTrackId(null);
+      return;
+    }
+    engine.abortCountIn();
     await engine.stopRecording();
+    if (engine.getIsPlaying()) {
+      engine.pause();
+    }
+    setIsRecording(false);
+    setIsPlaying(false);
+    setActiveRecordingTrackId(null);
   };
 
   const handleCancelCountIn = useCallback(() => {
     ++recordingPreparationRef.current;
     isRecordingRef.current = false;
+    setRecArmedState(false);
     if (engine) {
       engine.abortCountIn();
     }
     setCountInBeat(0);
     setIsRecording(false);
+    setIsPlaying(false);
     setActiveRecordingTrackId(null);
     showToast('Conteo cancelado', 'info');
-  }, [engine, showToast]);
+  }, [engine, setRecArmedState, showToast]);
 
   useEffect(() => {
     const handleTransportKey = (event: KeyboardEvent) => {
@@ -2683,16 +2745,39 @@ export default function App() {
   const handleSplitTake = async (trackId: VocalTrackId, clipId?: string, splitTimeSec = currentTime) => {
     if (!engine || isRecordingRef.current) return;
     const projectId = activeProjectIdRef.current;
+    const exactSplitTime = engine.getIsPlaying()
+      ? engine.getCurrentPlaybackPosition()
+      : splitTimeSec;
     const ctx = await engine.ensureAudioContext();
     if (isRecordingRef.current || replacingProjectRef.current || activeProjectIdRef.current !== projectId) return;
-    const track = tracksRef.current.find(t => t.id === trackId);
-    if (!track) return;
-    const clips = getTrackClips(track);
-    const clip = clipId ? clips.find(c => c.id === clipId)
-      : clips.find(c => splitTimeSec > c.startBeatOffset && splitTimeSec < c.startBeatOffset + c.duration);
-    const parts = clip ? splitClip(ctx, clip, splitTimeSec) : null;
+
+    const isInside = (c: VocalClip) =>
+      exactSplitTime > c.startBeatOffset + 0.01 &&
+      exactSplitTime < c.startBeatOffset + c.duration - 0.01;
+
+    let resolvedTrackId = trackId;
+    let resolvedTrack = tracksRef.current.find(t => t.id === trackId);
+    let clips = resolvedTrack ? getTrackClips(resolvedTrack) : [];
+    let clip = (clipId ? clips.find(c => c.id === clipId && isInside(c)) : undefined)
+      || clips.find(isInside);
+
+    if (!clip) {
+      for (const tr of tracksRef.current) {
+        const trClips = getTrackClips(tr);
+        const hit = trClips.find(isInside);
+        if (hit) {
+          resolvedTrackId = tr.id;
+          resolvedTrack = tr;
+          clips = trClips;
+          clip = hit;
+          break;
+        }
+      }
+    }
+
+    const parts = clip ? splitClip(ctx, clip, exactSplitTime) : null;
     if (!clip || !parts) { showToast('Coloca el cabezal dentro de la toma para cortarla.', 'info'); return; }
-    applyClipEdit(trackId, clips.flatMap(c => c.id === clip.id ? parts : [c]), 'Cortar toma');
+    applyClipEdit(resolvedTrackId, clips.flatMap(c => c.id === clip.id ? parts : [c]), 'Cortar toma');
     showToast('Toma dividida. Puedes deshacer el corte.', 'success');
   };
 
@@ -2841,6 +2926,14 @@ export default function App() {
     });
     tracksRef.current = updated;
     setTracks(updated);
+    void saveStudioSession(
+      updated,
+      currentBeatRef.current,
+      loopSettings,
+      currentTime,
+      beatFX.volume,
+      activeViewRef.current
+    );
   };
 
   const handleChangeVocalFX = (newFX: VocalFX) => {
@@ -3770,6 +3863,8 @@ export default function App() {
               loopSettings={loopSettings}
               onOpenLoopModal={() => setShowLoopModal(true)}
               isRecording={isRecording}
+              isRecArmed={isRecArmed}
+              onToggleRecArmed={handleToggleRecArmed}
               activeRecordingTrackId={activeRecordingTrackId}
               onStartRecord={handleStartRecord}
               onStopRecord={handleStopRecord}

@@ -40,6 +40,9 @@ interface VocalChannelNodes {
   bodyWarmth: BiquadFilterNode;
   intimacyBoost: BiquadFilterNode;
   presenceBoost: BiquadFilterNode;
+  deEsserPre: BiquadFilterNode;
+  deEsserComp: DynamicsCompressorNode;
+  deEsserPost: BiquadFilterNode;
   deEsser: BiquadFilterNode;
   deEsser2: BiquadFilterNode;
   airSheen: BiquadFilterNode;
@@ -63,12 +66,15 @@ interface VocalChannelNodes {
   doublerPanL: StereoPannerNode | null;
   doublerPanR: StereoPannerNode | null;
   doublerMix: GainNode;
-  // Delay & Reverb sends
+  // Delay & Reverb sends (True Stereo Ping-Pong Analog Delay + Abbey-Road FDN Reverb)
   delay: DelayNode;
+  delayR: DelayNode;
   delayFeedback: GainNode;
   delayMix: GainNode;
   delayFilterHp: BiquadFilterNode;
   delayFilterLp: BiquadFilterNode;
+  delayPanL: StereoPannerNode | null;
+  delayPanR: StereoPannerNode | null;
   reverbPreDelay: DelayNode;
   reverbConvolver: ConvolverNode;
   reverbFilterHp: BiquadFilterNode;
@@ -171,9 +177,6 @@ export class AudioEngine {
   private micClipTimestamp = 0;
   private micAnalyser: AnalyserNode | null = null;
   private micLevelSamples = new Float32Array(2048);
-  private monitoringHpFilter: BiquadFilterNode | null = null;
-  private monitoringPresenceFilter: BiquadFilterNode | null = null;
-  private monitoringCompressor: DynamicsCompressorNode | null = null;
   private monitoringGainNode: GainNode | null = null;
   private isMonitoringEnabled: boolean = false;
   private monitoringVolume: number = 1.0;
@@ -592,7 +595,7 @@ export class AudioEngine {
 
   private getTargetBeatVolume(): number {
     if (this.isBeatMuted) return 0;
-    const base = typeof this.beatFX?.volume === 'number' ? Math.max(0, Math.min(1.5, this.beatFX.volume)) : 0.80;
+    const base = typeof this.beatFX?.volume === 'number' ? Math.max(0, Math.min(2.0, this.beatFX.volume)) : 0.80;
     // BandLab-style studio recording compensation: soften the pre-mastered instrumental during active
     // recording with monitoring enabled so the artist's vocal monitoring cuts through clearly without strain.
     if (this.isRecording && this.isMonitoringEnabled) {
@@ -726,17 +729,37 @@ export class AudioEngine {
     const presenceBoost = ctx.createBiquadFilter();
     presenceBoost.type = 'peaking';
 
+    // Dynamic Emphasis/De-Emphasis De-Esser (0 phase/comb artifacts, bit-transparent at 0%)
+    const deEsserPre = ctx.createBiquadFilter();
+    deEsserPre.type = 'peaking';
+    deEsserPre.frequency.setValueAtTime(6500, t);
+    deEsserPre.Q.setValueAtTime(2.0, t);
+    deEsserPre.gain.setValueAtTime(0, t);
+
+    const deEsserComp = ctx.createDynamicsCompressor();
+    deEsserComp.threshold.setValueAtTime(0, t);
+    deEsserComp.ratio.setValueAtTime(1, t);
+    deEsserComp.knee.setValueAtTime(6, t);
+    deEsserComp.attack.setValueAtTime(0.0015, t);
+    deEsserComp.release.setValueAtTime(0.045, t);
+
+    const deEsserPost = ctx.createBiquadFilter();
+    deEsserPost.type = 'peaking';
+    deEsserPost.frequency.setValueAtTime(6500, t);
+    deEsserPost.Q.setValueAtTime(2.0, t);
+    deEsserPost.gain.setValueAtTime(0, t);
+
     const deEsser = ctx.createBiquadFilter();
     deEsser.type = 'peaking';
     deEsser.frequency.setValueAtTime(6800, t);
     deEsser.Q.setValueAtTime(2.6, t);
-    deEsser.gain.setValueAtTime(-2.4, t);
+    deEsser.gain.setValueAtTime(0, t);
 
     const deEsser2 = ctx.createBiquadFilter();
     deEsser2.type = 'peaking';
     deEsser2.frequency.setValueAtTime(8200, t);
     deEsser2.Q.setValueAtTime(1.8, t);
-    deEsser2.gain.setValueAtTime(-1.2, t);
+    deEsser2.gain.setValueAtTime(0, t);
 
     const airSheen = ctx.createBiquadFilter();
     airSheen.type = 'highshelf';
@@ -826,26 +849,44 @@ export class AudioEngine {
       doublerDelayR.connect(doublerMix);
     }
 
-    // Stage 4B: Analog Tape Vocal Delay
+    // Stage 4B: Ableton-Style Stereo Ping-Pong Analog Tape Vocal Delay
+    // Echoes bounce Left -> Right -> Left cleanly around the vocal center while getting warmer each repeat
     const delay = ctx.createDelay(4.0);
+    const delayR = ctx.createDelay(4.0);
     const delayFeedback = ctx.createGain();
     const delayMix = ctx.createGain();
 
     const delayFilterHp = ctx.createBiquadFilter();
     delayFilterHp.type = 'highpass';
     delayFilterHp.frequency.setValueAtTime(320, t);
-    delayFilterHp.Q.setValueAtTime(0.707, t);
+    delayFilterHp.Q.setValueAtTime(0.7071, t);
 
     const delayFilterLp = ctx.createBiquadFilter();
     delayFilterLp.type = 'lowpass';
-    delayFilterLp.frequency.setValueAtTime(3800, t);
-    delayFilterLp.Q.setValueAtTime(0.707, t);
+    delayFilterLp.frequency.setValueAtTime(3600, t);
+    delayFilterLp.Q.setValueAtTime(0.7071, t);
 
+    const delayPanL = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const delayPanR = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (delayPanL) delayPanL.pan.setValueAtTime(-0.68, t);
+    if (delayPanR) delayPanR.pan.setValueAtTime(0.68, t);
+
+    // Ping-Pong cross-feedback routing: input -> delay (L) -> filters -> delayR (R) -> feedback -> delay (L)
     delay.connect(delayFilterHp);
     delayFilterHp.connect(delayFilterLp);
-    delayFilterLp.connect(delayFeedback);
+    delayFilterLp.connect(delayR);
+    delayR.connect(delayFeedback);
     delayFeedback.connect(delay);
-    delayFilterLp.connect(delayMix);
+
+    if (delayPanL && delayPanR) {
+      delayFilterLp.connect(delayPanL);
+      delayR.connect(delayPanR);
+      delayPanL.connect(delayMix);
+      delayPanR.connect(delayMix);
+    } else {
+      delayFilterLp.connect(delayMix);
+      delayR.connect(delayMix);
+    }
 
     // Stage 4C: Abbey-Road Filtered Pre-Delayed Reverb
     const reverbPreDelay = ctx.createDelay(0.1);
@@ -856,13 +897,13 @@ export class AudioEngine {
 
     const reverbFilterHp = ctx.createBiquadFilter();
     reverbFilterHp.type = 'highpass';
-    reverbFilterHp.frequency.setValueAtTime(200, t);
-    reverbFilterHp.Q.setValueAtTime(0.707, t);
+    reverbFilterHp.frequency.setValueAtTime(280, t);
+    reverbFilterHp.Q.setValueAtTime(0.7071, t);
 
     const reverbFilterLp = ctx.createBiquadFilter();
     reverbFilterLp.type = 'lowpass';
     reverbFilterLp.frequency.setValueAtTime(5500, t);
-    reverbFilterLp.Q.setValueAtTime(0.707, t);
+    reverbFilterLp.Q.setValueAtTime(0.7071, t);
 
     reverbPreDelay.connect(reverbConvolver);
     reverbConvolver.connect(reverbFilterHp);
@@ -881,7 +922,10 @@ export class AudioEngine {
     mudCut.connect(bodyWarmth);
     bodyWarmth.connect(intimacyBoost);
     intimacyBoost.connect(presenceBoost);
-    presenceBoost.connect(deEsser);
+    presenceBoost.connect(deEsserPre);
+    deEsserPre.connect(deEsserComp);
+    deEsserComp.connect(deEsserPost);
+    deEsserPost.connect(deEsser);
     deEsser.connect(deEsser2);
     deEsser2.connect(airSheen);
     airSheen.connect(highCut);
@@ -916,6 +960,9 @@ export class AudioEngine {
       bodyWarmth,
       intimacyBoost,
       presenceBoost,
+      deEsserPre,
+      deEsserComp,
+      deEsserPost,
       deEsser,
       deEsser2,
       airSheen,
@@ -938,10 +985,13 @@ export class AudioEngine {
       doublerPanR,
       doublerMix,
       delay,
+      delayR,
       delayFeedback,
       delayMix,
       delayFilterHp,
       delayFilterLp,
+      delayPanL,
+      delayPanR,
       reverbPreDelay,
       reverbConvolver,
       reverbFilterHp,
@@ -994,8 +1044,28 @@ export class AudioEngine {
     setParam(nodes.presenceBoost.Q, profile.presenceQ);
     setParam(nodes.presenceBoost.gain, profile.presenceGainDb);
 
-    setParam(nodes.deEsser.gain, deEsser6800Db);
-    setParam(nodes.deEsser2.gain, deEsser8200Db);
+    // Dynamic De-Esser: 100% transparent bypass at 0%, smooth emphasis/de-emphasis sibilance taming when active
+    const deEsserAmount = Math.max(0, Math.min(1, track.fx.deEsser?.amount ?? 0));
+    const deEsserFreq = Math.max(4500, Math.min(9500, track.fx.deEsser?.frequency ?? 6500));
+    setParam(nodes.deEsserPre.frequency, deEsserFreq, 0.03);
+    setParam(nodes.deEsserPost.frequency, deEsserFreq, 0.03);
+    if (deEsserAmount <= 0.005) {
+      setParam(nodes.deEsserPre.gain, 0, 0.03);
+      setParam(nodes.deEsserPost.gain, 0, 0.03);
+      setParam(nodes.deEsserComp.threshold, 0, 0.03);
+      setParam(nodes.deEsserComp.ratio, 1, 0.03);
+      setParam(nodes.deEsser.gain, 0, 0.03);
+      setParam(nodes.deEsser2.gain, 0, 0.03);
+    } else {
+      const emphasisDb = deEsserAmount * 12;
+      setParam(nodes.deEsserPre.gain, emphasisDb, 0.03);
+      setParam(nodes.deEsserPost.gain, -emphasisDb, 0.03);
+      setParam(nodes.deEsserComp.threshold, -10 - deEsserAmount * 18, 0.03);
+      setParam(nodes.deEsserComp.ratio, 1.5 + deEsserAmount * 6.5, 0.03);
+      // Complementary gentle adaptive sibilance polish scaled by user amount
+      setParam(nodes.deEsser.gain, deEsser6800Db * deEsserAmount * 0.65, 0.04);
+      setParam(nodes.deEsser2.gain, deEsser8200Db * deEsserAmount * 0.55, 0.04);
+    }
 
     setParam(nodes.airSheen.frequency, profile.airFreqHz);
     setParam(nodes.airSheen.gain, profile.airGainDb);
@@ -1005,13 +1075,23 @@ export class AudioEngine {
     setParam(nodes.highCut2.frequency, bp.highCut2Freq);
     setParam(nodes.highCut2.Q, bp.highCutQ);
 
-    // Stage 2: 2-Stage Compression & Character Saturation (tuned to control vocals without lifting room hiss)
+    // Stage 2: 2-Stage Compression & Character Saturation (true bypass at 0% for natural raw vocal)
     const compAmount = Math.max(0, Math.min(1, track.fx.comp.amount));
-    setParam(nodes.compressor.threshold, -12 - compAmount * 11);
-    setParam(nodes.compressor.ratio, 2.8 + compAmount * 2.2);
-    setParam(nodes.levelerCompressor.threshold, -16 - compAmount * 10);
-    setParam(nodes.levelerCompressor.ratio, 1.8 + compAmount * 1.5);
-    nodes.saturation.curve = makeVocalSaturationCurve(track.fx.saturation.amount, profile.saturationMode);
+    if (compAmount <= 0.005) {
+      setParam(nodes.compressor.threshold, 0);
+      setParam(nodes.compressor.ratio, 1);
+      setParam(nodes.levelerCompressor.threshold, 0);
+      setParam(nodes.levelerCompressor.ratio, 1);
+    } else {
+      setParam(nodes.compressor.threshold, -8 - compAmount * 15);
+      setParam(nodes.compressor.ratio, 1.4 + compAmount * 3.2);
+      setParam(nodes.levelerCompressor.threshold, -10 - compAmount * 14);
+      setParam(nodes.levelerCompressor.ratio, 1.2 + compAmount * 1.8);
+    }
+
+    const satAmount = Math.max(0, Math.min(1, track.fx.saturation.amount));
+    nodes.saturation.curve =
+      satAmount <= 0.005 ? null : makeVocalSaturationCurve(satAmount, profile.saturationMode);
 
     // Stage 3: Post-FX 3-Band General User Voice Balance
     setParam(nodes.lowEq.gain, track.fx.eq.low);
@@ -1043,18 +1123,23 @@ export class AudioEngine {
           delayTimeSec = secPerBeat * 4;
           break;
       }
-      setParam(nodes.delay.delayTime, delayTimeSec, 0.08);
-      setParam(nodes.delayFeedback.gain, isSlap ? 0.08 : Math.max(0, Math.min(0.75, track.fx.delay.feedback)), 0.04);
+      setParam(nodes.delay.delayTime, isSlap ? 0.095 : delayTimeSec, 0.08);
+      setParam(nodes.delayR.delayTime, isSlap ? 0.118 : delayTimeSec, 0.08);
+      setParam(nodes.delayFeedback.gain, isSlap ? 0.08 : Math.max(0, Math.min(0.72, track.fx.delay.feedback)), 0.04);
       setParam(nodes.delayMix.gain, Math.max(0, Math.min(1, track.fx.delay.mix)), 0.04);
     } else {
       setParam(nodes.delayMix.gain, 0, 0.03);
       setParam(nodes.delayFeedback.gain, 0, 0.03);
     }
 
+    const reverbHpFreq = Math.max(80, Math.min(1200, track.fx.reverb?.lowCutFreq ?? 280));
+    const reverbLpFreq = Math.max(1500, Math.min(14000, track.fx.reverb?.highCutFreq ?? 5500));
+    setParam(nodes.reverbFilterHp.frequency, reverbHpFreq, 0.04);
+    setParam(nodes.reverbFilterLp.frequency, reverbLpFreq, 0.04);
     setParam(nodes.reverbPreDelay.delayTime, profile.reverbPreDelaySec, 0.04);
     setParam(nodes.reverbMix.gain, Math.max(0, Math.min(1, track.fx.reverb.mix)), 0.05);
 
-    const compMakeupGain = 1.25 + compAmount * 0.45;
+    const compMakeupGain = compAmount <= 0.005 ? 1.0 : 1.0 + compAmount * 0.34;
     setParam(nodes.trackGain.gain, effectiveGain * compMakeupGain * profile.outputMakeup);
     if (nodes.panner) {
       setParam(nodes.panner.pan, Math.max(-1, Math.min(1, track.pan ?? 0)));
@@ -1661,7 +1746,9 @@ export class AudioEngine {
             noiseSuppression: false,
             autoGainControl: false,
             channelCount: { ideal: 2 },
-          },
+            // Hint lowest possible CoreAudio / WASAPI hardware capture buffer
+            latency: { ideal: 0.005 },
+          } as MediaTrackConstraints,
         });
       } catch (error) {
         // Retry only unsupported constraints, never permission/hardware failures.
@@ -1741,8 +1828,7 @@ export class AudioEngine {
     if (this.pcmRecorder) this.pcmRecorder.port.onmessage = null;
     for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
       this.micHighPassFilter, this.micInputGain,
-      this.micAnalyser, this.monitoringHpFilter, this.monitoringPresenceFilter,
-      this.monitoringCompressor, this.monitoringGainNode, this.scriptProcessor,
+      this.micAnalyser, this.monitoringGainNode, this.scriptProcessor,
       this.pcmRecorder, this.recorderSilentGain]) {
       try { node?.disconnect(); } catch { /* Already disconnected. */ }
     }
@@ -1752,9 +1838,6 @@ export class AudioEngine {
     this.micHighPassFilter = null;
     this.micInputGain = null;
     this.micAnalyser = null;
-    this.monitoringHpFilter = null;
-    this.monitoringPresenceFilter = null;
-    this.monitoringCompressor = null;
     this.monitoringGainNode = null;
     this.scriptProcessor = null;
     this.pcmRecorder = null;
@@ -2051,13 +2134,22 @@ export class AudioEngine {
     // Tear down any previous mic DSP nodes while keeping stream alive
     for (const node of [this.micSource, this.micChannelSplitter, this.micChannelMerger,
       this.micHighPassFilter, this.micInputGain, this.micAnalyser,
-      this.monitoringHpFilter, this.monitoringPresenceFilter,
-      this.monitoringCompressor, this.monitoringGainNode]) {
+      this.monitoringGainNode]) {
       try { node?.disconnect(); } catch { /* ignore */ }
     }
 
+    // CoreAudio multi-channel interfaces (e.g. Universal Audio Apollo Twin X with 8–10+ inputs)
+    // require discrete channelInterpretation and a splitter matching the interface's channel count
+    // so Preamp 1 (ch 0) and Preamp 2 (ch 1) are never muted or speaker-downmixed.
     this.micSource = ctx.createMediaStreamSource(stream);
-    this.micChannelSplitter = ctx.createChannelSplitter(2);
+    this.micSource.channelInterpretation = 'discrete';
+    const trackSettings = stream.getAudioTracks()[0]?.getSettings?.();
+    const detectedChannels = Math.max(
+      2,
+      Math.min(32, Number(trackSettings?.channelCount) || this.micSource.channelCount || 2)
+    );
+    this.micChannelSplitter = ctx.createChannelSplitter(detectedChannels);
+    this.micChannelSplitter.channelInterpretation = 'discrete';
     this.micSource.connect(this.micChannelSplitter);
 
     this.micHighPassFilter = ctx.createBiquadFilter();
@@ -2065,7 +2157,8 @@ export class AudioEngine {
     this.micHighPassFilter.frequency.value = this.proInterfaceMode ? 20 : 35;
     this.micHighPassFilter.Q.value = 0.7071;
 
-    this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.65;
+    // Keep gain natural (1.0 unity on external interfaces, gentle 1.25 on built-in mics)
+    this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.25;
     this.micInputGain = ctx.createGain();
     this.micInputGain.gain.setValueAtTime(this.micInputGainValue, ctx.currentTime);
 
@@ -2093,37 +2186,15 @@ export class AudioEngine {
     this.micHighPassFilter.connect(this.micInputGain);
     this.micInputGain.connect(this.micAnalyser);
 
-    // Direct Live Voice Monitoring (ON/OFF — keep OFF when monitoring through UA Console / hardware direct monitor)
-    if (this.masterGainNode) {
-      this.monitoringHpFilter = ctx.createBiquadFilter();
-      this.monitoringHpFilter.type = 'highpass';
-      this.monitoringHpFilter.frequency.setValueAtTime(85, ctx.currentTime);
-      this.monitoringHpFilter.Q.setValueAtTime(0.7071, ctx.currentTime);
-
-      this.monitoringPresenceFilter = ctx.createBiquadFilter();
-      this.monitoringPresenceFilter.type = 'peaking';
-      this.monitoringPresenceFilter.frequency.setValueAtTime(3200, ctx.currentTime);
-      this.monitoringPresenceFilter.Q.setValueAtTime(1.0, ctx.currentTime);
-      this.monitoringPresenceFilter.gain.setValueAtTime(this.proInterfaceMode ? 0 : 3.5, ctx.currentTime);
-
-      this.monitoringCompressor = ctx.createDynamicsCompressor();
-      this.monitoringCompressor.threshold.setValueAtTime(-18, ctx.currentTime);
-      this.monitoringCompressor.knee.setValueAtTime(10, ctx.currentTime);
-      this.monitoringCompressor.ratio.setValueAtTime(this.proInterfaceMode ? 1.5 : 3.2, ctx.currentTime);
-      this.monitoringCompressor.attack.setValueAtTime(0.004, ctx.currentTime);
-      this.monitoringCompressor.release.setValueAtTime(0.14, ctx.currentTime);
-
-      this.monitoringGainNode = ctx.createGain();
-      const monitorFactor = this.proInterfaceMode ? 1.0 : 1.35;
-      const initialGain = this.isMonitoringEnabled ? this.monitoringVolume * monitorFactor : 0;
-      this.monitoringGainNode.gain.setValueAtTime(initialGain, ctx.currentTime);
-
-      this.micInputGain.connect(this.monitoringHpFilter);
-      this.monitoringHpFilter.connect(this.monitoringPresenceFilter);
-      this.monitoringPresenceFilter.connect(this.monitoringCompressor);
-      this.monitoringCompressor.connect(this.monitoringGainNode);
-      this.monitoringGainNode.connect(this.masterGainNode);
-    }
+    // Ultra-Low-Latency Natural Direct Monitoring:
+    // Routes micInputGain -> monitoringGainNode -> ctx.destination directly.
+    // Bypasses DynamicsCompressorNode (~6ms lookahead) AND master limiter (~6ms lookahead),
+    // giving 100% natural uncompressed voice at the shortest latency possible in Web Audio.
+    this.monitoringGainNode = ctx.createGain();
+    const initialGain = this.isMonitoringEnabled ? this.monitoringVolume : 0;
+    this.monitoringGainNode.gain.setValueAtTime(initialGain, ctx.currentTime);
+    this.micInputGain.connect(this.monitoringGainNode);
+    this.monitoringGainNode.connect(ctx.destination);
   }
 
   private getEffectiveLatencyCompensationSec(): number {
@@ -2456,20 +2527,17 @@ export class AudioEngine {
   }
 
   /**
-   * Toggles or updates BandLab-style direct live headphone monitoring.
-   * When enabled with headphones plugged in, vocal input feeds directly into
-   * the master output graph with zero software latency, vocal presence EQ,
-   * fast compression, and makeup gain so the artist hears themselves clearly.
+   * Toggles or updates ultra-low-latency natural direct headphone monitoring.
+   * Feeds clean, uncompressed vocal input straight to ctx.destination (zero compressor lookahead).
    */
   public setMonitoringEnabled(enabled: boolean, volume = 1.0) {
     this.isMonitoringEnabled = enabled;
-    this.monitoringVolume = Math.max(0, Math.min(2.0, volume));
+    this.monitoringVolume = Math.max(0, Math.min(1.5, volume));
     if (this.monitoringGainNode && this.ctx) {
-      // 1.6x factor (~+4.1 dB) compensates for quiet earphone/mobile mic sensitivity
-      const targetGain = this.isMonitoringEnabled ? this.monitoringVolume * 1.6 : 0;
+      const targetGain = this.isMonitoringEnabled ? this.monitoringVolume : 0;
       try {
         this.monitoringGainNode.gain.cancelScheduledValues(this.ctx.currentTime);
-        this.monitoringGainNode.gain.setValueAtTime(targetGain, this.ctx.currentTime);
+        this.monitoringGainNode.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.012);
       } catch {
         this.monitoringGainNode.gain.value = targetGain;
       }
@@ -2814,11 +2882,11 @@ export class AudioEngine {
     vocalParallelComp.release.setValueAtTime(0.060, 0);
 
     const vocalParallelSat = offlineCtx.createWaveShaper();
-    vocalParallelSat.curve = makeVocalSaturationCurve(0.18, 'tape');
+    vocalParallelSat.curve = null;
     vocalParallelSat.oversample = '2x';
 
     const vocalParallelGain = offlineCtx.createGain();
-    vocalParallelGain.gain.setValueAtTime(0.28, 0);
+    vocalParallelGain.gain.setValueAtTime(0.12, 0);
 
     vocalBus.connect(vocalParallelComp);
     vocalParallelComp.connect(vocalParallelSat);
@@ -3165,8 +3233,9 @@ export class AudioEngine {
   }
 
   public async setInputDevice(deviceId: string): Promise<void> {
-    if (this.selectedInputDeviceId === deviceId) return;
-    this.selectedInputDeviceId = deviceId;
+    const normalizedId = deviceId === 'default' ? '' : deviceId;
+    if (this.selectedInputDeviceId === normalizedId) return;
+    this.selectedInputDeviceId = normalizedId;
     if (this.isRecording) return;
     const wasPreviewing = this.isInputPreviewActive;
     if (this.micStream) {
@@ -3185,19 +3254,36 @@ export class AudioEngine {
     if (!this.ctx) return false;
     const ctxWithSink = this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
     if (typeof ctxWithSink.setSinkId !== 'function') return false;
+    // Chrome requires '' (empty string) for system default; passing 'default' can fail/mute on macOS CoreAudio
+    const normalizedId = !deviceId || deviceId === 'default' ? '' : deviceId;
     try {
-      await ctxWithSink.setSinkId(deviceId || '');
+      await ctxWithSink.setSinkId(normalizedId);
+      // Switching CoreAudio output sinks (e.g. Mac speakers -> Universal Audio Apollo) can suspend AudioContext
+      if (this.ctx.state !== 'running') {
+        await this.ctx.resume().catch(() => {});
+      }
       return true;
     } catch (err) {
-      console.warn('Could not switch audio output device (setSinkId):', err);
+      console.warn('Could not switch audio output device (setSinkId), falling back to system default:', err);
+      if (normalizedId !== '') {
+        try {
+          await ctxWithSink.setSinkId('');
+          if (this.ctx.state !== 'running') {
+            await this.ctx.resume().catch(() => {});
+          }
+        } catch {
+          // ignore
+        }
+      }
       return false;
     }
   }
 
   public async setOutputDevice(deviceId: string): Promise<boolean> {
-    this.selectedOutputDeviceId = deviceId;
+    const normalizedId = !deviceId || deviceId === 'default' ? '' : deviceId;
+    this.selectedOutputDeviceId = normalizedId;
     if (!this.ctx) return true;
-    return this.applyOutputSinkId(deviceId);
+    return this.applyOutputSinkId(normalizedId);
   }
 
   public setInputChannelMode(mode: InputChannelMode): void {

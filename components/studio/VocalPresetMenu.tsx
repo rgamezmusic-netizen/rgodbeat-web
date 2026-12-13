@@ -134,6 +134,7 @@ export const VocalPresetModal: React.FC<VocalPresetModalProps> = ({
 interface VocalPresetStripProps {
   activePresetId?: VocalPresetId;
   onSelectPreset: (presetId: VocalPresetId) => void;
+  onResetNatural?: () => void;
 }
 
 /**
@@ -142,6 +143,7 @@ interface VocalPresetStripProps {
 export const VocalPresetStrip: React.FC<VocalPresetStripProps> = ({
   activePresetId,
   onSelectPreset,
+  onResetNatural,
 }) => {
   const { t } = useStudioI18n();
   return (
@@ -151,6 +153,21 @@ export const VocalPresetStrip: React.FC<VocalPresetStripProps> = ({
           <Sparkles className="w-3.5 h-3.5" />
           {t.presets.quickPresets}
         </span>
+        {onResetNatural && (
+          <button
+            type="button"
+            onClick={onResetNatural}
+            className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
+              !activePresetId
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+            }`}
+            title={t.presets.naturalNoPreset}
+          >
+            <RotateCcw className="w-2.5 h-2.5" />
+            <span>NATURAL (0%)</span>
+          </button>
+        )}
       </div>
       <div className="grid grid-cols-5 gap-1.5">
         {VOCAL_FX_PRESETS.map((preset) => {

@@ -9,7 +9,6 @@ import {
   Volume2,
   VolumeX,
   Play,
-  Pause,
   RotateCcw,
   Plus,
   Undo2,
@@ -28,6 +27,11 @@ import { parseKeyAndGetRelative } from '@/lib/studio/audio/beatAnalyzer';
 import { getVocalPresetById } from '@/lib/studio/audio/vocalPresets';
 import { ClipWaveform } from './ClipWaveform';
 import { resampleWaveformPeaks } from '@/lib/studio/audio/waveform';
+import {
+  faderPositionToGain,
+  formatGainDb,
+  gainToFaderPosition,
+} from '@/lib/studio/audio/faderCurve';
 
 const BASE_TRACK_HEADER_WIDTH = 136; // px (clean compact default with channel preset button)
 const EXPANDED_TRACK_HEADER_WIDTH = 192; // px (full mixer with faders and pan)
@@ -83,6 +87,8 @@ interface TimelineWorkspaceProps {
   loopSettings?: LoopSettings;
   onOpenLoopModal?: () => void;
   isRecording?: boolean;
+  isRecArmed?: boolean;
+  onToggleRecArmed?: () => void;
   activeRecordingTrackId?: VocalTrackId | null;
   onStartRecord?: (trackId: VocalTrackId) => void;
   onStopRecord?: () => void;
@@ -132,6 +138,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   loopSettings,
   onOpenLoopModal,
   isRecording = false,
+  isRecArmed = false,
+  onToggleRecArmed,
   activeRecordingTrackId = null,
   onStartRecord,
   onStopRecord,
@@ -305,11 +313,26 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
       const clips = selectedTrackObj ? getTrackClips(selectedTrackObj) : [];
       const clip = clips.find((c) => c.id === selectedClipId) || clips[clips.length - 1];
 
-      // S: Slice selected clip at playhead
-      if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && onSplitTake && clip) {
-        if (currentTime > clip.startBeatOffset && currentTime < clip.startBeatOffset + clip.duration) {
+      // S: Slice clip under playhead (selected clip first, otherwise any clip under playhead)
+      if ((e.key === 's' || e.key === 'S') && !e.metaKey && !e.ctrlKey && onSplitTake) {
+        const isInside = (c: VocalClip) =>
+          currentTime > c.startBeatOffset + 0.01 &&
+          currentTime < c.startBeatOffset + c.duration - 0.01;
+        let targetTrackId = selectedTrackId;
+        let targetClip: VocalClip | undefined = clip && isInside(clip) ? clip : clips.find(isInside);
+        if (!targetClip) {
+          for (const tr of tracks) {
+            const hit = getTrackClips(tr).find(isInside);
+            if (hit) {
+              targetTrackId = tr.id;
+              targetClip = hit;
+              break;
+            }
+          }
+        }
+        if (targetClip) {
           e.preventDefault();
-          onSplitTake(selectedTrackId, clip.id, currentTime);
+          onSplitTake(targetTrackId, targetClip.id, currentTime);
         }
         return;
       }
@@ -854,8 +877,25 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
   const selectedClipTrack = tracks.find((t) => t.id === selectedTrackId);
   const selectedTrackClips = selectedClipTrack ? getTrackClips(selectedClipTrack) : [];
   const activeSelectedClip = selectedTrackClips.find((c) => c.id === selectedClipId) || selectedTrackClips[selectedTrackClips.length - 1];
-  const canCutSelectedClip = Boolean(activeSelectedClip && !isRecording &&
-    currentTime > activeSelectedClip.startBeatOffset && currentTime < activeSelectedClip.startBeatOffset + activeSelectedClip.duration);
+  const cutTarget = (() => {
+    if (isRecording) return null;
+    const isInside = (c: VocalClip) =>
+      currentTime > c.startBeatOffset + 0.01 &&
+      currentTime < c.startBeatOffset + c.duration - 0.01;
+    if (activeSelectedClip && isInside(activeSelectedClip)) {
+      return { trackId: selectedTrackId, clip: activeSelectedClip };
+    }
+    const onSelectedTrack = selectedTrackClips.find(isInside);
+    if (onSelectedTrack) {
+      return { trackId: selectedTrackId, clip: onSelectedTrack };
+    }
+    for (const tr of tracks) {
+      const hit = getTrackClips(tr).find(isInside);
+      if (hit) return { trackId: tr.id, clip: hit };
+    }
+    return null;
+  })();
+  const canCutSelectedClip = Boolean(cutTarget);
 
   // Generate Musical Grid ticks: Downbeats (Tiempos Fuertes) & Sub-beats (2, 3, 4)
   interface GridBeatTick {
@@ -911,11 +951,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <button
               onClick={onUndo}
               disabled={isRecording || !canUndo}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${
-                canUndo
-                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
-                  : 'text-zinc-600 cursor-not-allowed opacity-40'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${canUndo
+                ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
+                : 'text-zinc-600 cursor-not-allowed opacity-40'
+                }`}
               title="Deshacer (Ctrl+Z)"
             >
               <Undo2 className="w-3.5 h-3.5" />
@@ -932,11 +971,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <button
               onClick={onRedo}
               disabled={isRecording || !canRedo}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${
-                canRedo
-                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
-                  : 'text-zinc-600 cursor-not-allowed opacity-40'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-medium transition-all ${canRedo
+                ? 'text-zinc-200 hover:text-white hover:bg-zinc-700 active:scale-95 text-[#c084fc]'
+                : 'text-zinc-600 cursor-not-allowed opacity-40'
+                }`}
               title="Rehacer (Ctrl+Y)"
             >
               <Redo2 className="w-3.5 h-3.5" />
@@ -954,11 +992,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           {loopSettings && onOpenLoopModal && (
             <button
               onClick={onOpenLoopModal}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all border shadow-sm ${
-                loopSettings.enabled
-                  ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/40 shadow-purple-500/10'
-                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
-              }`}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-all border shadow-sm ${loopSettings.enabled
+                ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/40 shadow-purple-500/10'
+                : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
+                }`}
               title="Configurar y ajustar el Loop de compases (Bars)"
             >
               <Repeat className="w-3.5 h-3.5 text-[#c084fc]" />
@@ -990,36 +1027,69 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={onPlayPause}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-bold transition-all shadow-sm active:scale-95"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer bg-white hover:bg-zinc-100 text-black ring-1 ${isRecording || isRecArmed ? 'ring-red-500/80' : 'ring-[#fbbf24]/60'
+              }`}
+            title={
+              isPlaying || isRecording
+                ? 'Detener (Barra espaciadora)'
+                : isRecArmed
+                  ? 'Iniciar grabación (REC armado)'
+                  : 'Reproducir (Barra espaciadora)'
+            }
           >
-            {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-            <span>{isPlaying ? 'PAUSA' : 'PLAY'}</span>
+            {isPlaying || isRecording ? (
+              <Square className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current" />
+            )}
+            <span>{isPlaying || isRecording ? 'STOP' : 'PLAY'}</span>
           </button>
 
-          {/* DAW Transport Record Button */}
+          {/* DAW Transport Record Arm Button (OFF = White like Play; ARMED/RECORDING = Red) */}
           {onStartRecord && (
             <button
+              type="button"
               onClick={() => {
                 if (isRecording) {
                   if (onStopRecord) onStopRecord();
+                } else if (onToggleRecArmed) {
+                  onToggleRecArmed();
                 } else {
                   onStartRecord(selectedTrackId);
                 }
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-xs font-bold transition-all shadow-sm active:scale-95 select-none ${
+              aria-pressed={isRecArmed || isRecording}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-xs font-bold transition-all shadow-sm active:scale-95 select-none cursor-pointer ${isRecording
+                ? 'bg-red-600 hover:bg-red-500 text-white animate-pulse shadow-red-600/50 ring-1 ring-white/50'
+                : isRecArmed
+                  ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/40 ring-1 ring-red-300'
+                  : 'bg-white hover:bg-zinc-100 text-black ring-1 ring-[#fbbf24]/50'
+                }`}
+              title={
                 isRecording
-                  ? 'bg-red-600 hover:bg-red-500 text-white animate-pulse shadow-red-600/50 ring-1 ring-white/50'
-                  : 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/30'
-              }`}
-              title={isRecording ? 'Detener grabación (clic o barra espaciadora)' : `Grabar en pista armada: ${selectedTrackName}`}
+                  ? 'Detener grabación (clic o barra espaciadora)'
+                  : isRecArmed
+                    ? `REC activado en ${selectedTrackName} — pulsa PLAY para grabar (clic para apagar)`
+                    : `Activar REC en ${selectedTrackName} (actualmente OFF)`
+              }
             >
               {isRecording ? (
                 <Square className="w-3.5 h-3.5 fill-current" />
               ) : (
-                <span className="w-2.5 h-2.5 rounded-full bg-white shadow-inner" />
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${isRecArmed ? 'bg-white shadow-inner' : 'bg-zinc-900'
+                    }`}
+                />
               )}
-              <span>{isRecording ? `DETENER (${formatTime(currentTime)})` : `REC (${selectedTrackName.toUpperCase()})`}</span>
+              <span>
+                {isRecording
+                  ? `STOP (${formatTime(currentTime)})`
+                  : isRecArmed
+                    ? `REC ON (${selectedTrackName.toUpperCase()})`
+                    : 'REC OFF'}
+              </span>
             </button>
           )}
 
@@ -1047,15 +1117,28 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           {/* Quick Cut / Scissor Tool Button */}
           {onSplitTake && (
             <button
+              type="button"
               onClick={() => {
-                const targetTrack = selectedTrackId;
-                onSplitTake(targetTrack, activeSelectedClip?.id, currentTime);
+                if (cutTarget) {
+                  onSelectTrack(cutTarget.trackId);
+                  setSelectedClipId(cutTarget.clip.id);
+                  onSplitTake(cutTarget.trackId, cutTarget.clip.id, currentTime);
+                } else {
+                  onSplitTake(selectedTrackId, activeSelectedClip?.id, currentTime);
+                }
               }}
               disabled={!canCutSelectedClip}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-[#a855f7]/20 text-zinc-200 hover:text-[#c084fc] border border-zinc-700 hover:border-[#a855f7]/40 font-mono text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-sm"
-              title={`Cortar / Dividir toma en la posición del cabezal (${formatTime(currentTime)})`}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-semibold transition-all active:scale-95 shadow-sm border ${canCutSelectedClip
+                ? 'bg-[#a855f7]/20 hover:bg-[#a855f7]/35 text-white border-[#a855f7]/60 cursor-pointer'
+                : 'bg-zinc-800/70 text-zinc-500 border-zinc-800 opacity-45 cursor-not-allowed'
+                }`}
+              title={
+                canCutSelectedClip
+                  ? `Cortar toma en el cabezal (${formatTime(currentTime)}) — Atajo: S`
+                  : 'Mueve el cabezal dentro de una toma para cortarla (Atajo: S)'
+              }
             >
-              <Scissors className="w-3.5 h-3.5 text-[#c084fc]" />
+              <Scissors className={`w-3.5 h-3.5 ${canCutSelectedClip ? 'text-[#c084fc]' : 'text-zinc-500'}`} />
               <span className="hidden sm:inline">CORTAR</span>
             </button>
           )}
@@ -1065,11 +1148,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setActiveEditTool((prev) => (prev === 'trim' ? 'stretch' : 'trim'))}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${
-                isAltPressed || activeEditTool === 'stretch'
-                  ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/60 shadow-[0_0_10px_rgba(168,85,247,0.28)]'
-                  : 'bg-zinc-800 hover:bg-zinc-700 text-emerald-300 border-zinc-700'
-              }`}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${isAltPressed || activeEditTool === 'stretch'
+                ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/60 shadow-[0_0_10px_rgba(168,85,247,0.28)]'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-emerald-300 border-zinc-700'
+                }`}
               title={
                 isAltPressed || activeEditTool === 'stretch'
                   ? 'Modo Bordes: ESTIRAR TEMPO (Time-Stretch WSOLA sin cambiar tono). Toca para volver a Recortar'
@@ -1096,11 +1178,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setShowFaders((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${
-              showFaders
-                ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-md shadow-purple-500/20'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border-zinc-700'
-            }`}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-mono text-xs font-bold transition-all border cursor-pointer active:scale-95 ${showFaders
+              ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-md shadow-purple-500/20'
+              : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border-zinc-700'
+              }`}
             title={
               showFaders
                 ? 'Ocultar faders de volumen y paneo (Vista compacta)'
@@ -1188,11 +1269,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleLockTake(selectedTrackId, activeSelectedClip.id)}
-                className={`p-1 rounded-md border transition-all cursor-pointer ${
-                  activeSelectedClip.isLocked
-                    ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/50'
-                    : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
-                }`}
+                className={`p-1 rounded-md border transition-all cursor-pointer ${activeSelectedClip.isLocked
+                  ? 'bg-[#a855f7]/20 text-[#c084fc] border-[#a855f7]/50'
+                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700'
+                  }`}
                 title={activeSelectedClip.isLocked ? 'Desbloquear clip (L)' : 'Bloquear clip (L)'}
               >
                 {activeSelectedClip.isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -1247,9 +1327,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <div
               onMouseDown={handleRulerMouseDown}
               onTouchStart={handleRulerTouchStart}
-              className={`relative flex-1 h-full overflow-hidden group select-none bg-[#0e0e16] ${
-                isRecording ? 'cursor-default' : 'cursor-ew-resize'
-              }`}
+              className={`relative flex-1 h-full overflow-hidden group select-none bg-[#0e0e16] ${isRecording ? 'cursor-default' : 'cursor-ew-resize'
+                }`}
               title={
                 isRecording
                   ? 'Detén la grabación para mover el cabezal'
@@ -1338,9 +1417,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
           {/* Vertical Playhead Cursor Line with Full-Height Grab Area and Dual Top & Bottom Handles */}
           <div
-            className={`absolute top-0 bottom-0 z-35 w-0.5 bg-[#a855f7] shadow-[0_0_14px_rgba(251,191,36,0.95)] ${
-              isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
-            }`}
+            className={`absolute top-0 bottom-0 z-35 w-0.5 bg-[#a855f7] shadow-[0_0_14px_rgba(251,191,36,0.95)] ${isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
+              }`}
             style={{
               left: `${trackHeaderWidth + TIMELINE_GUTTER + currentTime * basePixelsPerSec}px`,
             }}
@@ -1349,15 +1427,13 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <div
               onMouseDown={handlePlayheadMouseDown}
               onTouchStart={handlePlayheadTouchStart}
-              className={`absolute -top-1 -bottom-1 -left-4 w-9 ${
-                isPlaying ? 'cursor-default pointer-events-none' : 'cursor-ew-resize pointer-events-auto'
-              } group/scrub-hitbox z-40`}
+              className={`absolute -top-1 -bottom-1 -left-4 w-9 ${isPlaying ? 'cursor-default pointer-events-none' : 'cursor-ew-resize pointer-events-auto'
+                } group/scrub-hitbox z-40`}
               title={isPlaying ? 'Pausa la reproducción para mover el cabezal' : 'Arrastrar selector de tiempo con precisión'}
             >
               <div
-                className={`w-1 h-full mx-auto rounded transition-colors ${
-                  isScrubbingPlayhead ? 'bg-[#a855f7]/40' : 'group-hover/scrub-hitbox:bg-[#a855f7]/20'
-                }`}
+                className={`w-1 h-full mx-auto rounded transition-colors ${isScrubbingPlayhead ? 'bg-[#a855f7]/40' : 'group-hover/scrub-hitbox:bg-[#a855f7]/20'
+                  }`}
               />
             </div>
 
@@ -1365,9 +1441,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
             <div
               onMouseDown={handlePlayheadMouseDown}
               onTouchStart={handlePlayheadTouchStart}
-              className={`absolute -top-1 -translate-x-1/2 w-8 h-8 flex flex-col items-center justify-start ${
-                isPlaying ? 'cursor-default pointer-events-none' : 'cursor-ew-resize pointer-events-auto'
-              } group/top-scrub z-50`}
+              className={`absolute -top-1 -translate-x-1/2 w-8 h-8 flex flex-col items-center justify-start ${isPlaying ? 'cursor-default pointer-events-none' : 'cursor-ew-resize pointer-events-auto'
+                } group/top-scrub z-50`}
               title={isPlaying ? 'Pausa la reproducción para mover el cabezal' : 'Arrastrar cursor de reproducción desde arriba'}
             >
               <div className="w-4 h-4 bg-[#a855f7] rotate-45 shadow-[0_0_10px_rgba(251,191,36,0.9)] border-2 border-black group-hover/top-scrub:scale-125 group-hover/top-scrub:bg-amber-300 transition-transform" />
@@ -1416,11 +1491,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             e.stopPropagation();
                             onToggleBeatMute();
                           }}
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                            isBeatMuted
-                              ? 'bg-red-500 text-white shadow-sm'
-                              : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
-                          }`}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${isBeatMuted
+                            ? 'bg-red-500 text-white shadow-sm'
+                            : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
+                            }`}
                           title={isBeatMuted ? 'Activar beat (Desmutear)' : 'Silenciar beat (Mute)'}
                         >
                           {isBeatMuted ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5" />}
@@ -1459,21 +1533,29 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                     );
                   })()}
 
-                  {/* Master Beat Volume Control Slider */}
+                  {/* Master Beat Volume Control Slider (Ableton-style logarithmic dB taper) */}
                   <div className="flex items-center gap-1.5 mt-1 pt-1 border-t border-zinc-850/80" onClick={(e) => e.stopPropagation()}>
                     <Volume2 className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
                     <input
                       type="range"
                       min={0}
-                      max={1.5}
-                      step={0.01}
-                      value={beatVolume ?? 1.0}
-                      onChange={(e) => onChangeBeatVolume && onChangeBeatVolume(parseFloat(e.target.value))}
+                      max={1}
+                      step={0.005}
+                      value={gainToFaderPosition(beatVolume ?? 1.0)}
+                      onChange={(e) =>
+                        onChangeBeatVolume &&
+                        onChangeBeatVolume(faderPositionToGain(parseFloat(e.target.value)))
+                      }
+                      onDoubleClick={() => onChangeBeatVolume && onChangeBeatVolume(1.0)}
                       className="flex-1 h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-[#a855f7]"
-                      title={`Volumen del Beat: ${Math.round((beatVolume ?? 1.0) * 100)}%`}
+                      title={`Volumen del Beat: ${formatGainDb(beatVolume ?? 1.0)} (doble clic = 0.0 dB)`}
                     />
-                    <span className="text-[9px] font-mono text-[#c084fc] font-bold min-w-[28px] text-right">
-                      {Math.round((beatVolume ?? 1.0) * 100)}%
+                    <span
+                      onDoubleClick={() => onChangeBeatVolume && onChangeBeatVolume(1.0)}
+                      className="text-[9px] font-mono text-[#c084fc] font-bold min-w-[38px] text-right tabular-nums cursor-pointer"
+                      title="Doble clic para 0.0 dB"
+                    >
+                      {formatGainDb(beatVolume ?? 1.0)}
                     </span>
                   </div>
                 </>
@@ -1508,11 +1590,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           e.stopPropagation();
                           onToggleBeatMute();
                         }}
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                          isBeatMuted
-                            ? 'bg-red-500 text-white shadow-sm'
-                            : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
-                        }`}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${isBeatMuted
+                          ? 'bg-red-500 text-white shadow-sm'
+                          : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
+                          }`}
                         title={isBeatMuted ? 'Desmutear' : 'Mute beat'}
                       >
                         {isBeatMuted ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5" />}
@@ -1537,22 +1618,20 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
               {gridTicks.map((tick, idx) => (
                 <div
                   key={`beat-grid-${idx}`}
-                  className={`absolute top-0 bottom-0 pointer-events-none ${
-                    tick.isDownbeat
-                      ? 'border-l border-[#a855f7]/20 z-0'
-                      : tick.isSemiStrong
+                  className={`absolute top-0 bottom-0 pointer-events-none ${tick.isDownbeat
+                    ? 'border-l border-[#a855f7]/20 z-0'
+                    : tick.isSemiStrong
                       ? 'border-l border-zinc-800/40 z-0'
                       : 'border-l border-zinc-900/25 z-0'
-                  }`}
+                    }`}
                   style={{ left: `${TIMELINE_GUTTER + tick.sec * basePixelsPerSec}px` }}
                 />
               ))}
 
               {beat && (
                 <div
-                  className={`absolute top-2 bottom-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-amber-600/10 outline outline-1 -outline-offset-1 outline-amber-500/40 overflow-hidden pointer-events-none z-10 transition-opacity ${
-                    isBeatMuted ? 'opacity-30 grayscale' : ''
-                  }`}
+                  className={`absolute top-2 bottom-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-amber-600/10 outline outline-1 -outline-offset-1 outline-amber-500/40 overflow-hidden pointer-events-none z-10 transition-opacity ${isBeatMuted ? 'opacity-30 grayscale' : ''
+                    }`}
                   style={{ left: `${TIMELINE_GUTTER}px`, width: `${beat.duration * basePixelsPerSec}px` }}
                 >
                   <ClipWaveform buffer={beat.buffer} width={beat.buffer.duration * basePixelsPerSec} locked />
@@ -1577,20 +1656,19 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                 key={track.id}
                 onClick={() => {
                   if (isScrubbingPlayhead) return;
-                                if (clips.length > 0 && (!selectedClipId || !clips.some((c) => c.id === selectedClipId))) {
+                  if (clips.length > 0 && (!selectedClipId || !clips.some((c) => c.id === selectedClipId))) {
                     setSelectedClipId(clips[clips.length - 1].id);
                   }
                   onSelectTrack(track.id);
                 }}
-                className={`flex items-stretch border-b border-zinc-850 h-24 border-l-4 transition-colors select-none ${
-                  isThisRecording
-                    ? 'bg-red-950/30 border-l-red-500 shadow-[0_0_20px_rgba(239,68,68,0.25)]'
-                    : isArmed
+                className={`flex items-stretch border-b border-zinc-850 h-24 border-l-4 transition-colors select-none ${isThisRecording
+                  ? 'bg-red-950/30 border-l-red-500 shadow-[0_0_20px_rgba(239,68,68,0.25)]'
+                  : isArmed
                     ? 'bg-zinc-900/80 border-l-red-500 shadow-md ring-1 ring-red-500/20'
                     : isSelected
-                    ? 'bg-zinc-900/60 border-l-amber-500/60'
-                    : 'bg-transparent hover:bg-zinc-900/20 border-l-transparent'
-                }`}
+                      ? 'bg-zinc-900/60 border-l-amber-500/60'
+                      : 'bg-transparent hover:bg-zinc-900/20 border-l-transparent'
+                  }`}
               >
                 {/* Track Left Header (Controls: FX, Mute, Solo, Volume, Pan) */}
                 <div
@@ -1605,7 +1683,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           <span className="text-xs font-semibold font-display text-zinc-100 truncate">
                             {track.name}
                           </span>
-                        {isArmed && (
+                          {isArmed && (
                             <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-red-500/20 text-red-300 font-bold border border-red-500/30">
                               ARM
                             </span>
@@ -1636,11 +1714,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               onOpenPresets?.(track.id);
                             }}
                             title={activePreset ? `Preset: ${activePreset.label}` : 'Elegir preset vocal'}
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono border flex items-center gap-0.5 transition-colors cursor-pointer ${
-                              activePreset
-                                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold'
-                                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
-                            }`}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono border flex items-center gap-0.5 transition-colors cursor-pointer ${activePreset
+                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold'
+                              : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                              }`}
                           >
                             <Sparkles className="w-2.5 h-2.5 shrink-0" />
                             <span>{activePreset ? activePreset.badge : 'Preset'}</span>
@@ -1661,11 +1738,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                       <div className="flex items-center justify-between gap-1 mt-0.5" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => onToggleMute(track.id)}
-                          className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                            track.isMuted
-                              ? 'bg-red-500 text-white shadow-sm'
-                              : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${track.isMuted
+                            ? 'bg-red-500 text-white shadow-sm'
+                            : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
+                            }`}
                           title={track.isMuted ? 'Activar audio (Desmutear)' : 'Silenciar pista (Mute)'}
                         >
                           {track.isMuted ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5" />}
@@ -1681,7 +1757,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         )}
                       </div>
 
-                      {/* Row 3: Track Volume Slider */}
+                      {/* Row 3: Track Volume Slider (Ableton-style logarithmic dB taper) */}
                       <div
                         className="flex items-center gap-1.5 text-[9px] font-mono mt-0.5 pt-0.5"
                         onClick={(e) => e.stopPropagation()}
@@ -1690,15 +1766,23 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         <input
                           type="range"
                           min={0}
-                          max={1.5}
-                          step={0.01}
-                          value={track.volume}
-                          onChange={(e) => onChangeVolume && onChangeVolume(track.id, parseFloat(e.target.value))}
+                          max={1}
+                          step={0.005}
+                          value={gainToFaderPosition(track.volume)}
+                          onChange={(e) =>
+                            onChangeVolume &&
+                            onChangeVolume(track.id, faderPositionToGain(parseFloat(e.target.value)))
+                          }
+                          onDoubleClick={() => onChangeVolume && onChangeVolume(track.id, 1.0)}
                           className="flex-1 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-emerald-400"
-                          title={`Volumen ${track.name}: ${Math.round(track.volume * 100)}%`}
+                          title={`Volumen ${track.name}: ${formatGainDb(track.volume)} (doble clic = 0.0 dB)`}
                         />
-                        <span className="text-[9px] font-mono text-zinc-300 font-bold tabular-nums min-w-[28px] text-right">
-                          {Math.round(track.volume * 100)}%
+                        <span
+                          onDoubleClick={() => onChangeVolume && onChangeVolume(track.id, 1.0)}
+                          className="text-[9px] font-mono text-zinc-300 font-bold tabular-nums min-w-[38px] text-right cursor-pointer"
+                          title="Doble clic para 0.0 dB"
+                        >
+                          {formatGainDb(track.volume)}
                         </span>
                       </div>
 
@@ -1773,11 +1857,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => onToggleMute(track.id)}
-                            className={`w-5 h-5 rounded text-[9px] font-mono font-bold flex items-center justify-center transition-all cursor-pointer ${
-                              track.isMuted
-                                ? 'bg-red-500 text-white shadow-sm'
-                                : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
-                            }`}
+                            className={`w-5 h-5 rounded text-[9px] font-mono font-bold flex items-center justify-center transition-all cursor-pointer ${track.isMuted
+                              ? 'bg-red-500 text-white shadow-sm'
+                              : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-700/60'
+                              }`}
                             title={track.isMuted ? 'Desmutear' : 'Silenciar (Mute)'}
                           >
                             M
@@ -1790,11 +1873,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           type="button"
                           onClick={() => onOpenPresets?.(track.id)}
                           title={activePreset ? `Preset: ${activePreset.label}` : 'Elegir preset vocal'}
-                          className={`flex-1 min-w-0 px-1.5 py-0.5 rounded text-[8.5px] font-mono border flex items-center justify-center gap-0.5 truncate transition-colors cursor-pointer ${
-                            activePreset
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold'
-                              : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
-                          }`}
+                          className={`flex-1 min-w-0 px-1.5 py-0.5 rounded text-[8.5px] font-mono border flex items-center justify-center gap-0.5 truncate transition-colors cursor-pointer ${activePreset
+                            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 font-bold'
+                            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+                            }`}
                         >
                           <Sparkles className="w-2.5 h-2.5 shrink-0" />
                           <span className="truncate">{activePreset ? activePreset.badge : 'Preset'}</span>
@@ -1820,13 +1902,12 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                   {gridTicks.map((tick, idx) => (
                     <div
                       key={`lane-grid-${idx}`}
-                      className={`absolute top-0 bottom-0 pointer-events-none ${
-                        tick.isDownbeat
-                          ? 'border-l border-[#a855f7]/20 z-0'
-                          : tick.isSemiStrong
+                      className={`absolute top-0 bottom-0 pointer-events-none ${tick.isDownbeat
+                        ? 'border-l border-[#a855f7]/20 z-0'
+                        : tick.isSemiStrong
                           ? 'border-l border-zinc-800/40 z-0'
                           : 'border-l border-zinc-900/25 z-0'
-                      }`}
+                        }`}
                       style={{ left: `${TIMELINE_GUTTER + tick.sec * basePixelsPerSec}px` }}
                     />
                   ))}
@@ -1843,8 +1924,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                     const effectiveOffset = isTargetOfEdgeResize
                       ? edgePreview.geometry.startBeatOffset
                       : isTargetOfDrag && dragPreviewOffset !== null
-                      ? dragPreviewOffset
-                      : clip.startBeatOffset;
+                        ? dragPreviewOffset
+                        : clip.startBeatOffset;
                     const effectiveDuration = isTargetOfEdgeResize
                       ? edgePreview.geometry.duration
                       : clip.buffer.duration;
@@ -1861,13 +1942,13 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                     const effectiveFadeIn = isTargetOfFade
                       ? fadePreview.fadeInSec
                       : isTargetOfEdgeResize
-                      ? edgePreview.geometry.fadeInSec
-                      : clip.fadeInSec || 0;
+                        ? edgePreview.geometry.fadeInSec
+                        : clip.fadeInSec || 0;
                     const effectiveFadeOut = isTargetOfFade
                       ? fadePreview.fadeOutSec
                       : isTargetOfEdgeResize
-                      ? edgePreview.geometry.fadeOutSec
-                      : clip.fadeOutSec || 0;
+                        ? edgePreview.geometry.fadeOutSec
+                        : clip.fadeOutSec || 0;
 
                     const clipStartPx = effectiveOffset * basePixelsPerSec;
                     const clipWidthPx = effectiveDuration * basePixelsPerSec;
@@ -1901,19 +1982,17 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           if (isScrubbingPlayhead) return;
                           handleClipMouseDown(e, track, clip);
                         }}
-                        className={`group absolute top-2 bottom-2 rounded-sm outline outline-1 -outline-offset-1 flex items-center transition-shadow select-none shadow-lg z-10 ${
-                          clip.isLocked
-                            ? 'cursor-pointer'
-                            : 'cursor-grab active:cursor-grabbing touch-none'
-                        } ${
-                          isTargetOfEdgeResize
+                        className={`group absolute top-2 bottom-2 rounded-sm outline outline-1 -outline-offset-1 flex items-center transition-shadow select-none shadow-lg z-10 ${clip.isLocked
+                          ? 'cursor-pointer'
+                          : 'cursor-grab active:cursor-grabbing touch-none'
+                          } ${isTargetOfEdgeResize
                             ? edgePreview.mode === 'stretch'
                               ? 'bg-gradient-to-r from-amber-600/45 to-amber-500/35 outline-[#c084fc] ring-2 ring-[#a855f7]/70 shadow-[0_0_20px_rgba(251,191,36,0.45)] z-20'
                               : 'bg-gradient-to-r from-emerald-600/55 to-teal-500/45 outline-emerald-300 ring-2 ring-emerald-300/70 shadow-[0_0_20px_rgba(16,185,129,0.5)] z-20'
                             : isClipSelected
-                            ? 'bg-gradient-to-r from-emerald-600/50 to-teal-500/40 outline-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.35)]'
-                            : 'bg-gradient-to-r from-emerald-700/25 to-teal-800/20 outline-emerald-500/50 hover:outline-emerald-400'
-                        } ${isTargetOfDrag ? 'shadow-[0_0_20px_rgba(16,185,129,0.6)] z-20' : ''}`}
+                              ? 'bg-gradient-to-r from-emerald-600/50 to-teal-500/40 outline-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.35)]'
+                              : 'bg-gradient-to-r from-emerald-700/25 to-teal-800/20 outline-emerald-500/50 hover:outline-emerald-400'
+                          } ${isTargetOfDrag ? 'shadow-[0_0_20px_rgba(16,185,129,0.6)] z-20' : ''}`}
                         style={{
                           left: `${TIMELINE_GUTTER + clipStartPx}px`,
                           width: `${clipWidthPx}px`,
@@ -1979,11 +2058,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-fade-handle="in"
                             onMouseDown={(e) => handleFadeHandleMouseDown(e, track, clip, 'in')}
                             onTouchStart={(e) => handleFadeHandleMouseDown(e, track, clip, 'in')}
-                            className={`absolute top-0 z-30 w-4 h-4 -translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
-                              isTargetOfFade && fadePreview.type === 'in'
-                                ? 'opacity-100 scale-125'
-                                : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
-                            }`}
+                            className={`absolute top-0 z-30 w-4 h-4 -translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${isTargetOfFade && fadePreview.type === 'in'
+                              ? 'opacity-100 scale-125'
+                              : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
+                              }`}
                             style={{ left: `${Math.max(4, effectiveFadeIn * basePixelsPerSec)}px` }}
                             title={`Fundido entrada: ${effectiveFadeIn.toFixed(2)}s (Arrastra horizontalmente)`}
                           >
@@ -1997,11 +2075,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-fade-handle="out"
                             onMouseDown={(e) => handleFadeHandleMouseDown(e, track, clip, 'out')}
                             onTouchStart={(e) => handleFadeHandleMouseDown(e, track, clip, 'out')}
-                            className={`absolute top-0 z-30 w-4 h-4 translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${
-                              isTargetOfFade && fadePreview.type === 'out'
-                                ? 'opacity-100 scale-125'
-                                : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
-                            }`}
+                            className={`absolute top-0 z-30 w-4 h-4 translate-x-2 -translate-y-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] border-2 border-black shadow cursor-ew-resize transition-opacity select-none touch-none flex items-center justify-center ${isTargetOfFade && fadePreview.type === 'out'
+                              ? 'opacity-100 scale-125'
+                              : 'opacity-0 group-hover:opacity-100 hover:!opacity-100'
+                              }`}
                             style={{ right: `${Math.max(4, effectiveFadeOut * basePixelsPerSec)}px` }}
                             title={`Fundido salida: ${effectiveFadeOut.toFixed(2)}s (Arrastra horizontalmente)`}
                           >
@@ -2015,11 +2092,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-resize-handle="start"
                             onMouseDown={(e) => handleEdgeMouseDown(e, track, clip, 'start')}
                             onTouchStart={(e) => handleEdgeMouseDown(e, track, clip, 'start')}
-                            className={`absolute left-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${
-                              isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
-                                ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
-                                : 'hover:bg-emerald-400/50 bg-emerald-500/15'
-                            }`}
+                            className={`absolute left-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
+                              ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
+                              : 'hover:bg-emerald-400/50 bg-emerald-500/15'
+                              }`}
                             title={
                               isAltPressed || activeEditTool === 'stretch'
                                 ? 'ESTIRAR / COMPRIMIR (Time Stretch): Arrastra para cambiar tempo sin cambiar tono'
@@ -2036,11 +2112,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                             data-resize-handle="end"
                             onMouseDown={(e) => handleEdgeMouseDown(e, track, clip, 'end')}
                             onTouchStart={(e) => handleEdgeMouseDown(e, track, clip, 'end')}
-                            className={`absolute right-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${
-                              isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
-                                ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
-                                : 'hover:bg-emerald-400/50 bg-emerald-500/15'
-                            }`}
+                            className={`absolute right-0 top-0 bottom-0 w-5 z-30 cursor-col-resize flex items-center justify-center transition-colors group/edge select-none touch-none ${isAltPressed || activeEditTool === 'stretch' || (isTargetOfEdgeResize && edgePreview.mode === 'stretch')
+                              ? 'hover:bg-[#a855f7]/50 bg-[#a855f7]/25 ring-1 ring-[#a855f7]/60'
+                              : 'hover:bg-emerald-400/50 bg-emerald-500/15'
+                              }`}
                             title={
                               isAltPressed || activeEditTool === 'stretch'
                                 ? 'ESTIRAR / COMPRIMIR (Time Stretch): Arrastra para cambiar tempo sin cambiar tono'
@@ -2067,6 +2142,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           buffer={waveformBuffer}
                           width={clipWidthPx}
                           locked={clip.isLocked}
+                          selected={isClipSelected}
                           startRatio={waveformStartRatio}
                           endRatio={waveformEndRatio}
                         />
@@ -2074,9 +2150,8 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
 
                         {/* Clip Meta Tag: Truncated to avoid overlapping action buttons */}
                         <div className="absolute left-2.5 bottom-1 max-w-[calc(100%-64px)] overflow-hidden pointer-events-none drop-shadow flex items-center gap-1.5">
-                          <span className={`text-[9px] font-mono font-bold uppercase truncate flex items-center gap-1 ${
-                            clip.isLocked ? 'text-[#c084fc]' : 'text-emerald-200'
-                          }`}>
+                          <span className={`text-[9px] font-mono font-bold uppercase truncate flex items-center gap-1 ${clip.isLocked ? 'text-[#c084fc]' : 'text-emerald-200'
+                            }`}>
                             <span className="truncate">{clip.name || `Toma ${clipIndex + 1}`}</span>
                             {clip.isLocked && (
                               <span className="px-1 py-0.2 rounded bg-[#a855f7]/20 text-[#c084fc] text-[7px] border border-[#a855f7]/30 shrink-0">
@@ -2095,8 +2170,12 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                           </span>
                         </div>
 
-                        {/* Keep actions inside the visible portion of a long take. */}
-                        <div className="sticky right-1 self-start mt-1 -mr-1 ml-1 flex items-center gap-0.5 z-20 shrink-0 flex-nowrap">
+                        {/* Keep actions inside the visible portion of a long take. Stop pointer propagation so clip dragging never swallows button clicks. */}
+                        <div
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
+                          className="sticky right-1 self-start mt-1 -mr-1 ml-1 flex items-center gap-0.5 z-20 shrink-0 flex-nowrap"
+                        >
                           {onToggleLockTake && (
                             <button
                               type="button"
@@ -2106,11 +2185,10 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                                   onToggleLockTake(track.id, clip.id);
                                 }
                               }}
-                              className={`p-1 rounded-md border transition-all cursor-pointer shadow-sm shrink-0 ${
-                                clip.isLocked
-                                  ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-[0_0_8px_rgba(251,191,36,0.6)] opacity-100 font-bold'
-                                  : 'bg-black/80 hover:bg-zinc-700 text-zinc-300 border-zinc-700/60 opacity-80 hover:opacity-100'
-                              }`}
+                              className={`p-1 rounded-md border transition-all cursor-pointer shadow-sm shrink-0 ${clip.isLocked
+                                ? 'bg-[#a855f7] text-white border-[#c084fc] shadow-[0_0_8px_rgba(251,191,36,0.6)] opacity-100 font-bold'
+                                : 'bg-black/80 hover:bg-zinc-700 text-zinc-300 border-zinc-700/60 opacity-80 hover:opacity-100'
+                                }`}
                               title={
                                 clip.isLocked
                                   ? 'Seguro ACTIVADO: Clic para desbloquear y permitir mover esta toma'
@@ -2127,7 +2205,7 @@ export const TimelineWorkspace: React.FC<TimelineWorkspaceProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                                            setSelectedClipId(clip.id);
+                                setSelectedClipId(clip.id);
                                 onSelectTrack(track.id);
                                 onSplitTake(track.id, clip.id, currentTime);
                               }}

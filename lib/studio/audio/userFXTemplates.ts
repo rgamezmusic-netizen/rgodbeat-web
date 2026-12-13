@@ -12,7 +12,8 @@ export function saveUserChannelFXTemplate(trackId: VocalTrackId, fx: VocalFX, us
   if (typeof window === 'undefined') return;
   try {
     const templateToSave = {
-      presetId: fx.presetId,
+      // Explicitly persist null when cleared so an older preset is never resurrected
+      presetId: fx.presetId ?? null,
       tune: {
         enabled: Boolean(fx.tune?.enabled),
         speed: fx.tune?.speed ?? 0,
@@ -20,16 +21,25 @@ export function saveUserChannelFXTemplate(trackId: VocalTrackId, fx: VocalFX, us
       },
       eq: { ...fx.eq },
       comp: { ...fx.comp },
+      deEsser: {
+        amount: fx.deEsser?.amount ?? 0,
+        frequency: fx.deEsser?.frequency ?? 6500,
+      },
       saturation: { ...fx.saturation },
       delay: { ...fx.delay },
-      reverb: { ...fx.reverb },
+      reverb: {
+        preset: fx.reverb?.preset ?? 'PLATE',
+        mix: fx.reverb?.mix ?? 0,
+        lowCutFreq: fx.reverb?.lowCutFreq ?? 280,
+        highCutFreq: fx.reverb?.highCutFreq ?? 5500,
+      },
     };
     const serialized = JSON.stringify(templateToSave);
     const cleanEmail = userEmail?.trim().toLowerCase();
+    // Always mirror to the local channel key so initial mount before auth resolves keeps the exact last move
+    localStorage.setItem(`${STORAGE_PREFIX}${trackId}`, serialized);
     if (cleanEmail) {
       localStorage.setItem(`${STORAGE_PREFIX}${cleanEmail}_${trackId}`, serialized);
-    } else {
-      localStorage.setItem(`${STORAGE_PREFIX}${trackId}`, serialized);
     }
   } catch (err) {
     console.warn(`Error saving FX template for track ${trackId}:`, err);
@@ -48,9 +58,9 @@ export function loadUserChannelFXTemplate(
   if (typeof window === 'undefined') return fallbackFX;
   try {
     const cleanEmail = userEmail?.trim().toLowerCase();
-    const raw = cleanEmail
+    const raw = (cleanEmail
       ? localStorage.getItem(`${STORAGE_PREFIX}${cleanEmail}_${trackId}`)
-      : localStorage.getItem(`${STORAGE_PREFIX}${trackId}`);
+      : null) ?? localStorage.getItem(`${STORAGE_PREFIX}${trackId}`);
     if (!raw) return fallbackFX;
     const parsed = JSON.parse(raw);
 
@@ -62,8 +72,13 @@ export function loadUserChannelFXTemplate(
       : 'minor';
     const tonalityId = fallbackFX.tune?.tonalityId || 'Am_C';
 
+    const resolvedPresetId =
+      'presetId' in parsed
+        ? (parsed.presetId || undefined)
+        : fallbackFX.presetId;
+
     return {
-      presetId: parsed.presetId ?? fallbackFX.presetId,
+      presetId: resolvedPresetId,
       tune: {
         enabled: parsed.tune?.enabled ?? fallbackFX.tune?.enabled ?? false,
         speed: parsed.tune?.speed ?? fallbackFX.tune?.speed ?? 0,
@@ -76,13 +91,17 @@ export function loadUserChannelFXTemplate(
         lowCut: parsed.eq?.lowCut ?? fallbackFX.eq.lowCut,
         lowCutFreq: parsed.eq?.lowCutFreq ?? fallbackFX.eq.lowCutFreq,
         highCut: parsed.eq?.highCut ?? fallbackFX.eq.highCut ?? false,
-        highCutFreq: parsed.eq?.highCutFreq ?? fallbackFX.eq.highCutFreq ?? 18000,
+        highCutFreq: parsed.eq?.highCutFreq ?? fallbackFX.eq.highCutFreq ?? 19000,
         low: parsed.eq?.low ?? fallbackFX.eq.low,
         mid: parsed.eq?.mid ?? fallbackFX.eq.mid,
         high: parsed.eq?.high ?? fallbackFX.eq.high,
       },
       comp: {
         amount: parsed.comp?.amount ?? fallbackFX.comp.amount,
+      },
+      deEsser: {
+        amount: parsed.deEsser?.amount ?? fallbackFX.deEsser?.amount ?? 0,
+        frequency: parsed.deEsser?.frequency ?? fallbackFX.deEsser?.frequency ?? 6500,
       },
       saturation: {
         amount: parsed.saturation?.amount ?? fallbackFX.saturation.amount,
@@ -95,6 +114,8 @@ export function loadUserChannelFXTemplate(
       reverb: {
         preset: parsed.reverb?.preset ?? fallbackFX.reverb.preset,
         mix: parsed.reverb?.mix ?? fallbackFX.reverb.mix,
+        lowCutFreq: parsed.reverb?.lowCutFreq ?? fallbackFX.reverb.lowCutFreq ?? 280,
+        highCutFreq: parsed.reverb?.highCutFreq ?? fallbackFX.reverb.highCutFreq ?? 5500,
       },
     };
   } catch (err) {

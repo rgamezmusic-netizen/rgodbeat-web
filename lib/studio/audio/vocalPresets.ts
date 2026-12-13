@@ -37,112 +37,124 @@ export interface VocalFXPreset {
       highCutFreq: number;
     };
     comp: { amount: number };
+    deEsser: { amount: number; frequency: number };
     saturation: { amount: number };
     delay: { division: VocalFX['delay']['division']; mix: number; feedback: number };
-    reverb: { preset: VocalFX['reverb']['preset']; mix: number };
+    reverb: {
+      preset: VocalFX['reverb']['preset'];
+      mix: number;
+      lowCutFreq: number;
+      highCutFreq: number;
+    };
   };
   profile: VocalPresetDspProfile;
 }
 
+/**
+ * 100% transparent, flat neutral DSP profile used whenever NO preset is active.
+ * Guarantees the raw vocal enters completely natural and untouched until the user dials in FX.
+ */
 export const DEFAULT_VOCAL_DSP_PROFILE: VocalPresetDspProfile = {
   bandpassSlope24: false,
-  mudFreqHz: 320,
-  mudGainDb: -2.4,
+  mudFreqHz: 300,
+  mudGainDb: 0,
   bodyFreqHz: 185,
   bodyGainDb: 0,
   intimacyFreqHz: 1550,
   intimacyQ: 0.9,
-  intimacyGainDb: 1.6,
+  intimacyGainDb: 0,
   presenceFreqHz: 3300,
   presenceQ: 1.0,
-  presenceGainDb: 3.2,
-  airFreqHz: 12000,
-  airGainDb: 2.2,
+  presenceGainDb: 0,
+  airFreqHz: 11500,
+  airGainDb: 0,
   saturationMode: 'tape',
   doublerMix: 0,
-  reverbPreDelaySec: 0.03,
+  reverbPreDelaySec: 0.025,
   outputMakeup: 1.0,
 };
 
 /**
- * Five essential studio vocal presets with dedicated pre-balance DSP signatures:
- * 2 main vocal presets + 3 unmistakable creative FX textures.
+ * Five refined, ear-safe studio vocal presets calibrated for musicality and natural clarity.
+ * Zero harsh resonant peaks, zero aggressive clipping, controlled reverb EQ on every preset.
  */
 export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
   {
     id: 'lead_pro',
-    label: 'Voz Pro',
+    label: 'Voz Estudio',
     badge: 'PRO',
     role: 'Principal',
-    summary: 'Firme, sedosa y al frente',
+    summary: 'Limpia, presente y natural',
     fx: {
       eq: {
         lowCut: true,
-        lowCutFreq: 95,
+        lowCutFreq: 90,
         highCut: false,
         highCutFreq: 19000,
       },
-      comp: { amount: 0.65 },
-      saturation: { amount: 0.24 },
-      delay: { division: '1/8', mix: 0.1, feedback: 0.18 },
-      reverb: { preset: 'PLATE', mix: 0.16 },
+      comp: { amount: 0.36 },
+      deEsser: { amount: 0.25, frequency: 6500 },
+      saturation: { amount: 0.12 },
+      delay: { division: 'OFF', mix: 0, feedback: 0.2 },
+      reverb: { preset: 'PLATE', mix: 0.12, lowCutFreq: 300, highCutFreq: 5200 },
     },
     profile: {
       bandpassSlope24: false,
-      mudFreqHz: 300,
-      mudGainDb: -2.8,
+      mudFreqHz: 290,
+      mudGainDb: -1.4,
       bodyFreqHz: 180,
-      bodyGainDb: 1.4,
-      intimacyFreqHz: 1550,
-      intimacyQ: 0.9,
-      intimacyGainDb: 2.0,
-      presenceFreqHz: 3400,
-      presenceQ: 1.0,
-      presenceGainDb: 3.4,
-      airFreqHz: 11000,
-      airGainDb: 2.6,
+      bodyGainDb: 0.6,
+      intimacyFreqHz: 1500,
+      intimacyQ: 0.85,
+      intimacyGainDb: 0.8,
+      presenceFreqHz: 3200,
+      presenceQ: 0.9,
+      presenceGainDb: 1.5,
+      airFreqHz: 11500,
+      airGainDb: 1.2,
       saturationMode: 'tape',
-      doublerMix: 0.08,
-      reverbPreDelaySec: 0.03,
-      outputMakeup: 1.02,
+      doublerMix: 0,
+      reverbPreDelaySec: 0.028,
+      outputMakeup: 1.0,
     },
   },
   {
     id: 'urban_air',
-    label: 'Brillo Urbano',
+    label: 'Aire Urbano',
     badge: 'URBANO',
     role: 'Principal',
-    summary: 'Aire moderno y doble estéreo',
+    summary: 'Brillo suave + leve espacio',
     fx: {
       eq: {
         lowCut: true,
-        lowCutFreq: 120,
+        lowCutFreq: 105,
         highCut: false,
         highCutFreq: 19000,
       },
-      comp: { amount: 0.82 },
-      saturation: { amount: 0.32 },
-      delay: { division: '1/4', mix: 0.18, feedback: 0.28 },
-      reverb: { preset: 'PLATE', mix: 0.24 },
+      comp: { amount: 0.46 },
+      deEsser: { amount: 0.35, frequency: 6500 },
+      saturation: { amount: 0.16 },
+      delay: { division: '1/4', mix: 0.11, feedback: 0.22 },
+      reverb: { preset: 'PLATE', mix: 0.16, lowCutFreq: 340, highCutFreq: 5800 },
     },
     profile: {
       bandpassSlope24: false,
-      mudFreqHz: 330,
-      mudGainDb: -3.2,
-      bodyFreqHz: 200,
-      bodyGainDb: -0.8,
-      intimacyFreqHz: 1700,
-      intimacyQ: 0.9,
-      intimacyGainDb: 1.2,
-      presenceFreqHz: 4200,
-      presenceQ: 0.95,
-      presenceGainDb: 4.5,
-      airFreqHz: 10500,
-      airGainDb: 5.2,
+      mudFreqHz: 310,
+      mudGainDb: -1.8,
+      bodyFreqHz: 190,
+      bodyGainDb: 0,
+      intimacyFreqHz: 1650,
+      intimacyQ: 0.85,
+      intimacyGainDb: 0.6,
+      presenceFreqHz: 3800,
+      presenceQ: 0.9,
+      presenceGainDb: 1.8,
+      airFreqHz: 11000,
+      airGainDb: 2.0,
       saturationMode: 'glass',
-      doublerMix: 0.24,
+      doublerMix: 0.1,
       reverbPreDelaySec: 0.032,
-      outputMakeup: 1.04,
+      outputMakeup: 1.0,
     },
   },
   {
@@ -150,37 +162,38 @@ export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
     label: 'Radio',
     badge: 'RADIO',
     role: 'Efecto',
-    summary: 'AM / teléfono 520–2.9k Hz + drive',
+    summary: 'Filtro 380–3.1k Hz suave y limpio',
     fx: {
       eq: {
         lowCut: true,
-        lowCutFreq: 520,
+        lowCutFreq: 380,
         highCut: true,
-        highCutFreq: 2900,
+        highCutFreq: 3100,
       },
-      comp: { amount: 0.9 },
-      saturation: { amount: 0.78 },
-      delay: { division: 'SLAP', mix: 0.14, feedback: 0.08 },
-      reverb: { preset: 'ROOM', mix: 0.12 },
+      comp: { amount: 0.48 },
+      deEsser: { amount: 0.25, frequency: 5500 },
+      saturation: { amount: 0.28 },
+      delay: { division: 'OFF', mix: 0, feedback: 0.12 },
+      reverb: { preset: 'ROOM', mix: 0.08, lowCutFreq: 420, highCutFreq: 3000 },
     },
     profile: {
-      bandpassSlope24: true,
-      mudFreqHz: 700,
-      mudGainDb: -3.0,
+      bandpassSlope24: false,
+      mudFreqHz: 480,
+      mudGainDb: -1.2,
       bodyFreqHz: 240,
-      bodyGainDb: -2.0,
-      intimacyFreqHz: 1480,
-      intimacyQ: 1.5,
-      intimacyGainDb: 7.5,
-      presenceFreqHz: 2350,
-      presenceQ: 1.2,
-      presenceGainDb: 3.5,
+      bodyGainDb: 0,
+      intimacyFreqHz: 1350,
+      intimacyQ: 0.85,
+      intimacyGainDb: 1.8,
+      presenceFreqHz: 2200,
+      presenceQ: 0.9,
+      presenceGainDb: 0.6,
       airFreqHz: 12000,
       airGainDb: 0,
       saturationMode: 'radio',
       doublerMix: 0,
-      reverbPreDelaySec: 0.014,
-      outputMakeup: 1.28,
+      reverbPreDelaySec: 0.015,
+      outputMakeup: 0.96,
     },
   },
   {
@@ -188,75 +201,77 @@ export const VOCAL_FX_PRESETS: readonly VocalFXPreset[] = [
     label: 'Espacio Hall',
     badge: 'HALL',
     role: 'Efecto',
-    summary: 'Hall ancho + coro estéreo + eco',
+    summary: 'Hall sedoso filtrado + eco suave',
     fx: {
       eq: {
         lowCut: true,
-        lowCutFreq: 150,
+        lowCutFreq: 120,
         highCut: false,
         highCutFreq: 19000,
       },
-      comp: { amount: 0.58 },
-      saturation: { amount: 0.28 },
-      delay: { division: '1/4', mix: 0.38, feedback: 0.44 },
-      reverb: { preset: 'HALL', mix: 0.5 },
+      comp: { amount: 0.34 },
+      deEsser: { amount: 0.3, frequency: 6500 },
+      saturation: { amount: 0.1 },
+      delay: { division: '1/4', mix: 0.2, feedback: 0.32 },
+      reverb: { preset: 'HALL', mix: 0.3, lowCutFreq: 340, highCutFreq: 4600 },
     },
     profile: {
       bandpassSlope24: false,
-      mudFreqHz: 380,
-      mudGainDb: -2.8,
-      bodyFreqHz: 2200,
-      bodyGainDb: -1.8,
-      intimacyFreqHz: 1450,
+      mudFreqHz: 330,
+      mudGainDb: -1.6,
+      bodyFreqHz: 200,
+      bodyGainDb: 0,
+      intimacyFreqHz: 1500,
       intimacyQ: 0.8,
-      intimacyGainDb: 0.5,
-      presenceFreqHz: 3600,
-      presenceQ: 0.95,
-      presenceGainDb: 2.2,
-      airFreqHz: 11000,
-      airGainDb: 3.8,
+      intimacyGainDb: 0.4,
+      presenceFreqHz: 3400,
+      presenceQ: 0.9,
+      presenceGainDb: 1.0,
+      airFreqHz: 11500,
+      airGainDb: 1.2,
       saturationMode: 'tape',
-      doublerMix: 0.36,
+      doublerMix: 0.16,
       reverbPreDelaySec: 0.038,
       outputMakeup: 1.0,
     },
   },
   {
     id: 'slap_tape',
-    label: 'Slap Cinta',
+    label: 'Cálida / Slap',
     badge: 'SLAP',
     role: 'Efecto',
-    summary: 'Saturación cálida + slapback clásico',
+    summary: 'Calidez analógica + slap corto',
     fx: {
       eq: {
         lowCut: true,
-        lowCutFreq: 110,
+        lowCutFreq: 95,
         highCut: true,
-        highCutFreq: 8800,
+        highCutFreq: 11500,
       },
-      comp: { amount: 0.74 },
-      saturation: { amount: 0.72 },
-      delay: { division: 'SLAP', mix: 0.32, feedback: 0.14 },
-      reverb: { preset: 'ROOM', mix: 0.18 },
+      comp: { amount: 0.4 },
+      deEsser: { amount: 0.25, frequency: 6500 },
+      saturation: { amount: 0.24 },
+      delay: { division: 'SLAP', mix: 0.18, feedback: 0.1 },
+      reverb: { preset: 'ROOM', mix: 0.12, lowCutFreq: 280, highCutFreq: 4800 },
     },
     profile: {
       bandpassSlope24: false,
-      mudFreqHz: 350,
-      mudGainDb: -2.0,
-      bodyFreqHz: 190,
-      bodyGainDb: 2.8,
-      intimacyFreqHz: 1800,
-      intimacyQ: 1.0,
-      intimacyGainDb: 3.0,
-      presenceFreqHz: 3200,
-      presenceQ: 1.0,
-      presenceGainDb: 2.0,
-      airFreqHz: 8500,
-      airGainDb: -2.5,
+      mudFreqHz: 320,
+      mudGainDb: -1.2,
+      bodyFreqHz: 185,
+      bodyGainDb: 1.2,
+      intimacyFreqHz: 1600,
+      intimacyQ: 0.9,
+      intimacyGainDb: 1.0,
+      presenceFreqHz: 3000,
+      presenceQ: 0.9,
+      presenceGainDb: 0.8,
+      airFreqHz: 9500,
+      airGainDb: -0.8,
       saturationMode: 'tape',
-      doublerMix: 0.14,
+      doublerMix: 0.06,
       reverbPreDelaySec: 0.02,
-      outputMakeup: 1.06,
+      outputMakeup: 1.0,
     },
   },
 ];
@@ -267,7 +282,9 @@ export function getVocalPresetById(presetId?: string | null): VocalFXPreset | un
 }
 
 /**
- * Generates preset-specific WaveShaper transfer curves with strict zero DC offset at silence.
+ * Generates smooth, musical, unity-normalized WaveShaper curves with strict zero DC offset.
+ * - At amount <= 0.005, returns an exact linear identity curve (and AudioEngine sets curve = null).
+ * - Progressive soft-knee hyperbolic warmth: never blasts volume or creates harsh digital buzz.
  */
 export function makeVocalSaturationCurve(
   amount: number,
@@ -276,64 +293,88 @@ export function makeVocalSaturationCurve(
   const safeAmount = Math.max(0, Math.min(1, amount));
   const n = 4097; // Odd length places exact x=0 at index (n-1)/2
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const deg = Math.PI / 180;
+
+  // Pure linear bypass when effectively zero
+  if (safeAmount <= 0.005) {
+    for (let i = 0; i < n; i++) {
+      curve[i] = (i * 2) / (n - 1) - 1;
+    }
+    return curve;
+  }
+
+  // Smooth exponential response so 0..40% gives fine studio control
+  const shaped = Math.pow(safeAmount, 1.35);
 
   if (mode === 'radio') {
-    // Asymmetric transmitter diode clipping: generates rich 2nd + odd AM radio grit while f(0) === 0
-    const k = 2.5 + safeAmount * 28;
-    const normPos = Math.tanh((1 + 0.18) * (1 + k * 0.18)) - Math.tanh(0.18 * (1 + k * 0.18));
-    const normNeg = Math.tanh((1 - 0.18) * (1 + k * 0.14)) + Math.tanh(0.18 * (1 + k * 0.14));
-    const bias = 0.18;
-    const baseZero = Math.tanh(bias * (1 + k * 0.18));
+    // Warm vintage broadcast saturation — musical soft clipping, strictly unity-normalized
+    const drive = 1.0 + shaped * 3.2;
+    const norm = Math.tanh(drive);
+    const asym = 0.04 * shaped;
+    const zeroOffset = Math.tanh(asym * drive);
     for (let i = 0; i < n; i++) {
       const x = (i * 2) / (n - 1) - 1;
       if (Math.abs(x) < 1e-7) {
         curve[i] = 0;
-      } else if (x > 0) {
-        curve[i] = (Math.tanh((x + bias) * (1 + k * 0.18)) - baseZero) / Math.max(0.01, normPos);
       } else {
-        const negZero = Math.tanh(bias * (1 + k * 0.14));
-        curve[i] = (Math.tanh((x + bias) * (1 + k * 0.14)) - negZero) / Math.max(0.01, normNeg);
+        const y = (Math.tanh((x + asym) * drive) - zeroOffset) / norm;
+        curve[i] = Math.max(-1, Math.min(1, y * 0.96));
       }
     }
     return curve;
   }
 
   if (mode === 'glass') {
-    // Modern crystalline soft-saturator: clean upper-mid harmonic sheen without low-mid congestion
-    const drive = 1.0 + safeAmount * 3.8;
+    // Subtle crystalline sheen — gentle harmonic polish without harshness
+    const drive = 1.0 + shaped * 1.9;
     const norm = Math.tanh(drive);
     for (let i = 0; i < n; i++) {
       const x = (i * 2) / (n - 1) - 1;
-      const evenSparkle = 0.06 * safeAmount * (x * x * Math.sign(x));
-      curve[i] = Math.max(-1, Math.min(1, Math.tanh(x * drive) / norm + evenSparkle));
+      const y = Math.tanh(x * drive) / norm;
+      const blended = x * (1 - shaped * 0.55) + y * (shaped * 0.55);
+      curve[i] = Math.max(-1, Math.min(1, blended));
     }
     return curve;
   }
 
-  // 'tape': Smooth hyperbolic analog tape warmth
-  const k = 0.15 + safeAmount * 18;
+  // 'tape': Ableton Saturator–inspired Analog Clip curve:
+  // Linear crystal-clear core for quiet/normal vocal levels (|x| <= threshold) transitioning
+  // smoothly into C1-continuous hyperbolic analog warmth on louder peaks (zero haze on breaths).
+  const knee = 0.28 * (1 - shaped * 0.45);
+  const drive = 1.0 + shaped * 2.6;
+  const headroom = Math.max(0.05, 1 - knee);
+  const norm = knee + headroom * Math.tanh(drive);
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / (n - 1) - 1;
-    curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
+    const absX = Math.abs(x);
+    if (absX <= knee) {
+      curve[i] = x / Math.max(0.5, norm);
+    } else {
+      const excess = (absX - knee) / headroom;
+      const curved = knee + headroom * Math.tanh(excess * drive);
+      curve[i] = Math.max(-1, Math.min(1, (Math.sign(x) * curved) / Math.max(0.5, norm)));
+    }
   }
   return curve;
 }
 
 /**
  * Resolves the upstream preset DSP profile for playback and export.
+ * When no preset is selected, returns the 100% flat DEFAULT_VOCAL_DSP_PROFILE.
  */
 export function getVocalPresetProfile(fx: VocalFX): VocalPresetDspProfile {
   const preset = getVocalPresetById(fx.presetId);
   if (preset) return preset.profile;
 
-  // Preserve transparent custom fallback, guarding against air boost when manual highCut is narrow
   const isNarrowBand = Boolean(fx.eq.highCut) && (fx.eq.highCutFreq || 3100) <= 5000;
   return {
     ...DEFAULT_VOCAL_DSP_PROFILE,
-    airGainDb: isNarrowBand ? 0 : DEFAULT_VOCAL_DSP_PROFILE.airGainDb,
     saturationMode: isNarrowBand ? 'radio' : 'tape',
-    reverbPreDelaySec: fx.reverb?.preset === 'ROOM' ? 0.018 : 0.03,
+    reverbPreDelaySec:
+      fx.reverb?.preset === 'ROOM'
+        ? 0.015
+        : fx.reverb?.preset === 'HALL'
+        ? 0.036
+        : 0.026,
   };
 }
 
@@ -365,6 +406,7 @@ export function applyVocalPreset(prevFX: VocalFX, presetId: VocalPresetId): Voca
       high: prevFX.eq?.high ?? 0,
     },
     comp: { ...preset.fx.comp },
+    deEsser: { ...preset.fx.deEsser },
     saturation: { ...preset.fx.saturation },
     delay: { ...preset.fx.delay },
     reverb: { ...preset.fx.reverb },
@@ -372,7 +414,8 @@ export function applyVocalPreset(prevFX: VocalFX, presetId: VocalPresetId): Voca
 }
 
 /**
- * Clears an active preset back to neutral character while preserving Auto-Tune and 3-band balance.
+ * Resets the channel back to 100% Natural / Clean (zero coloration, all FX at 0)
+ * while preserving Auto-Tune configuration and 3-band user balance.
  */
 export function resetVocalFXToNatural(prevFX: VocalFX): VocalFX {
   return {
@@ -386,17 +429,18 @@ export function resetVocalFXToNatural(prevFX: VocalFX): VocalFX {
       tonalityId: prevFX.tune?.tonalityId,
     },
     eq: {
-      lowCut: true,
-      lowCutFreq: 100,
+      lowCut: false,
+      lowCutFreq: 90,
       highCut: false,
       highCutFreq: 19000,
       low: prevFX.eq?.low ?? 0,
       mid: prevFX.eq?.mid ?? 0,
       high: prevFX.eq?.high ?? 0,
     },
-    comp: { amount: 0.35 },
-    saturation: { amount: 0.15 },
-    delay: { division: 'OFF', mix: 0.25, feedback: 0.35 },
-    reverb: { preset: 'PLATE', mix: 0.2 },
+    comp: { amount: 0 },
+    deEsser: { amount: 0, frequency: 6500 },
+    saturation: { amount: 0 },
+    delay: { division: 'OFF', mix: 0, feedback: 0.25 },
+    reverb: { preset: 'PLATE', mix: 0, lowCutFreq: 280, highCutFreq: 5500 },
   };
 }

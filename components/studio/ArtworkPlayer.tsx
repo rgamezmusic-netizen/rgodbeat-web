@@ -1,9 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import {
   Play,
-  Pause,
   Square,
-  MicOff,
   ChevronLeft,
   ChevronRight,
   Sliders,
@@ -21,6 +19,11 @@ import { BeatData, LoopSettings, MusicalKey, ScaleMode, VocalTrack, VocalTrackId
 import { parseKeyAndGetRelative, getRelativeKey, NOTE_NAMES } from '@/lib/studio/audio/beatAnalyzer';
 import { MAIN_SCALES } from '@/lib/studio/audio/pitchCorrection';
 import { useStudioI18n } from '@/lib/studio/i18n';
+import {
+  faderPositionToGain,
+  formatGainDb,
+  gainToFaderPosition,
+} from '@/lib/studio/audio/faderCurve';
 import type { AudioHealthStatus, AudioInputMeter, InputChannelMode } from '@/lib/studio/audio/audioDevices';
 
 interface ArtworkPlayerProps {
@@ -104,7 +107,7 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
   onToggleMonitoring,
   preferPhoneMic = false,
   onTogglePhoneMic,
-  isRecArmed = true,
+  isRecArmed = false,
   onToggleRecArmed,
   getMicLevel,
   getMicStatus,
@@ -281,21 +284,19 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
             onKeyDown={
               !beat && onOpenLoadBeat
                 ? (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenLoadBeat();
-                    }
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onOpenLoadBeat();
                   }
+                }
                 : undefined
             }
             title={!beat && onOpenLoadBeat ? t.player.tapDisc : undefined}
-            className={`relative w-full h-full rounded-full p-2 sm:p-2.5 shadow-2xl border-2 transition-all ${
-              !beat && onOpenLoadBeat
-                ? 'border-[#fbbf24]/60 hover:border-[#fbbf24] hover:scale-[1.02] active:scale-95 cursor-pointer'
-                : 'border-[#a855f7]/35 ring-1 ring-[#fbbf24]/30'
-            } bg-[#121216] ${
-              isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin-paused'
-            }`}
+            className={`relative w-full h-full rounded-full p-2 sm:p-2.5 shadow-2xl border-2 transition-all ${!beat && onOpenLoadBeat
+              ? 'border-[#fbbf24]/60 hover:border-[#fbbf24] hover:scale-[1.02] active:scale-95 cursor-pointer'
+              : 'border-[#a855f7]/35 ring-1 ring-[#fbbf24]/30'
+              } bg-[#121216] ${isPlaying ? 'animate-vinyl-spin' : 'animate-vinyl-spin-paused'
+              }`}
             style={{
               boxShadow: '0 20px 45px -10px rgba(0,0,0,0.7), inset 0 0 16px rgba(0,0,0,0.95)',
               backgroundImage: `
@@ -461,11 +462,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                       onChangeBpm(Math.max(40, halfTimeBpm));
                     }
                   }}
-                  className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${
-                    !isDoubleTime
-                      ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
-                      : 'bg-white/[0.06] text-white/60 hover:text-white'
-                  }`}
+                  className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${!isDoubleTime
+                    ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
+                    : 'bg-white/[0.06] text-white/60 hover:text-white'
+                    }`}
                   title={`Modo 1x tiempo base (${halfTimeBpm} BPM)`}
                 >
                   1x ({halfTimeBpm})
@@ -477,11 +477,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                       onChangeBpm(Math.min(300, doubleTimeBpm));
                     }
                   }}
-                  className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${
-                    isDoubleTime
-                      ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
-                      : 'bg-white/[0.06] text-white/60 hover:text-white'
-                  }`}
+                  className={`text-[9px] px-2 py-0.5 rounded font-mono font-bold transition-all cursor-pointer ${isDoubleTime
+                    ? 'bg-[#a855f7] text-white shadow-sm font-extrabold'
+                    : 'bg-white/[0.06] text-white/60 hover:text-white'
+                    }`}
                   title={`Modo x2 tiempo doble (${doubleTimeBpm} BPM)`}
                 >
                   2x ({doubleTimeBpm})
@@ -596,11 +595,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
 
           {/* Scrubber Thumb (Deslizable suavemente) */}
           <div
-            className={`absolute top-1/2 -translate-y-1/2 w-4.5 h-4.5 rounded-full shadow-md border-2 border-white pointer-events-none transition-transform duration-75 ${
-              isScrubbingProgress
-                ? 'scale-125 bg-[#fbbf24] shadow-[0_0_14px_rgba(251,191,36,0.85)]'
-                : 'bg-[#a855f7] group-hover:scale-125 shadow-[0_0_10px_rgba(168,85,247,0.6)]'
-            }`}
+            className={`absolute top-1/2 -translate-y-1/2 w-4.5 h-4.5 rounded-full shadow-md border-2 border-white pointer-events-none transition-transform duration-75 ${isScrubbingProgress
+              ? 'scale-125 bg-[#fbbf24] shadow-[0_0_14px_rgba(251,191,36,0.85)]'
+              : 'bg-[#a855f7] group-hover:scale-125 shadow-[0_0_10px_rgba(168,85,247,0.6)]'
+              }`}
             style={{ left: `calc(${progressPercent}% - 9px)` }}
           />
         </div>
@@ -629,11 +627,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
               <button
                 type="button"
                 onClick={onToggleMonitoring}
-                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${
-                  monitoringEnabled
-                    ? 'bg-purple-600 text-white border border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.5)]'
-                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
-                }`}
+                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${monitoringEnabled
+                  ? 'bg-purple-600 text-white border border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.5)]'
+                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                  }`}
                 title={
                   monitoringEnabled
                     ? t.player.monitoringActive
@@ -650,11 +647,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 type="button"
                 onClick={onToggleBluetoothSync}
                 disabled={isRecording}
-                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${
-                  bluetoothSyncEnabled
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
-                }`}
+                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${bluetoothSyncEnabled
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                  }`}
                 title={
                   bluetoothSyncEnabled
                     ? `${t.player.btSyncActive} (-${bluetoothOffsetMs}ms)`
@@ -666,27 +662,38 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
             )}
           </div>
 
-          {/* Center: THE TWO UNIFIED BUTTONS: 1 PLAY & 1 REC (100% DEAD CENTERED) */}
+          {/* Center: THE TWO UNIFIED BUTTONS: 1 PLAY/STOP & 1 REC ARM (100% DEAD CENTERED) */}
           <div className="flex items-center justify-center gap-2 sm:gap-3 shrink-0">
-            {/* 1. PLAY / PAUSE BUTTON (White circle, black icon, soft gold halo) */}
+            {/* 1. PLAY / STOP BUTTON (White circle, black icon; gold halo on play/idle, red ring if REC armed) */}
             <button
               type="button"
               onClick={onPlayPause}
-              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 bg-white text-black hover:bg-zinc-100 ring-1 ${
-                isPlaying
+              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 bg-white text-black hover:bg-zinc-100 ring-2 ${isRecording
+                ? 'ring-red-500 shadow-[0_0_24px_rgba(239,68,68,0.45)]'
+                : isPlaying
                   ? 'ring-[#fbbf24] shadow-[0_0_28px_rgba(251,191,36,0.45)]'
-                  : 'ring-[#fbbf24]/50 shadow-[0_0_20px_rgba(251,191,36,0.28)]'
-              }`}
-              title={isPlaying ? t.player.pause : t.player.play}
+                  : isRecArmed
+                    ? 'ring-red-500/80 shadow-[0_0_22px_rgba(239,68,68,0.35)]'
+                    : 'ring-[#fbbf24]/50 shadow-[0_0_20px_rgba(251,191,36,0.28)]'
+                }`}
+              title={
+                isRecording
+                  ? t.player.stop
+                  : isPlaying
+                    ? t.player.stop
+                    : isRecArmed
+                      ? `${t.player.rec}: ${selectedTrack?.name || 'Vocal'}`
+                      : t.player.play
+              }
             >
-              {isPlaying ? (
-                <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
+              {isPlaying || isRecording ? (
+                <Square className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
               ) : (
                 <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current ml-0.5" />
               )}
             </button>
 
-            {/* 2. REC / STOP BUTTON (With Arm/Disarm Hi-Fi Toggle) */}
+            {/* 2. REC ARM / STOP BUTTON (OFF = White like Play; ARMED/RECORDING = Red) */}
             {onStartRecord && (
               isRecording ? (
                 <button
@@ -703,28 +710,27 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (!isRecArmed) {
-                        onToggleRecArmed?.();
-                      } else {
-                        if (selectedTrack) onStartRecord(selectedTrack.id);
+                      if (onToggleRecArmed) {
+                        onToggleRecArmed();
+                      } else if (selectedTrack) {
+                        onStartRecord(selectedTrack.id);
                       }
                     }}
-                    className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
-                      isRecArmed
-                        ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_4px_20px_rgba(239,68,68,0.35)] border border-red-400/50'
-                        : 'bg-zinc-900 border border-zinc-700 text-zinc-400 hover:border-[#a855f7]/50 hover:text-white'
-                    }`}
+                    aria-pressed={isRecArmed}
+                    className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${isRecArmed
+                      ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_0_24px_rgba(239,68,68,0.55)] ring-2 ring-red-300'
+                      : 'bg-white hover:bg-zinc-100 text-black ring-1 ring-[#fbbf24]/50 shadow-[0_0_20px_rgba(251,191,36,0.22)]'
+                      }`}
                     title={
                       isRecArmed
-                        ? `${t.player.rec}: ${selectedTrack?.name || 'Vocal'}`
-                        : t.player.rec
+                        ? `REC activado en ${selectedTrack?.name || 'Vocal'} (pulsa Play para grabar o toca de nuevo para desactivar)`
+                        : `Activar REC en ${selectedTrack?.name || 'Vocal'} (actualmente apagado)`
                     }
                   >
-                    {isRecArmed ? (
-                      <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-white shadow-inner" />
-                    ) : (
-                      <MicOff className="w-5 h-5 text-zinc-400" />
-                    )}
+                    <span
+                      className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full transition-colors ${isRecArmed ? 'bg-white shadow-inner' : 'bg-zinc-900'
+                        }`}
+                    />
                   </button>
                 </div>
               )
@@ -739,11 +745,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
                 type="button"
                 onClick={onTogglePhoneMic}
                 disabled={isRecording}
-                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${
-                  preferPhoneMic
-                    ? 'bg-purple-600 text-white border border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.5)]'
-                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
-                }`}
+                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${preferPhoneMic
+                  ? 'bg-purple-600 text-white border border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.5)]'
+                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                  }`}
                 title={
                   preferPhoneMic
                     ? t.player.phoneMicActive
@@ -759,11 +764,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
               <button
                 type="button"
                 onClick={onToggleCountIn}
-                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${
-                  countInEnabled
-                    ? 'bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/40 shadow-sm'
-                    : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
-                }`}
+                className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all cursor-pointer active:scale-90 ${countInEnabled
+                  ? 'bg-[#a855f7]/20 text-[#c084fc] border border-[#a855f7]/40 shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'
+                  }`}
                 title={countInEnabled ? t.player.countInActive : t.player.countInInactive}
               >
                 <Timer className="w-4 h-4" />
@@ -783,81 +787,79 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
             && Boolean(onOpenAudioSettings || onCycleInputChannelMode || onToggleInputPreview || isInterrupted);
           if (!showStrip) return null;
           return (
-          <div className="w-full max-w-[320px] mt-2 flex items-center justify-between gap-1.5 rounded-full bg-zinc-950/75 border border-black/30 px-2 py-1 text-[10px] font-mono text-zinc-200">
-            {isInterrupted ? (
-              <button
-                type="button"
-                onClick={onRecoverAudio}
-                className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-[#c084fc] hover:text-purple-200 transition-colors cursor-pointer"
-                title={isEn ? 'Audio interrupted by OS/call/Bluetooth — tap to resume' : 'Audio interrumpido por llamada/Bluetooth — toca para reanudar'}
-              >
-                <span className="w-2 h-2 rounded-full bg-[#a855f7] animate-ping shrink-0" />
-                <span className="truncate font-bold">
-                  {audioHealth?.interruptionReason === 'device_disconnected'
-                    ? (isEn ? 'Mic disconnected · Tap' : 'Mic desconectado · Reanudar')
-                    : (isEn ? 'Audio paused · Tap to resume' : 'Audio pausado · Reanudar')}
-                </span>
-              </button>
-            ) : (
-              onOpenAudioSettings && (
+            <div className="w-full max-w-[320px] mt-2 flex items-center justify-between gap-1.5 rounded-full bg-zinc-950/75 border border-black/30 px-2 py-1 text-[10px] font-mono text-zinc-200">
+              {isInterrupted ? (
                 <button
                   type="button"
-                  onClick={onOpenAudioSettings}
-                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#c084fc] transition-colors cursor-pointer"
-                  title={isEn ? 'Select audio interface & hardware settings' : 'Seleccionar placa de audio y ajustes de hardware'}
+                  onClick={onRecoverAudio}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-[#c084fc] hover:text-purple-200 transition-colors cursor-pointer"
+                  title={isEn ? 'Audio interrupted by OS/call/Bluetooth — tap to resume' : 'Audio interrumpido por llamada/Bluetooth — toca para reanudar'}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${audioHealth?.state === 'running' ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
-                  <SlidersHorizontal className="w-3 h-3 text-[#c084fc] shrink-0" />
-                  <span className="truncate">{activeInputLabel || (isEn ? 'Audio Interface' : 'Interfaz de Audio')}</span>
-                  {audioHealth && (
-                    <span className="text-[9px] text-zinc-400 shrink-0">
-                      {(audioHealth.sampleRate / 1000).toFixed(audioHealth.sampleRate % 1000 === 0 ? 0 : 1)}k{bluetoothDetected ? '·BT' : ''}
-                    </span>
-                  )}
+                  <span className="w-2 h-2 rounded-full bg-[#a855f7] animate-ping shrink-0" />
+                  <span className="truncate font-bold">
+                    {audioHealth?.interruptionReason === 'device_disconnected'
+                      ? (isEn ? 'Mic disconnected · Tap' : 'Mic desconectado · Reanudar')
+                      : (isEn ? 'Audio paused · Tap to resume' : 'Audio pausado · Reanudar')}
+                  </span>
                 </button>
-              )
-            )}
-            {!isInterrupted && (
-            <div className="flex items-center gap-1 shrink-0">
-              {onCycleInputChannelMode && (
-                <button
-                  type="button"
-                  disabled={isRecording}
-                  onClick={onCycleInputChannelMode}
-                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold transition-all cursor-pointer disabled:opacity-45 ${
-                    inputChannelMode === 'stereo'
-                      ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
-                      : inputChannelMode === 'ch2'
-                      ? 'bg-[#a855f7]/25 text-purple-200 border border-[#a855f7]/50'
-                      : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
-                  }`}
-                  title={isEn ? 'Input channel: CH1 (Mono) / CH2 (Mono) / Stereo' : 'Canal de entrada: CH1 (Mono) / CH2 (Mono) / Estéreo'}
-                >
-                  {channelLabel}
-                </button>
+              ) : (
+                onOpenAudioSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenAudioSettings}
+                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-[#c084fc] transition-colors cursor-pointer"
+                    title={isEn ? 'Select audio interface & hardware settings' : 'Seleccionar placa de audio y ajustes de hardware'}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${audioHealth?.state === 'running' ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+                    <SlidersHorizontal className="w-3 h-3 text-[#c084fc] shrink-0" />
+                    <span className="truncate">{activeInputLabel || (isEn ? 'Audio Interface' : 'Interfaz de Audio')}</span>
+                    {audioHealth && (
+                      <span className="text-[9px] text-zinc-400 shrink-0">
+                        {(audioHealth.sampleRate / 1000).toFixed(audioHealth.sampleRate % 1000 === 0 ? 0 : 1)}k{bluetoothDetected ? '·BT' : ''}
+                      </span>
+                    )}
+                  </button>
+                )
               )}
-              {onToggleInputPreview && (
-                <button
-                  type="button"
-                  disabled={isRecording}
-                  onClick={onToggleInputPreview}
-                  className={`p-1 rounded-full transition-all cursor-pointer disabled:opacity-45 ${
-                    inputPreviewActive
-                      ? 'bg-emerald-500 text-black'
-                      : 'bg-zinc-800 text-zinc-300 hover:text-white'
-                  }`}
-                  title={
-                    isEn
-                      ? (inputPreviewActive ? 'Stop input level meter' : 'Test input level (Peak/RMS)')
-                      : (inputPreviewActive ? 'Detener medidor de entrada' : 'Probar nivel de entrada (Peak/RMS)')
-                  }
-                >
-                  <Activity className="w-3 h-3" />
-                </button>
+              {!isInterrupted && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {onCycleInputChannelMode && (
+                    <button
+                      type="button"
+                      disabled={isRecording}
+                      onClick={onCycleInputChannelMode}
+                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold transition-all cursor-pointer disabled:opacity-45 ${inputChannelMode === 'stereo'
+                        ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
+                        : inputChannelMode === 'ch2'
+                          ? 'bg-[#a855f7]/25 text-purple-200 border border-[#a855f7]/50'
+                          : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
+                        }`}
+                      title={isEn ? 'Input channel: CH1 (Mono) / CH2 (Mono) / Stereo' : 'Canal de entrada: CH1 (Mono) / CH2 (Mono) / Estéreo'}
+                    >
+                      {channelLabel}
+                    </button>
+                  )}
+                  {onToggleInputPreview && (
+                    <button
+                      type="button"
+                      disabled={isRecording}
+                      onClick={onToggleInputPreview}
+                      className={`p-1 rounded-full transition-all cursor-pointer disabled:opacity-45 ${inputPreviewActive
+                        ? 'bg-emerald-500 text-black'
+                        : 'bg-zinc-800 text-zinc-300 hover:text-white'
+                        }`}
+                      title={
+                        isEn
+                          ? (inputPreviewActive ? 'Stop input level meter' : 'Test input level (Peak/RMS)')
+                          : (inputPreviewActive ? 'Detener medidor de entrada' : 'Probar nivel de entrada (Peak/RMS)')
+                      }
+                    >
+                      <Activity className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-            )}
-          </div>
           );
         })()}
 
@@ -866,11 +868,10 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
           <div className="w-full max-w-[310px] mt-1.5 flex flex-col items-center gap-0.5 animate-in fade-in duration-200">
             <div className="relative w-full h-1.5 rounded-full overflow-hidden bg-white/10 border border-[#a855f7]/25">
               <div
-                className={`absolute inset-y-0 left-0 transition-all duration-75 ${
-                  isSaturated
-                    ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]'
-                    : 'bg-gradient-to-r from-[#a855f7] to-[#fbbf24]'
-                }`}
+                className={`absolute inset-y-0 left-0 transition-all duration-75 ${isSaturated
+                  ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]'
+                  : 'bg-gradient-to-r from-[#a855f7] to-[#fbbf24]'
+                  }`}
                 style={{ width: `${Math.min(100, Math.max(2, micLevel * 100))}%` }}
               />
               <div
@@ -893,21 +894,26 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         )}
       </div>
 
-      {/* 6. Beat Volume Slider */}
+      {/* 6. Beat Volume Slider (Ableton-style logarithmic dB taper, double-click = 0.0 dB) */}
       <div className="w-full flex items-center gap-2 px-3 mt-3 pt-2 border-t border-[#a855f7]/20">
         <Volume2 className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
         <input
           type="range"
           min="0"
-          max="1.5"
-          step="0.02"
-          value={beatVolume}
-          onChange={(e) => onChangeBeatVolume(parseFloat(e.target.value))}
+          max="1"
+          step="0.005"
+          value={gainToFaderPosition(beatVolume)}
+          onChange={(e) => onChangeBeatVolume(faderPositionToGain(parseFloat(e.target.value)))}
+          onDoubleClick={() => onChangeBeatVolume(1.0)}
           className="w-full accent-[#a855f7] cursor-pointer h-1.5 bg-white/15 rounded-lg appearance-none"
-          title={t.player.beatVolume}
+          title={`${t.player.beatVolume}: ${formatGainDb(beatVolume)} (doble clic = 0.0 dB)`}
         />
-        <span className="text-[10px] font-mono text-white/70 font-bold w-8 text-right tabular-nums">
-          {Math.round(beatVolume * 100)}%
+        <span
+          onDoubleClick={() => onChangeBeatVolume(1.0)}
+          className="text-[10px] font-mono text-white/70 font-bold min-w-[44px] text-right tabular-nums cursor-pointer"
+          title="Doble clic para 0.0 dB"
+        >
+          {formatGainDb(beatVolume)}
         </span>
       </div>
     </div>

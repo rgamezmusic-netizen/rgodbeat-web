@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { VocalTrack, VocalTrackId } from '@/lib/studio/types/audio';
 import { getVocalPresetById } from '@/lib/studio/audio/vocalPresets';
+import {
+  faderPositionToGain,
+  formatGainDb,
+  gainToFaderPosition,
+} from '@/lib/studio/audio/faderCurve';
 
 interface VocalTrackDropdownProps {
   tracks: VocalTrack[];
@@ -232,15 +237,22 @@ export const VocalTrackDropdown: React.FC<VocalTrackDropdownProps> = ({
             <input
               type="range"
               min="0"
-              max="1.5"
-              step="0.02"
-              value={currentTrack.volume}
-              onChange={(e) => onChangeVolume(currentTrack.id, parseFloat(e.target.value))}
+              max="1"
+              step="0.005"
+              value={gainToFaderPosition(currentTrack.volume)}
+              onChange={(e) =>
+                onChangeVolume(currentTrack.id, faderPositionToGain(parseFloat(e.target.value)))
+              }
+              onDoubleClick={() => onChangeVolume(currentTrack.id, 1.0)}
               className="w-full accent-[#a855f7] cursor-pointer h-1 bg-zinc-800 rounded-lg appearance-none"
-              title={`Volumen de ${currentTrack.name}`}
+              title={`Volumen de ${currentTrack.name}: ${formatGainDb(currentTrack.volume)} (doble clic = 0.0 dB)`}
             />
-            <span className="text-[10px] font-mono text-zinc-400 w-8 text-right tabular-nums">
-              {Math.round(currentTrack.volume * 100)}%
+            <span
+              onDoubleClick={() => onChangeVolume(currentTrack.id, 1.0)}
+              className="text-[10px] font-mono text-zinc-400 min-w-[44px] text-right tabular-nums cursor-pointer"
+              title="Doble clic para 0.0 dB"
+            >
+              {formatGainDb(currentTrack.volume)}
             </span>
           </div>
 

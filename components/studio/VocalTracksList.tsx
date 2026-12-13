@@ -1,6 +1,11 @@
 import React from 'react';
 import { Mic, Square, Sliders, Trash2, Plus } from 'lucide-react';
 import { VocalTrack, VocalTrackId } from '@/lib/studio/types/audio';
+import {
+  faderPositionToGain,
+  formatGainDb,
+  gainToFaderPosition,
+} from '@/lib/studio/audio/faderCurve';
 
 interface VocalTracksListProps {
   tracks: VocalTrack[];
@@ -239,20 +244,27 @@ export const VocalTracksList: React.FC<VocalTracksListProps> = ({
                   </button>
                 </div>
 
-                {/* Volume Mini Slider */}
-                <div className="flex-1 flex items-center gap-2 max-w-[130px]">
+                {/* Volume Mini Slider (Ableton-style logarithmic dB taper) */}
+                <div className="flex-1 flex items-center gap-2 max-w-[148px]">
                   <input
                     type="range"
                     min="0"
-                    max="1.5"
-                    step="0.05"
-                    value={track.volume}
-                    onChange={(e) => onChangeVolume(track.id, parseFloat(e.target.value))}
+                    max="1"
+                    step="0.005"
+                    value={gainToFaderPosition(track.volume)}
+                    onChange={(e) =>
+                      onChangeVolume(track.id, faderPositionToGain(parseFloat(e.target.value)))
+                    }
+                    onDoubleClick={() => onChangeVolume(track.id, 1.0)}
                     className="w-full h-1"
-                    title={`Volumen: ${Math.round(track.volume * 100)}%`}
+                    title={`Volumen: ${formatGainDb(track.volume)} (doble clic = 0.0 dB)`}
                   />
-                  <span className="text-[10px] font-mono text-zinc-500 w-7 text-right tabular-nums">
-                    {Math.round(track.volume * 100)}%
+                  <span
+                    onDoubleClick={() => onChangeVolume(track.id, 1.0)}
+                    className="text-[10px] font-mono text-zinc-400 min-w-[42px] text-right tabular-nums cursor-pointer"
+                    title="Doble clic para 0.0 dB"
+                  >
+                    {formatGainDb(track.volume)}
                   </span>
                 </div>
 

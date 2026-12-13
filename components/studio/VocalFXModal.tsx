@@ -12,7 +12,7 @@ import {
   VocalPresetId,
   VocalTrack,
 } from '@/lib/studio/types/audio';
-import { applyVocalPreset } from '@/lib/studio/audio/vocalPresets';
+import { applyVocalPreset, resetVocalFXToNatural } from '@/lib/studio/audio/vocalPresets';
 import {
   MAIN_SCALES,
   NOTE_NAMES,
@@ -152,6 +152,7 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
             onSelectPreset={(presetId: VocalPresetId) =>
               onChangeFX(applyVocalPreset(fx, presetId))
             }
+            onResetNatural={() => onChangeFX(resetVocalFXToNatural(fx))}
           />
 
           {/* SECTION 1: VOCAL PITCH TUNE (AUTOTUNE) */}
@@ -412,7 +413,7 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
             </div>
           </div>
 
-          {/* SECTION 3: COMPRESSOR & SATURATION */}
+          {/* SECTION 3: COMPRESSOR, DE-ESSER & SATURATION */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Compressor */}
             <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
@@ -424,7 +425,7 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
                   {Math.round(fx.comp.amount * 100)}%
                 </span>
               </div>
-              <p className="text-[10px] text-zinc-400 mb-2">Control dinámico vocal</p>
+              <p className="text-[10px] text-zinc-400 mb-2">Control dinámico vocal (0% = natural)</p>
               <input
                 type="range"
                 min="0"
@@ -449,7 +450,7 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
                   {Math.round(fx.saturation.amount * 100)}%
                 </span>
               </div>
-              <p className="text-[10px] text-zinc-400 mb-2">Calidez y armónicos de cinta</p>
+              <p className="text-[10px] text-zinc-400 mb-2">Calidez analógica suave (0% = limpio)</p>
               <input
                 type="range"
                 min="0"
@@ -465,11 +466,77 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
             </div>
           </div>
 
+          {/* SECTION 3B: DEDICATED DYNAMIC DE-ESSER */}
+          <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
+                5. DE-ESSER (CONTROL DE &quot;S&quot;)
+              </span>
+              <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                {Math.round((fx.deEsser?.amount ?? 0) * 100) === 0
+                  ? 'OFF'
+                  : `${Math.round((fx.deEsser?.amount ?? 0) * 100)}%`}
+              </span>
+            </div>
+            <p className="text-[10px] text-zinc-400 mb-2">
+              Suaviza sibilancias (&quot;S&quot;, &quot;SH&quot;, &quot;T&quot;) dinámicamente sin apagar el brillo de la voz.
+            </p>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.02"
+              value={fx.deEsser?.amount ?? 0}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                updateFX((prev) => ({
+                  ...prev,
+                  deEsser: {
+                    amount: val,
+                    frequency: prev.deEsser?.frequency ?? 6500,
+                  },
+                }));
+              }}
+              className="w-full"
+            />
+            <div className="flex items-center justify-between mt-2.5 gap-1.5">
+              <span className="text-[10px] font-mono text-zinc-400">Frecuencia:</span>
+              <div className="flex items-center gap-1.5">
+                {[5500, 6500, 7500].map((freq) => {
+                  const activeFreq = fx.deEsser?.frequency ?? 6500;
+                  const isSelected = Math.abs(activeFreq - freq) < 300;
+                  return (
+                    <button
+                      key={freq}
+                      type="button"
+                      onClick={() =>
+                        updateFX((prev) => ({
+                          ...prev,
+                          deEsser: {
+                            amount: prev.deEsser?.amount ?? 0,
+                            frequency: freq,
+                          },
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
+                        isSelected
+                          ? 'bg-[#a855f7] text-white'
+                          : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {(freq / 1000).toFixed(1)} kHz
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* SECTION 4: DELAY (TEMPO SYNCED) */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
-                5. DELAY A TIEMPO ({bpm} BPM)
+                6. DELAY A TIEMPO ({bpm} BPM)
               </span>
               <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
                 Mix {Math.round(fx.delay.mix * 100)}%
@@ -513,11 +580,11 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
             )}
           </div>
 
-          {/* SECTION 5: REVERB */}
+          {/* SECTION 5: REVERB WITH HPF / LPF EQ */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
-                6. REVERBERACIÓN
+                7. REVERBERACIÓN
               </span>
               <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
                 Mix {Math.round(fx.reverb.mix * 100)}%
@@ -557,6 +624,57 @@ export const VocalFXModal: React.FC<VocalFXModalProps> = ({
               }}
               className="w-full"
             />
+
+            {/* Reverb Abbey-Road EQ: High-Pass & Low-Pass Filters */}
+            <div className="grid grid-cols-2 gap-3 mt-3 pt-2.5 border-t border-zinc-800/80">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-mono text-zinc-400 uppercase">Pasa-Alto (HPF)</span>
+                  <span className="text-[10px] font-mono text-[#c084fc] tabular-nums">
+                    {Math.round(fx.reverb.lowCutFreq ?? 280)} Hz
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="80"
+                  max="1000"
+                  step="10"
+                  value={fx.reverb.lowCutFreq ?? 280}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    updateFX((prev) => ({
+                      ...prev,
+                      reverb: { ...prev.reverb, lowCutFreq: val },
+                    }));
+                  }}
+                  className="w-full"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-mono text-zinc-400 uppercase">Pasa-Bajo (LPF)</span>
+                  <span className="text-[10px] font-mono text-[#c084fc] tabular-nums">
+                    {((fx.reverb.highCutFreq ?? 5500) / 1000).toFixed(1)} kHz
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="1500"
+                  max="14000"
+                  step="100"
+                  value={fx.reverb.highCutFreq ?? 5500}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    updateFX((prev) => ({
+                      ...prev,
+                      reverb: { ...prev.reverb, highCutFreq: val },
+                    }));
+                  }}
+                  className="w-full"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Spatial Stereo Panning (L / C / R) */}
