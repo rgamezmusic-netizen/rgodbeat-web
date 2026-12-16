@@ -1,6 +1,6 @@
 import type { RgStickerStyle } from './types';
 
-export const MAX_INPUT_PHOTO_BYTES = 8 * 1024 * 1024; // 8 MB max raw upload from phone
+export const MAX_INPUT_PHOTO_BYTES = 30 * 1024 * 1024; // Accept large phone photos (up to 30 MB) & auto-compress to <96 KB
 export const MAX_STICKER_OUTPUT_BYTES = 96 * 1024; // 96 KB ultra-light compressed sticker limit (~12-25 KB typical)
 export const STICKER_CANVAS_SIZE = 256; // Compact 256x256 Retina-sharp collectible sticker
 export const ALLOWED_INPUT_MIME = new Set([
@@ -25,7 +25,7 @@ export function validatePhotoFile(file: File): string | null {
     return 'Formato no soportado. Usa JPG, PNG o WebP.';
   }
   if (file.size <= 0 || file.size > MAX_INPUT_PHOTO_BYTES) {
-    return 'La foto debe pesar menos de 8 MB.';
+    return 'La foto debe pesar menos de 30 MB.';
   }
   return null;
 }
@@ -272,7 +272,7 @@ export async function renderPhotoToSticker(
       ctx.restore();
     }
 
-    // 3. Compress to ultra-light WebP (fallback PNG) within strict 96 KB budget (~12-25 KB typical)
+    // 3. Adaptive auto-compression to ultra-light WebP (fallback PNG) within strict 96 KB budget
     const toBlob = (mime: 'image/webp' | 'image/png', quality?: number) =>
       new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, quality));
 
@@ -281,12 +281,16 @@ export async function renderPhotoToSticker(
     if (!blob || blob.type !== 'image/webp') {
       blob = await toBlob('image/png');
       mimeType = 'image/png';
-    } else if (blob.size > MAX_STICKER_OUTPUT_BYTES) {
-      blob = await toBlob('image/webp', 0.56);
+    } else {
+      for (const q of [0.56, 0.42, 0.3]) {
+        if (blob.size <= MAX_STICKER_OUTPUT_BYTES) break;
+        const smaller = await toBlob('image/webp', q);
+        if (smaller) blob = smaller;
+      }
     }
     if (!blob) throw new Error('No se pudo comprimir el sticker.');
     if (blob.size > MAX_STICKER_OUTPUT_BYTES) {
-      throw new Error('El sticker superó el tamaño máximo permitido (96 KB).');
+      throw new Error('No se pudo reducir el sticker por debajo de 96 KB.');
     }
 
     const previewUrl = URL.createObjectURL(blob);

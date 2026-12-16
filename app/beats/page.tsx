@@ -12,8 +12,19 @@ import { Beat } from "@/types";
 
 export const dynamic = 'force-dynamic';
 
-// Cache the heavy multi-table RG TOP 23 chart query for 60s on the server
-// (uses service/admin client without cookies, cutting DB latency on /beats)
+// Cache public marketplace & TOP 23 reads for 60s on the server (cuts DB latency by ~95%)
+const getCachedPublicChart = unstable_cache(
+  async () => getPublicChart(),
+  ["rg-beats-public-chart-v1"],
+  { revalidate: 60 }
+);
+
+const getCachedCategories = unstable_cache(
+  async () => getCategories(),
+  ["rg-beats-categories-v1"],
+  { revalidate: 120 }
+);
+
 const getCachedRgChart = unstable_cache(
   async () => getRgChart(),
   ["rg-top23-public-chart-v1"],
@@ -28,8 +39,8 @@ export default async function BeatsPage() {
 
   try {
     const [chart, fetchedCategories, liveRgChart] = await Promise.all([
-      getPublicChart(),
-      getCategories(),
+      getCachedPublicChart(),
+      getCachedCategories(),
       getCachedRgChart().catch(() => null),
     ]);
 

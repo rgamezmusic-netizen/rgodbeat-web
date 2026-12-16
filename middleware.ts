@@ -15,11 +15,22 @@ export async function middleware(request: NextRequest) {
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const pathname = request.nextUrl.pathname;
 
+  const isProtectedPath =
+    pathname === "/admin" || pathname.startsWith("/admin/") ||
+    pathname === "/account" || pathname.startsWith("/account/") ||
+    pathname === "/park" || pathname.startsWith("/park/");
+
+  // Fast path: skip the ~250ms Supabase Auth round-trip on public pages when the visitor has no auth cookie.
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+
+  if (!isProtectedPath && !hasAuthCookie) {
+    return supabaseResponse;
+  }
+
   if (!supabaseUrl || !supabaseKey) {
-    const protectedPath = pathname === "/admin" || pathname.startsWith("/admin/")
-      || pathname === "/account" || pathname.startsWith("/account/")
-      || pathname === "/park" || pathname.startsWith("/park/");
-    if (protectedPath) {
+    if (isProtectedPath) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
       loginUrl.searchParams.set("redirect", pathname);

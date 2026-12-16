@@ -146,10 +146,6 @@ export function NewBeatForm({ categories, licenseTypes }: NewBeatFormProps) {
       }
     }
 
-    if (coverState.file && coverState.file.size > 52428800) {
-      setFormError(`La portada seleccionada (${(coverState.file.size / (1024 * 1024)).toFixed(1)} MB) supera el límite de 50 MB. Por favor optimízala en JPG/WebP.`);
-      return;
-    }
     if (previewState.file && previewState.file.size > 52428800) {
       setFormError(`El audio MP3 (${(previewState.file.size / (1024 * 1024)).toFixed(1)} MB) supera el límite de 50 MB. Por favor comprímelo a MP3 estándar.`);
       return;
@@ -206,13 +202,17 @@ export function NewBeatForm({ categories, licenseTypes }: NewBeatFormProps) {
           coverPath = uploadUrlsRes.cover.path;
 
           if (uploadUrlsRes.coverOriginal) {
-            setUploadProgressStatus("Step 1/3: Archiving original high-res cover in private storage...");
-            await uploadFileToSignedUrl(
-              uploadUrlsRes.coverOriginal.signedUrl,
-              coverState.file,
-              coverState.file.type || "image/jpeg",
-              (pct) => setUploadPercent(12 + Math.round(pct * 0.08)) // 12-20%
-            );
+            try {
+              setUploadProgressStatus("Step 1/3: Archiving original high-res cover in private storage...");
+              await uploadFileToSignedUrl(
+                uploadUrlsRes.coverOriginal.signedUrl,
+                coverState.file,
+                coverState.file.type || "image/jpeg",
+                (pct) => setUploadPercent(12 + Math.round(pct * 0.08)) // 12-20%
+              );
+            } catch (archiveErr) {
+              console.warn("[NewBeatForm] Optional original cover archive skipped:", archiveErr);
+            }
           }
         }
 

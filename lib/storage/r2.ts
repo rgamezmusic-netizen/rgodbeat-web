@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  HeadBucketCommand,
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -31,6 +32,29 @@ export function isR2Configured(): boolean {
 
 export function isR2PublicConfigured(): boolean {
   return isR2Configured() && Boolean(R2_PUBLIC_URL);
+}
+
+const bucketAccessCache = new Map<string, { ok: boolean; checkedAt: number }>();
+
+/**
+ * Verifies whether the active R2 API token actually has access to a given bucket
+ * (cached for 5 minutes) so callers fall back cleanly instead of hitting 403 AccessDenied.
+ */
+export async function canAccessR2Bucket(bucket: string): Promise<boolean> {
+  const cached = bucketAccessCache.get(bucket);
+  if (cached && Date.now() - cached.checkedAt < 5 * 60_000) {
+    return cached.ok;
+  }
+  const client = getR2Client();
+  if (!client) return false;
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: bucket }));
+    bucketAccessCache.set(bucket, { ok: true, checkedAt: Date.now() });
+    return true;
+  } catch {
+    bucketAccessCache.set(bucket, { ok: false, checkedAt: Date.now() });
+    return false;
+  }
 }
 
 let s3ClientInstance: S3Client | null = null;

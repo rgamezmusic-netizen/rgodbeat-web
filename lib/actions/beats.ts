@@ -15,6 +15,7 @@ import {
 } from "@/lib/storage/private";
 import {
   R2_PUBLIC_BUCKET_NAME,
+  canAccessR2Bucket,
   getR2SignedUploadUrl,
   isR2Configured,
   isR2PublicConfigured,
@@ -115,7 +116,8 @@ export async function getBeatUploadUrlsAction(params: {
   let preview: UploadUrlTarget | undefined;
   let wav: UploadUrlTarget | undefined;
 
-  const useR2Public = isR2PublicConfigured();
+  const useR2Public =
+    isR2PublicConfigured() && (await canAccessR2Bucket(R2_PUBLIC_BUCKET_NAME));
   const useR2Private = isR2Configured();
 
   try {

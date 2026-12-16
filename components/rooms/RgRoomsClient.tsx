@@ -26,6 +26,7 @@ import {
   Sparkles,
   Sticker,
   Trash2,
+  Tv,
   Upload,
   Users,
   X,
@@ -129,6 +130,7 @@ export function RgRoomsClient({
   const [error, setError] = useState<string | null>(null);
   const [showStickerModal, setShowStickerModal] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedObs, setCopiedObs] = useState(false);
   const [typingArtist, setTypingArtist] = useState<string | null>(null);
   const [floatingReactions, setFloatingReactions] = useState<
     Array<{ id: string; emoji: string; leftPct: number }>
@@ -539,6 +541,18 @@ export function RgRoomsClient({
       await navigator.clipboard.writeText(url);
       setCopiedInvite(true);
       setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyObsLink = async () => {
+    if (!room?.id) return;
+    try {
+      const url = `${window.location.origin}/rooms/overlay/${room.id}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedObs(true);
+      setTimeout(() => setCopiedObs(false), 2200);
     } catch {
       // ignore clipboard errors
     }
@@ -1400,6 +1414,19 @@ export function RgRoomsClient({
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Music2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyObsLink()}
+            title="Copiar link para OBS (fondo transparente)"
+            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
+          >
+            {copiedObs ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Tv className="w-3.5 h-3.5" />
             )}
           </button>
 
