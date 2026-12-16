@@ -47,6 +47,15 @@ export interface RgStickerMeta {
   vipTierRequired?: string | null;
 }
 
+export interface RgActiveRoomSummary {
+  id: string;
+  room_number: number;
+  room_size: number;
+  custom_name: string | null;
+  current_count: number;
+  status: RgRoomStatus;
+}
+
 export interface RgRoom {
   id: string;
   room_number?: number;

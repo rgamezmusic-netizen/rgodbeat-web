@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { readGuestSession } from '@/lib/rooms/guestSession';
 import { deleteFromR2, R2_PUBLIC_BUCKET_NAME } from '@/lib/storage/r2';
 
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
+  const guest = !user ? await readGuestSession() : null;
+
+  if (!user && !guest) {
     return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
   }
 
@@ -22,11 +25,17 @@ export async function POST(req: NextRequest) {
     // Allow leaving active room without body
   }
 
+  const db = user ? supabase : createAdminClient();
+  const rpcArgs: Record<string, unknown> = { p_room_id: roomId };
+  if (!user && guest) {
+    rpcArgs.p_actor_id = guest.guestId;
+  }
+
   const { data, error } = await (
-    supabase as unknown as {
+    db as unknown as {
       rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }>;
     }
-  ).rpc('rg_rooms_leave', { p_room_id: roomId });
+  ).rpc('rg_rooms_leave', rpcArgs);
 
   if (error) {
     return NextResponse.json({ error: error.message || 'No se pudo salir de la sala.' }, { status: 500 });

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { ListObjectsV2Command, DeleteObjectCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { readGuestSession } from '@/lib/rooms/guestSession';
 import { checkRoomRateLimit } from '@/lib/rooms/moderation';
 import {
   deleteFromR2,
@@ -351,7 +353,8 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  const guest = !user ? await readGuestSession() : null;
+  if (!user && !guest) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
 
   const roomId = req.nextUrl.searchParams.get('roomId') || '';
   const ownerId = req.nextUrl.searchParams.get('ownerId') || '';
@@ -375,13 +378,15 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Only active members of this exact room may stream the track
+  // Only active members of this exact room (registered or guest) may listen to the live track
+  const actorId = user ? user.id : guest!.guestId;
+  const db = user ? supabase : createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: member } = await (supabase as any)
+  const { data: member } = await (db as any)
     .from('rg_room_members')
     .select('id')
     .eq('room_id', roomId)
-    .eq('user_id', user.id)
+    .eq('user_id', actorId)
     .is('left_at', null)
     .maybeSingle();
 

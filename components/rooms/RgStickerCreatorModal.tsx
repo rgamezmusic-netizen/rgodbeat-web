@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Crown, ImagePlus, Loader2, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Bookmark, Crown, ImagePlus, Loader2, Plus, Send, Sparkles, Trash2, X } from 'lucide-react';
 import {
   FREE_SAVED_STICKER_LIMIT,
   RG_STICKER_STYLES,
+  type RgRoomMessage,
   type RgStickerStyle,
   type RgUserSticker,
 } from '@/lib/rooms/types';
@@ -18,7 +19,7 @@ interface RgStickerCreatorModalProps {
   roomId: string;
   isVip?: boolean;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (message?: RgRoomMessage) => void;
 }
 
 export function RgStickerCreatorModal({
@@ -141,7 +142,7 @@ export function RgStickerCreatorModal({
       if (!res.ok) {
         throw new Error(data?.error || 'No se pudo enviar el sticker.');
       }
-      onSent();
+      onSent(data?.message);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error enviando el sticker.');
@@ -193,7 +194,7 @@ export function RgStickerCreatorModal({
       if (!res.ok) {
         throw new Error(data?.error || 'No se pudo enviar el sticker.');
       }
-      onSent();
+      onSent(data?.message);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error enviando el sticker.');
@@ -222,25 +223,28 @@ export function RgStickerCreatorModal({
             <button
               type="button"
               onClick={() => setTab('tray')}
-              className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer ${
+              aria-label="Stickers guardados"
+              className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                 tab === 'tray'
                   ? 'bg-[#a855f7] text-white'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
-              Míos ({savedStickers.length}/{trayLimit})
+              <Bookmark className="w-3.5 h-3.5" />
+              <span>{savedStickers.length}/{trayLimit}</span>
             </button>
             <button
               type="button"
               onClick={() => setTab('create')}
-              className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+              aria-label="Nuevo sticker"
+              className={`px-3 py-1.5 rounded-full text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
                 tab === 'create'
                   ? 'bg-[#a855f7] text-white'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
-              <Plus className="w-3 h-3" />
-              <span>Crear</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nuevo</span>
             </button>
           </div>
 
@@ -265,14 +269,14 @@ export function RgStickerCreatorModal({
               <div className="py-10 text-center space-y-3">
                 <Sparkles className="w-6 h-6 text-[#c084fc] mx-auto opacity-75" />
                 <p className="text-xs text-zinc-400">
-                  Tus stickers guardados aparecen aquí para reenviar en 1 toque.
+                  Sin stickers guardados
                 </p>
                 <button
                   type="button"
                   onClick={() => setTab('create')}
                   className="px-4 py-2 rounded-full bg-[#a855f7]/20 border border-[#a855f7]/50 text-xs font-mono font-bold text-[#c084fc] hover:text-white cursor-pointer"
                 >
-                  + Crear primer sticker
+                  + Crear sticker
                 </button>
               </div>
             ) : (
@@ -355,7 +359,7 @@ export function RgStickerCreatorModal({
                   <div className="mt-2.5 flex items-center gap-2 text-[10px] font-mono text-zinc-500">
                     <span>{Math.max(1, Math.round(rendered.byteSize / 1024))} KB</span>
                     <span>·</span>
-                    <span>{trayFull ? 'Solo chat (48h)' : 'Se guarda en Míos'}</span>
+                    <span>{trayFull ? 'Temporal' : 'Guardado'}</span>
                     <span>·</span>
                     <button
                       type="button"
@@ -427,7 +431,7 @@ export function RgStickerCreatorModal({
 
             {trayFull && (
               <p className="text-[11px] font-mono text-[#fbbf24]/90 text-center">
-                Colección llena ({trayLimit}/{trayLimit}). Borra uno en &quot;Míos&quot; para guardar más{isVip ? '' : ' o sube a VIP (30)'}.
+                Límite alcanzado ({trayLimit}/{trayLimit}) · Borra uno{isVip ? '' : ' o activa VIP (30)'}
               </p>
             )}
 

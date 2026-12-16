@@ -1,8 +1,8 @@
 import React from 'react';
-import { redirect } from 'next/navigation';
 import { Navbar } from '@/components/layout';
 import { getCurrentUser } from '@/lib/auth/server';
 import { resolveRoomIdentity } from '@/lib/rooms/serverIdentity';
+import { readGuestSession } from '@/lib/rooms/guestSession';
 import { getPublishedBeats } from '@/lib/data/beats';
 import type { RgRoomBeatItem } from '@/lib/rooms/types';
 import { RgRoomsClient } from '@/components/rooms/RgRoomsClient';
@@ -11,19 +11,17 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'La Plaza · RG Rooms | RGodBeat',
-  description: 'La Plaza de RGodBeat: salas en vivo para compartir música, samples efímeros y RG Stickers.',
+  description: 'La Plaza de RGodBeat: entra con tu nombre, comparte música y chatea en vivo.',
 };
 
 export default async function RoomsPage() {
-  const user = await getCurrentUser();
-  if (!user) {
-    redirect('/login?redirect=%2Frooms');
-  }
-
-  const [identity, publishedBeats] = await Promise.all([
-    resolveRoomIdentity(user),
+  const [user, guest, publishedBeats] = await Promise.all([
+    getCurrentUser(),
+    readGuestSession(),
     getPublishedBeats().catch(() => []),
   ]);
+
+  const identity = user ? await resolveRoomIdentity(user) : null;
 
   const beats: RgRoomBeatItem[] = publishedBeats
     .filter((b) => Boolean(b.previewAudioUrl))
@@ -43,10 +41,11 @@ export default async function RoomsPage() {
       <Navbar />
       <main className="flex-1 pt-20 sm:pt-24">
         <RgRoomsClient
-          currentUserId={identity.userId}
-          initialArtistName={identity.artistName}
-          initialAvatarUrl={identity.avatarUrl}
-          initialIsVip={identity.isVip}
+          currentUserId={identity?.userId || guest?.guestId || ''}
+          initialArtistName={identity?.artistName || guest?.artistName || ''}
+          initialAvatarUrl={identity?.avatarUrl || null}
+          initialIsVip={Boolean(identity?.isVip)}
+          initialIsGuest={!identity}
           beats={beats}
         />
       </main>

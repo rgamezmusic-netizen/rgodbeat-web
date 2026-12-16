@@ -18,8 +18,7 @@ export async function middleware(request: NextRequest) {
   if (!supabaseUrl || !supabaseKey) {
     const protectedPath = pathname === "/admin" || pathname.startsWith("/admin/")
       || pathname === "/account" || pathname.startsWith("/account/")
-      || pathname === "/park" || pathname.startsWith("/park/")
-      || pathname === "/rooms" || pathname.startsWith("/rooms/");
+      || pathname === "/park" || pathname.startsWith("/park/");
     if (protectedPath) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
@@ -58,11 +57,9 @@ export async function middleware(request: NextRequest) {
     // their server/API guards still require a verified user.
   }
 
-  // Protect /park and /rooms (La Plaza) with the same artist login as /account.
-  if (
-    pathname === "/park" || pathname.startsWith("/park/") ||
-    pathname === "/rooms" || pathname.startsWith("/rooms/")
-  ) {
+  // Protect every route in The Park with the same artist login as /account.
+  // (/rooms — La Plaza — allows frictionless guest entry with a name; uploads still require an account.)
+  if (pathname === "/park" || pathname.startsWith("/park/")) {
     if (!user) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/login";

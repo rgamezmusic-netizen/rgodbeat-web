@@ -78,11 +78,11 @@ CREATE INDEX IF NOT EXISTS idx_rg_rooms_matchmaking
 CREATE INDEX IF NOT EXISTS idx_rg_rooms_expires
   ON public.rg_rooms (expires_at);
 
--- 2. Active & Recent Room Memberships (prevents duplicate active sessions)
+-- 2. Active & Recent Room Memberships (supports both authenticated artists & ephemeral guests)
 CREATE TABLE IF NOT EXISTS public.rg_room_members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   room_id uuid NOT NULL REFERENCES public.rg_rooms(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
   artist_name text NOT NULL CHECK (char_length(artist_name) BETWEEN 1 AND 80),
   artist_slug text,
   avatar_url text,
@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS public.rg_room_members (
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   left_at timestamptz
 );
+
+ALTER TABLE public.rg_room_members DROP CONSTRAINT IF EXISTS rg_room_members_user_id_fkey;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rg_room_members_active_user
   ON public.rg_room_members (user_id)
@@ -129,11 +131,11 @@ CREATE INDEX IF NOT EXISTS idx_rg_room_stickers_expires
 CREATE INDEX IF NOT EXISTS idx_rg_room_stickers_room
   ON public.rg_room_stickers (room_id, created_at DESC);
 
--- 4. Temporary Room Chat Messages (48-hour retention)
+-- 4. Temporary Room Chat Messages (48-hour retention, rolling 40-message window)
 CREATE TABLE IF NOT EXISTS public.rg_room_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   room_id uuid NOT NULL REFERENCES public.rg_rooms(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
   artist_name text NOT NULL CHECK (char_length(artist_name) BETWEEN 1 AND 80),
   artist_slug text,
   avatar_url text,
@@ -147,6 +149,8 @@ CREATE TABLE IF NOT EXISTS public.rg_room_messages (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL DEFAULT (now() + interval '48 hours')
 );
+
+ALTER TABLE public.rg_room_messages DROP CONSTRAINT IF EXISTS rg_room_messages_user_id_fkey;
 
 CREATE INDEX IF NOT EXISTS idx_rg_room_messages_room_time
   ON public.rg_room_messages (room_id, created_at DESC);
@@ -248,7 +252,8 @@ CREATE OR REPLACE FUNCTION public.rg_rooms_join_matchmaking(
   p_room_size smallint,
   p_artist_name text,
   p_artist_slug text DEFAULT NULL,
-  p_avatar_url text DEFAULT NULL
+  p_avatar_url text DEFAULT NULL,
+  p_actor_id uuid DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -256,7 +261,9 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid uuid := auth.uid();
+  v_auth_uid uuid := auth.uid();
+  v_uid uuid := coalesce(v_auth_uid, p_actor_id);
+  v_is_registered boolean := v_auth_uid IS NOT NULL;
   v_clean_name text;
   v_existing_member record;
   v_room record;
@@ -362,21 +369,32 @@ BEGIN
 
   IF NOT FOUND THEN
     INSERT INTO public.rg_rooms (room_size, status, current_count, created_by, creator_name, expires_at)
-    VALUES (p_room_size, 'open', 0, v_uid, v_clean_name, now() + interval '48 hours')
+    VALUES (
+      p_room_size,
+      'open',
+      0,
+      CASE WHEN v_is_registered THEN v_uid ELSE NULL END,
+      v_clean_name,
+      now() + interval '48 hours'
+    )
     RETURNING * INTO v_room;
 
-    INSERT INTO public.rg_room_user_stats (user_id, rooms_created, rooms_joined, last_active_at)
-    VALUES (v_uid, 1, 1, now())
-    ON CONFLICT (user_id) DO UPDATE
-    SET rooms_created = public.rg_room_user_stats.rooms_created + 1,
-        rooms_joined = public.rg_room_user_stats.rooms_joined + 1,
-        last_active_at = now();
+    IF v_is_registered THEN
+      INSERT INTO public.rg_room_user_stats (user_id, rooms_created, rooms_joined, last_active_at)
+      VALUES (v_uid, 1, 1, now())
+      ON CONFLICT (user_id) DO UPDATE
+      SET rooms_created = public.rg_room_user_stats.rooms_created + 1,
+          rooms_joined = public.rg_room_user_stats.rooms_joined + 1,
+          last_active_at = now();
+    END IF;
   ELSE
-    INSERT INTO public.rg_room_user_stats (user_id, rooms_created, rooms_joined, last_active_at)
-    VALUES (v_uid, 0, 1, now())
-    ON CONFLICT (user_id) DO UPDATE
-    SET rooms_joined = public.rg_room_user_stats.rooms_joined + 1,
-        last_active_at = now();
+    IF v_is_registered THEN
+      INSERT INTO public.rg_room_user_stats (user_id, rooms_created, rooms_joined, last_active_at)
+      VALUES (v_uid, 0, 1, now())
+      ON CONFLICT (user_id) DO UPDATE
+      SET rooms_joined = public.rg_room_user_stats.rooms_joined + 1,
+          last_active_at = now();
+    END IF;
   END IF;
 
   INSERT INTO public.rg_room_members (room_id, user_id, artist_name, artist_slug, avatar_url)
@@ -416,16 +434,161 @@ END;
 $$;
 
 -- ============================================================================
--- ATOMIC LEAVE RPC: rg_rooms_leave
+-- ATOMIC JOIN EXISTING / RANDOM ROOM RPC: rg_rooms_join_existing
+-- Joins a specific open room (p_room_id) OR a random active open room (p_room_id IS NULL).
+-- NEVER creates a new room. Returns { found: false } if no open rooms exist.
 -- ============================================================================
-CREATE OR REPLACE FUNCTION public.rg_rooms_leave(p_room_id uuid DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.rg_rooms_join_existing(
+  p_room_id uuid DEFAULT NULL,
+  p_artist_name text DEFAULT 'Invitado',
+  p_artist_slug text DEFAULT NULL,
+  p_avatar_url text DEFAULT NULL,
+  p_actor_id uuid DEFAULT NULL
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_uid uuid := auth.uid();
+  v_auth_uid uuid := auth.uid();
+  v_uid uuid := coalesce(v_auth_uid, p_actor_id);
+  v_is_registered boolean := v_auth_uid IS NOT NULL;
+  v_clean_name text;
+  v_existing_member record;
+  v_room record;
+  v_new_count integer;
+  v_members jsonb;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'AUTHENTICATION_REQUIRED';
+  END IF;
+
+  v_clean_name := left(btrim(coalesce(p_artist_name, '')), 80);
+  IF char_length(v_clean_name) = 0 THEN
+    v_clean_name := 'RG Artist';
+  END IF;
+
+  -- Close expired rooms lazily
+  UPDATE public.rg_rooms
+  SET status = 'expired'
+  WHERE status IN ('open', 'full') AND expires_at <= now();
+
+  -- Pick specific room or random active open room (NEVER creates a new room)
+  IF p_room_id IS NOT NULL THEN
+    SELECT *
+    INTO v_room
+    FROM public.rg_rooms
+    WHERE id = p_room_id
+      AND status = 'open'
+      AND current_count < room_size
+      AND expires_at > now()
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED;
+  ELSE
+    SELECT *
+    INTO v_room
+    FROM public.rg_rooms
+    WHERE status = 'open'
+      AND current_count > 0
+      AND current_count < room_size
+      AND expires_at > now()
+      AND id NOT IN (
+        SELECT room_id FROM public.rg_room_members
+        WHERE user_id = v_uid AND left_at IS NULL
+      )
+    ORDER BY random()
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED;
+  END IF;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('found', false);
+  END IF;
+
+  -- Leave any previous room cleanly if user was seated elsewhere
+  SELECT m.id, m.room_id
+  INTO v_existing_member
+  FROM public.rg_room_members m
+  WHERE m.user_id = v_uid AND m.left_at IS NULL
+  LIMIT 1;
+
+  IF FOUND AND v_existing_member.room_id <> v_room.id THEN
+    UPDATE public.rg_room_members
+    SET left_at = now(), last_seen_at = now()
+    WHERE id = v_existing_member.id;
+
+    UPDATE public.rg_rooms
+    SET current_count = GREATEST(0, current_count - 1),
+        status = CASE
+          WHEN expires_at <= now() THEN 'expired'
+          WHEN GREATEST(0, current_count - 1) = 0 THEN 'closed'
+          ELSE 'open'
+        END,
+        last_activity_at = now()
+    WHERE id = v_existing_member.room_id;
+  END IF;
+
+  IF NOT FOUND OR v_existing_member.room_id <> v_room.id THEN
+    INSERT INTO public.rg_room_members (room_id, user_id, artist_name, artist_slug, avatar_url)
+    VALUES (v_room.id, v_uid, v_clean_name, p_artist_slug, p_avatar_url);
+
+    v_new_count := v_room.current_count + 1;
+    UPDATE public.rg_rooms
+    SET current_count = v_new_count,
+        status = CASE WHEN v_new_count >= room_size THEN 'full' ELSE 'open' END,
+        last_activity_at = now()
+    WHERE id = v_room.id
+    RETURNING * INTO v_room;
+
+    INSERT INTO public.rg_room_messages (room_id, user_id, artist_name, artist_slug, avatar_url, message_type, body)
+    VALUES (v_room.id, v_uid, v_clean_name, p_artist_slug, p_avatar_url, 'system', v_clean_name || ' entró a la sala');
+
+    IF v_is_registered THEN
+      INSERT INTO public.rg_room_user_stats (user_id, rooms_created, rooms_joined, last_active_at)
+      VALUES (v_uid, 0, 1, now())
+      ON CONFLICT (user_id) DO UPDATE
+      SET rooms_joined = public.rg_room_user_stats.rooms_joined + 1,
+          last_active_at = now();
+    END IF;
+  END IF;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'id', id,
+    'user_id', user_id,
+    'artist_name', artist_name,
+    'artist_slug', artist_slug,
+    'avatar_url', avatar_url,
+    'role', role,
+    'joined_at', joined_at
+  ) ORDER BY joined_at ASC), '[]'::jsonb)
+  INTO v_members
+  FROM public.rg_room_members
+  WHERE room_id = v_room.id AND left_at IS NULL;
+
+  RETURN jsonb_build_object(
+    'found', true,
+    'reconnected', false,
+    'room', to_jsonb(v_room),
+    'members', v_members
+  );
+END;
+$$;
+
+-- ============================================================================
+-- ATOMIC LEAVE RPC: rg_rooms_leave
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.rg_rooms_leave(
+  p_room_id uuid DEFAULT NULL,
+  p_actor_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := coalesce(auth.uid(), p_actor_id);
   v_member record;
   v_new_count integer;
   v_closed_stickers jsonb := '[]'::jsonb;
@@ -573,18 +736,21 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF NEW.message_type = 'text' THEN
-    INSERT INTO public.rg_room_user_stats (user_id, messages_sent, last_active_at)
-    VALUES (NEW.user_id, 1, now())
-    ON CONFLICT (user_id) DO UPDATE
-    SET messages_sent = public.rg_room_user_stats.messages_sent + 1,
-        last_active_at = now();
-  ELSIF NEW.message_type = 'sticker' THEN
-    INSERT INTO public.rg_room_user_stats (user_id, stickers_sent, last_active_at)
-    VALUES (NEW.user_id, 1, now())
-    ON CONFLICT (user_id) DO UPDATE
-    SET stickers_sent = public.rg_room_user_stats.stickers_sent + 1,
-        last_active_at = now();
+  -- Only record permanent stats for registered auth.users (skip ephemeral guests cleanly)
+  IF EXISTS (SELECT 1 FROM auth.users WHERE id = NEW.user_id) THEN
+    IF NEW.message_type = 'text' THEN
+      INSERT INTO public.rg_room_user_stats (user_id, messages_sent, last_active_at)
+      VALUES (NEW.user_id, 1, now())
+      ON CONFLICT (user_id) DO UPDATE
+      SET messages_sent = public.rg_room_user_stats.messages_sent + 1,
+          last_active_at = now();
+    ELSIF NEW.message_type = 'sticker' THEN
+      INSERT INTO public.rg_room_user_stats (user_id, stickers_sent, last_active_at)
+      VALUES (NEW.user_id, 1, now())
+      ON CONFLICT (user_id) DO UPDATE
+      SET stickers_sent = public.rg_room_user_stats.stickers_sent + 1,
+          last_active_at = now();
+    END IF;
   END IF;
 
   -- Live rolling window: automatically evict messages older than the latest 40 in this room
@@ -631,11 +797,16 @@ REVOKE ALL ON FUNCTION public.rg_is_active_room_member(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rg_is_active_room_member(uuid) TO authenticated, service_role;
 
 -- Restrict RPC execute permissions appropriately
-REVOKE ALL ON FUNCTION public.rg_rooms_join_matchmaking(smallint, text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.rg_rooms_join_matchmaking(smallint, text, text, text) TO authenticated;
+DROP FUNCTION IF EXISTS public.rg_rooms_join_matchmaking(smallint, text, text, text);
+REVOKE ALL ON FUNCTION public.rg_rooms_join_matchmaking(smallint, text, text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rg_rooms_join_matchmaking(smallint, text, text, text, uuid) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.rg_rooms_leave(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.rg_rooms_leave(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.rg_rooms_join_existing(uuid, text, text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rg_rooms_join_existing(uuid, text, text, text, uuid) TO authenticated, service_role;
+
+DROP FUNCTION IF EXISTS public.rg_rooms_leave(uuid);
+REVOKE ALL ON FUNCTION public.rg_rooms_leave(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rg_rooms_leave(uuid, uuid) TO authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.rg_rooms_cleanup_expired() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rg_rooms_cleanup_expired() TO service_role;

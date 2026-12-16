@@ -4,6 +4,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveRoomIdentity } from '@/lib/rooms/serverIdentity';
 import { checkRoomRateLimit, moderateRoomMessage } from '@/lib/rooms/moderation';
 import {
+  buildGuestCookieOptions,
+  createOrUpdateGuestSession,
+  encodeGuestCookie,
+  readGuestSession,
+  sanitizeGuestName,
+} from '@/lib/rooms/guestSession';
+import {
   FREE_SAVED_STICKER_LIMIT,
   MAX_VIP_ROOM_SIZE,
   VIP_SAVED_STICKER_LIMIT,
@@ -53,37 +60,88 @@ async function fetchUserStats(db: UntypedClient, userId: string): Promise<UserRo
   };
 }
 
-/** GET /api/rooms/join — returns the user's currently active room (if any) + social stats. */
+async function fetchActiveRooms() {
+  const admin = createAdminClient();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data } = await (admin as any)
+    .from('rg_rooms')
+    .select('id,room_number,room_size,custom_name,current_count,status')
+    .in('status', ['open', 'full'])
+    .gt('current_count', 0)
+    .gt('expires_at', new Date().toISOString())
+    .order('current_count', { ascending: false })
+    .order('last_activity_at', { ascending: false })
+    .limit(12);
+  return Array.isArray(data) ? data : [];
+}
+
+/** GET /api/rooms/join — returns active room for registered user OR signed guest cookie + live channels list. */
 export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Inicia sesión para entrar a RG Rooms.' }, { status: 401 });
+
+  const guest = !user ? await readGuestSession() : null;
+  if (!user && !guest) {
+    const activeRooms = await fetchActiveRooms();
+    return NextResponse.json(
+      {
+        active: false,
+        isGuest: true,
+        actorId: '',
+        room: null,
+        members: [],
+        messages: [],
+        activeRooms,
+        stats: null,
+        entitlement: {
+          isVip: false,
+          maxSavedStickers: FREE_SAVED_STICKER_LIMIT,
+          canRenameRoom: false,
+          canCreateCustomSize: false,
+        },
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
-  const db = supabase as unknown as UntypedClient;
-  const [{ data: membership }, stats, identity] = await Promise.all([
+  const actorId = user ? user.id : guest!.guestId;
+  const db = (user ? supabase : createAdminClient()) as unknown as UntypedClient;
+
+  const [{ data: membership }, stats, identity, activeRooms] = await Promise.all([
     db
       .from('rg_room_members')
       .select('room_id')
-      .eq('user_id', user.id)
+      .eq('user_id', actorId)
       .is('left_at', null)
       .maybeSingle(),
-    fetchUserStats(db, user.id),
-    resolveRoomIdentity(user),
+    user ? fetchUserStats(db, user.id) : Promise.resolve(null),
+    user ? resolveRoomIdentity(user) : Promise.resolve(null),
+    fetchActiveRooms(),
   ]);
 
+  const isVip = Boolean(identity?.isVip);
   const entitlement = {
-    isVip: identity.isVip,
-    maxSavedStickers: identity.isVip ? VIP_SAVED_STICKER_LIMIT : FREE_SAVED_STICKER_LIMIT,
-    canRenameRoom: identity.isVip,
-    canCreateCustomSize: identity.isVip,
+    isVip,
+    maxSavedStickers: isVip ? VIP_SAVED_STICKER_LIMIT : FREE_SAVED_STICKER_LIMIT,
+    canRenameRoom: isVip,
+    canCreateCustomSize: isVip,
   };
 
   const roomId = (membership as { room_id?: string } | null)?.room_id;
   if (!roomId) {
     return NextResponse.json(
-      { active: false, room: null, members: [], messages: [], stats, entitlement },
+      {
+        active: false,
+        isGuest: !user,
+        actorId,
+        artistName: identity?.artistName || guest?.artistName || '',
+        room: null,
+        members: [],
+        messages: [],
+        activeRooms,
+        stats,
+        entitlement,
+      },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -96,7 +154,18 @@ export async function GET() {
 
   if (!roomRes.data) {
     return NextResponse.json(
-      { active: false, room: null, members: [], messages: [], stats, entitlement },
+      {
+        active: false,
+        isGuest: !user,
+        actorId,
+        artistName: identity?.artistName || guest?.artistName || '',
+        room: null,
+        members: [],
+        messages: [],
+        activeRooms,
+        stats,
+        entitlement,
+      },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -105,9 +174,13 @@ export async function GET() {
   return NextResponse.json(
     {
       active: true,
+      isGuest: !user,
+      actorId,
+      artistName: identity?.artistName || guest?.artistName || '',
       room: roomRes.data,
       members: Array.isArray(membersRes.data) ? membersRes.data : [],
       messages,
+      activeRooms,
       stats,
       entitlement,
     },
@@ -115,61 +188,130 @@ export async function GET() {
   );
 }
 
-/** POST /api/rooms/join — atomic matchmaking into RG Room 3 or RG Room 6. */
+/** POST /api/rooms/join — atomic matchmaking for registered users AND frictionless name-only guests. */
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Inicia sesión para entrar a RG Rooms.' }, { status: 401 });
-  }
 
-  if (!checkRoomRateLimit(`join:${user.id}`, 12, 60_000)) {
-    return NextResponse.json({ error: 'Espera unos segundos antes de cambiar de sala nuevamente.' }, { status: 429 });
-  }
-
-  let body: { roomSize?: number };
+  let body: { roomSize?: number; guestName?: string; mode?: 'create' | 'random' | 'direct'; roomId?: string };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: 'Solicitud inválida.' }, { status: 400 });
   }
 
-  const identity = await resolveRoomIdentity(user);
-  const rawSize = Number(body.roomSize);
-  const isStandardSize = rawSize === 3 || rawSize === 6;
-  const isVipCustomSize =
-    identity.isVip &&
-    Number.isInteger(rawSize) &&
-    rawSize >= 2 &&
-    rawSize <= MAX_VIP_ROOM_SIZE;
+  let actorId: string;
+  let artistName: string;
+  let artistSlug: string | null = null;
+  let avatarUrl: string | null = null;
+  let isVip = false;
+  let guestCookieValue: string | null = null;
 
-  if (!isStandardSize && !isVipCustomSize) {
+  if (user) {
+    const identity = await resolveRoomIdentity(user);
+    actorId = user.id;
+    artistName = identity.artistName;
+    artistSlug = identity.artistSlug;
+    avatarUrl = identity.avatarUrl;
+    isVip = identity.isVip;
+  } else {
+    const cleanName = sanitizeGuestName(body.guestName);
+    if (cleanName.length < 2) {
+      return NextResponse.json(
+        { error: 'Escribe tu nombre o alias (mínimo 2 letras) para entrar.' },
+        { status: 400 }
+      );
+    }
+    const moderatedName = moderateRoomMessage(cleanName);
+    if (!moderatedName.ok || !moderatedName.body) {
+      return NextResponse.json(
+        { error: moderatedName.error || 'Ese nombre no está permitido.' },
+        { status: 400 }
+      );
+    }
+    const guest = await createOrUpdateGuestSession(moderatedName.body.slice(0, 32));
+    actorId = guest.guestId;
+    artistName = guest.artistName;
+    guestCookieValue = encodeGuestCookie(guest);
+  }
+
+  if (!checkRoomRateLimit(`join:${actorId}`, 12, 60_000)) {
     return NextResponse.json(
-      {
-        error: identity.isVip
-          ? `Selecciona un tamaño de sala entre 2 y ${MAX_VIP_ROOM_SIZE}.`
-          : 'Room 3 y Room 6 son gratis. Con VIP puedes crear salas personalizadas hasta 23 personas.',
-      },
-      { status: 400 }
+      { error: 'Espera unos segundos antes de cambiar de sala nuevamente.' },
+      { status: 429 }
     );
   }
 
-  const roomSize = rawSize;
-  const db = supabase as unknown as UntypedClient;
-  const { data, error } = await db.rpc('rg_rooms_join_matchmaking', {
-    p_room_size: roomSize,
-    p_artist_name: identity.artistName,
-    p_artist_slug: identity.artistSlug,
-    p_avatar_url: identity.avatarUrl,
-  });
+  const mode = body.mode === 'random' ? 'random' : body.mode === 'direct' ? 'direct' : 'create';
+  const db = (user ? supabase : createAdminClient()) as unknown as UntypedClient;
+  let data: unknown = null;
+  let error: { message?: string } | null = null;
+
+  if (mode === 'random' || mode === 'direct') {
+    const targetId = mode === 'direct' && typeof body.roomId === 'string' && body.roomId.length >= 32
+      ? body.roomId
+      : null;
+    const rpcArgs: Record<string, unknown> = {
+      p_room_id: targetId,
+      p_artist_name: artistName,
+      p_artist_slug: artistSlug,
+      p_avatar_url: avatarUrl,
+    };
+    if (!user) rpcArgs.p_actor_id = actorId;
+    const res = await db.rpc('rg_rooms_join_existing', rpcArgs);
+    data = res.data;
+    error = res.error;
+
+    if (!error && data && (data as { found?: boolean }).found === false) {
+      return NextResponse.json(
+        {
+          error:
+            mode === 'direct'
+              ? 'Esta sala ya se llenó o cerró. Prueba otra o abre una nueva.'
+              : 'No hay salas abiertas con espacio ahora. ¡Abre la primera arriba!',
+        },
+        { status: 404 }
+      );
+    }
+  } else {
+    const rawSize = Number(body.roomSize);
+    const isStandardSize = rawSize === 3 || rawSize === 6;
+    const isVipCustomSize =
+      isVip &&
+      Number.isInteger(rawSize) &&
+      rawSize >= 2 &&
+      rawSize <= MAX_VIP_ROOM_SIZE;
+
+    if (!isStandardSize && !isVipCustomSize) {
+      return NextResponse.json(
+        {
+          error: isVip
+            ? `Selecciona un tamaño de sala entre 2 y ${MAX_VIP_ROOM_SIZE}.`
+            : 'Room 3 y Room 6 son gratis. Con VIP puedes crear salas personalizadas hasta 23 personas.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const rpcArgs: Record<string, unknown> = {
+      p_room_size: rawSize,
+      p_artist_name: artistName,
+      p_artist_slug: artistSlug,
+      p_avatar_url: avatarUrl,
+    };
+    if (!user) rpcArgs.p_actor_id = actorId;
+    const res = await db.rpc('rg_rooms_join_matchmaking', rpcArgs);
+    data = res.data;
+    error = res.error;
+  }
 
   if (error || !data) {
     const rawMsg = error?.message || '';
-    const missingSchema = /rg_rooms_join_matchmaking|does not exist|schema cache/i.test(rawMsg);
+    const missingSchema = /rg_rooms_join_|does not exist|schema cache/i.test(rawMsg);
     return NextResponse.json(
       {
         error: missingSchema
-          ? 'Falta aplicar la migración SQL de RG Rooms en Supabase (20261215000000_rg_rooms_mvp.sql).'
+          ? 'Falta actualizar la migración SQL de RG Rooms en Supabase (20261215000000_rg_rooms_mvp.sql).'
           : rawMsg || 'No se pudo asignar una sala en este momento.',
       },
       { status: missingSchema ? 503 : 500 }
@@ -189,26 +331,38 @@ export async function POST(req: NextRequest) {
           .limit(40)
           .then((msgRes) => (Array.isArray(msgRes.data) ? [...msgRes.data].reverse() : []))
       : Promise.resolve([] as unknown[]),
-    fetchUserStats(db, user.id),
+    user ? fetchUserStats(db, user.id) : Promise.resolve(null),
   ]);
 
-  return NextResponse.json(
+  const response = NextResponse.json(
     {
       ok: true,
+      isGuest: !user,
+      actorId,
+      artistName,
       reconnected: Boolean(payload.reconnected),
       room: payload.room,
       members: payload.members || [],
       messages,
       stats,
       entitlement: {
-        isVip: identity.isVip,
-        maxSavedStickers: identity.isVip ? VIP_SAVED_STICKER_LIMIT : FREE_SAVED_STICKER_LIMIT,
-        canRenameRoom: identity.isVip,
-        canCreateCustomSize: identity.isVip,
+        isVip,
+        maxSavedStickers: isVip ? VIP_SAVED_STICKER_LIMIT : FREE_SAVED_STICKER_LIMIT,
+        canRenameRoom: isVip,
+        canCreateCustomSize: isVip,
       },
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );
+
+  if (guestCookieValue) {
+    response.cookies.set({
+      ...buildGuestCookieOptions(),
+      value: guestCookieValue,
+    });
+  }
+
+  return response;
 }
 
 /** PATCH /api/rooms/join — VIP Host can rename their active room (up to 32 chars). */
@@ -247,7 +401,6 @@ export async function PATCH(req: NextRequest) {
     cleanName = moderated.body.slice(0, 32);
   }
 
-  // Verify user is an active member of this room
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: membership } = await (supabase as any)
     .from('rg_room_members')

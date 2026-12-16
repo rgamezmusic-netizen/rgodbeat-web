@@ -22,6 +22,7 @@ import {
   Send,
   Share2,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   Sticker,
   Trash2,
@@ -34,6 +35,7 @@ import { createClient } from '@/lib/supabase/client';
 import {
   getRoomUserBadge,
   MAX_VIP_ROOM_SIZE,
+  type RgActiveRoomSummary,
   type RgRoom,
   type RgRoomBeatItem,
   type RgRoomMember,
@@ -60,6 +62,7 @@ interface RgRoomsClientProps {
   initialArtistName: string;
   initialAvatarUrl?: string | null;
   initialIsVip?: boolean;
+  initialIsGuest?: boolean;
   beats?: RgRoomBeatItem[];
 }
 
@@ -100,14 +103,21 @@ export function RgRoomsClient({
   initialArtistName,
   initialAvatarUrl = null,
   initialIsVip = false,
+  initialIsGuest = false,
   beats = [],
 }: RgRoomsClientProps) {
+  const [actorId, setActorId] = useState<string>(currentUserId);
+  const [artistName, setArtistName] = useState<string>(initialArtistName);
+  const [guestNameInput, setGuestNameInput] = useState<string>(initialArtistName);
+  const [isGuest, setIsGuest] = useState<boolean>(initialIsGuest);
+  const [signupPromptReason, setSignupPromptReason] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<RgRoomSize>(3);
   const [isVip, setIsVip] = useState<boolean>(initialIsVip);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(initialAvatarUrl);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [room, setRoom] = useState<RgRoom | null>(null);
+  const [activeRooms, setActiveRooms] = useState<RgActiveRoomSummary[]>([]);
   const [members, setMembers] = useState<RgRoomMember[]>([]);
   const [messages, setMessages] = useState<RgRoomMessage[]>([]);
   const [stats, setStats] = useState<RgRoomUserStats | null>(null);
@@ -420,7 +430,7 @@ export function RgRoomsClient({
     void channelRef.current?.send({
       type: 'broadcast',
       event: 'reaction',
-      payload: { emoji, userId: currentUserId },
+      payload: { emoji, userId: actorId },
     });
   };
 
@@ -460,14 +470,14 @@ export function RgRoomsClient({
 
   const handleSelectBeat = (beat: RgRoomBeatItem) => {
     setShowBeatPicker(false);
-    setBeatChangedBy(initialArtistName);
+    setBeatChangedBy(artistName || 'Artista');
     applyBeatPlayback(beat, true);
     void channelRef.current?.send({
       type: 'broadcast',
       event: 'beat_sync',
       payload: {
-        userId: currentUserId,
-        artistName: initialArtistName,
+        userId: actorId,
+        artistName: artistName || 'Artista',
         beat,
         isPlaying: true,
       },
@@ -482,8 +492,8 @@ export function RgRoomsClient({
       type: 'broadcast',
       event: 'beat_sync',
       payload: {
-        userId: currentUserId,
-        artistName: initialArtistName,
+        userId: actorId,
+        artistName: artistName || 'Artista',
         beat: activeBeat,
         isPlaying: nextPlay,
       },
@@ -497,8 +507,8 @@ export function RgRoomsClient({
       type: 'broadcast',
       event: 'beat_sync',
       payload: {
-        userId: currentUserId,
-        artistName: initialArtistName,
+        userId: actorId,
+        artistName: artistName || 'Artista',
         beat: null,
         isPlaying: false,
       },
@@ -516,11 +526,11 @@ export function RgRoomsClient({
         void channelRef.current?.send({
           type: 'broadcast',
           event: 'typing',
-          payload: { userId: currentUserId, artistName: initialArtistName },
+          payload: { userId: actorId, artistName: artistName || 'Artista' },
         });
       }
     },
-    [currentUserId, initialArtistName]
+    [actorId, artistName]
   );
 
   const handleCopyInvite = async () => {
@@ -553,7 +563,14 @@ export function RgRoomsClient({
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data) return;
+        if (typeof data.isGuest === 'boolean') setIsGuest(data.isGuest);
+        if (typeof data.actorId === 'string' && data.actorId) setActorId(data.actorId);
+        if (typeof data.artistName === 'string' && data.artistName) {
+          setArtistName(data.artistName);
+          setGuestNameInput((prev) => prev || data.artistName);
+        }
         if (data.stats) setStats(data.stats);
+        if (Array.isArray(data.activeRooms)) setActiveRooms(data.activeRooms);
         if (typeof data.entitlement?.isVip === 'boolean') {
           setIsVip(data.entitlement.isVip);
         }
@@ -633,16 +650,32 @@ export function RgRoomsClient({
           void refreshActiveRoomState();
         }
       )
+      .on('broadcast', { event: 'new_message' }, ({ payload }) => {
+        const incoming = payload as RgRoomMessage | null;
+        if (!incoming?.id) return;
+        setMessages((prev) =>
+          prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming].slice(-40)
+        );
+        setTimeout(scrollToBottom, 40);
+      })
+      .on('broadcast', { event: 'delete_message' }, ({ payload }) => {
+        const removedId = (payload as { id?: string })?.id;
+        if (!removedId) return;
+        setMessages((prev) => prev.filter((m) => m.id !== removedId));
+      })
+      .on('broadcast', { event: 'members_changed' }, () => {
+        void refreshActiveRoomState();
+      })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
         const p = payload as { userId?: string; artistName?: string };
-        if (!p?.userId || p.userId === currentUserId) return;
+        if (!p?.userId || p.userId === actorId) return;
         setTypingArtist(p.artistName || 'Artista');
         if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
         typingTimerRef.current = setTimeout(() => setTypingArtist(null), 2400);
       })
       .on('broadcast', { event: 'reaction' }, ({ payload }) => {
         const p = payload as { userId?: string; emoji?: string };
-        if (!p?.emoji || p.userId === currentUserId) return;
+        if (!p?.emoji || p.userId === actorId) return;
         spawnReaction(p.emoji);
       })
       .on('broadcast', { event: 'room_renamed' }, ({ payload }) => {
@@ -656,7 +689,7 @@ export function RgRoomsClient({
           beat?: RgRoomBeatItem | null;
           isPlaying?: boolean;
         };
-        if (p?.userId === currentUserId) return;
+        if (p?.userId === actorId) return;
         setBeatChangedBy(p?.artistName || null);
         applyBeatPlayback(p?.beat ?? null, Boolean(p?.isPlaying));
       })
@@ -666,11 +699,19 @@ export function RgRoomsClient({
           sample?: RgRoomLiveSample | null;
           isPlaying?: boolean;
         };
-        if (p?.userId === currentUserId) return;
+        if (p?.userId === actorId) return;
         if (p?.sample) applyBeatPlayback(null, false);
         applySamplePlayback(p?.sample ?? null, Boolean(p?.isPlaying));
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          void channel.send({
+            type: 'broadcast',
+            event: 'members_changed',
+            payload: { userId: actorId },
+          });
+        }
+      });
 
     channelRef.current = channel;
 
@@ -682,7 +723,7 @@ export function RgRoomsClient({
     };
   }, [
     room?.id,
-    currentUserId,
+    actorId,
     refreshActiveRoomState,
     scrollToBottom,
     spawnReaction,
@@ -690,19 +731,35 @@ export function RgRoomsClient({
     applySamplePlayback,
   ]);
 
-  const handleJoinRoom = async () => {
+  const handleJoinRoom = async (
+    opts?: { mode?: 'create' | 'random' | 'direct'; roomId?: string }
+  ) => {
     if (isJoining) return;
+    if (isGuest && guestNameInput.trim().length < 2) {
+      setError('Escribe tu nombre o alias (mínimo 2 letras).');
+      return;
+    }
     setIsJoining(true);
     setError(null);
     try {
       const res = await fetch('/api/rooms/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomSize: selectedSize }),
+        body: JSON.stringify({
+          mode: opts?.mode || 'create',
+          roomId: opts?.roomId,
+          roomSize: selectedSize,
+          guestName: isGuest ? guestNameInput.trim() : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data?.room) {
         throw new Error(data?.error || 'No se pudo entrar a la sala.');
+      }
+      if (typeof data.isGuest === 'boolean') setIsGuest(data.isGuest);
+      if (typeof data.actorId === 'string' && data.actorId) setActorId(data.actorId);
+      if (typeof data.artistName === 'string' && data.artistName) {
+        setArtistName(data.artistName);
       }
       setRoom(data.room);
       setMembers(data.members || []);
@@ -724,14 +781,19 @@ export function RgRoomsClient({
     setIsLeaving(true);
     setError(null);
     try {
-      if (activeSample && activeSample.ownerId === currentUserId) {
+      if (activeSample && activeSample.ownerId === actorId) {
         void channelRef.current?.send({
           type: 'broadcast',
           event: 'sample_sync',
-          payload: { userId: currentUserId, sample: null, isPlaying: false },
+          payload: { userId: actorId, sample: null, isPlaying: false },
         });
         await deleteSampleFromServer(activeSample);
       }
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'members_changed',
+        payload: { userId: actorId },
+      });
       await fetch('/api/rooms/leave', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -749,6 +811,7 @@ export function RgRoomsClient({
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (d?.stats) setStats(d.stats);
+          if (Array.isArray(d?.activeRooms)) setActiveRooms(d.activeRooms);
         })
         .catch(() => {});
     } catch {
@@ -809,6 +872,11 @@ export function RgRoomsClient({
         setMessages((prev) =>
           prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message].slice(-40)
         );
+        void channelRef.current?.send({
+          type: 'broadcast',
+          event: 'new_message',
+          payload: data.message,
+        });
         setTimeout(scrollToBottom, 40);
       }
     } catch (err) {
@@ -825,6 +893,11 @@ export function RgRoomsClient({
       });
       if (res.ok) {
         setMessages((prev) => prev.filter((m) => m.id !== messageId));
+        void channelRef.current?.send({
+          type: 'broadcast',
+          event: 'delete_message',
+          payload: { id: messageId },
+        });
       }
     } catch {
       // ignore
@@ -858,30 +931,39 @@ export function RgRoomsClient({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Inicio</span>
           </Link>
-          <button
-            type="button"
-            onClick={() => avatarInputRef.current?.click()}
-            disabled={isUploadingAvatar}
-            title="Cambiar tu icono de perfil"
-            className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer group"
-          >
-            <span
-              className={`relative w-7 h-7 rounded-full overflow-hidden bg-[#a855f7]/30 flex items-center justify-center text-[11px] font-bold text-white ring-2 ${
-                isVip ? 'ring-[#fbbf24]' : 'ring-white/15'
-              }`}
+          {isGuest ? (
+            <Link
+              href="/login?redirect=%2Frooms"
+              className="text-[11px] font-mono text-[#c084fc] hover:text-white transition-colors"
             >
-              {myAvatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={myAvatarUrl} alt={initialArtistName} className="w-full h-full object-cover" />
-              ) : (
-                initialArtistName.charAt(0).toUpperCase()
-              )}
-              <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                <Camera className="w-3 h-3 text-white" />
+              Iniciar sesión
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={isUploadingAvatar}
+              title="Cambiar tu icono de perfil"
+              className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer group"
+            >
+              <span
+                className={`relative w-7 h-7 rounded-full overflow-hidden bg-[#a855f7]/30 flex items-center justify-center text-[11px] font-bold text-white ring-2 ${
+                  isVip ? 'ring-[#fbbf24]' : 'ring-white/15'
+                }`}
+              >
+                {myAvatarUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
+                ) : (
+                  (artistName || 'A').charAt(0).toUpperCase()
+                )}
+                <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                  <Camera className="w-3 h-3 text-white" />
+                </span>
               </span>
-            </span>
-            <span>{initialArtistName}</span>
-          </button>
+              <span>{artistName}</span>
+            </button>
+          )}
         </div>
 
         <div className="space-y-2 text-center">
@@ -893,7 +975,7 @@ export function RgRoomsClient({
             RG ROOMS
           </h1>
           <p className="text-xs font-mono text-zinc-400">
-            Comparte tu música · Samples en vivo · RG Stickers
+            Beats · Chat en vivo · Stickers
           </p>
           {stats && (
             <div className="pt-2 flex items-center justify-center">
@@ -918,6 +1000,23 @@ export function RgRoomsClient({
             </div>
           )}
         </div>
+
+        {/* Frictionless Guest Name Input (no account required to enter & chat) */}
+        {isGuest && (
+          <div className="space-y-1.5">
+            <input
+              type="text"
+              value={guestNameInput}
+              maxLength={32}
+              onChange={(e) => setGuestNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleJoinRoom({ mode: 'create' });
+              }}
+              placeholder="Tu nombre o alias..."
+              className="w-full rounded-full bg-white/[0.04] border border-white/[0.12] focus:border-[#a855f7] px-5 py-3 text-sm text-white text-center placeholder:text-zinc-500 focus:outline-none transition-colors"
+            />
+          </div>
+        )}
 
         {/* Standard Room 3 & Room 6 Cards */}
         <div className="grid grid-cols-2 gap-3">
@@ -1011,25 +1110,94 @@ export function RgRoomsClient({
           </p>
         )}
 
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             disabled={isJoining}
-            onClick={() => void handleJoinRoom()}
-            className="w-full py-3.5 px-8 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-extrabold uppercase tracking-[0.2em] shadow-[0_0_28px_rgba(168,85,247,0.4)] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
+            onClick={() => void handleJoinRoom({ mode: 'random' })}
+            className="w-full py-3.5 px-6 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#a855f7]/45 text-white font-mono text-xs font-extrabold uppercase tracking-[0.16em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
           >
             {isJoining ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Conectando...</span>
-              </>
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                <MessageSquare className="w-4 h-4" />
-                <span>JOIN · ROOM {selectedSize}</span>
+                <Shuffle className="w-4 h-4 text-[#fbbf24]" />
+                <span>Encontrar Room</span>
               </>
             )}
           </button>
+
+          <button
+            type="button"
+            disabled={isJoining}
+            onClick={() => void handleJoinRoom({ mode: 'create' })}
+            className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-extrabold uppercase tracking-[0.16em] shadow-[0_0_28px_rgba(168,85,247,0.4)] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
+          >
+            {isJoining ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <>
+                <MessageSquare className="w-4 h-4" />
+                <span>Abrir Room {selectedSize}</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Active Live Channels Strip */}
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-center justify-between px-1">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Canales activos</span>
+            </span>
+            <span className="text-[10px] font-mono text-zinc-500">
+              {activeRooms.length} en vivo
+            </span>
+          </div>
+
+          {activeRooms.length === 0 ? (
+            <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] py-5 px-4 text-center text-xs font-mono text-zinc-500">
+              Ningún canal activo ahora · Abre el primero arriba
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {activeRooms.map((ch) => {
+                const isFull = ch.status === 'full' || ch.current_count >= ch.room_size;
+                const label = ch.custom_name || `ROOM ${ch.current_count} ON`;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    disabled={isJoining || isFull}
+                    onClick={() => void handleJoinRoom({ mode: 'direct', roomId: ch.id })}
+                    className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition-all ${
+                      isFull
+                        ? 'bg-white/[0.02] border-white/[0.05] opacity-50 cursor-not-allowed'
+                        : 'bg-white/[0.03] hover:bg-[#a855f7]/15 border-white/[0.08] hover:border-[#a855f7]/50 cursor-pointer'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isFull ? 'bg-zinc-600' : 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                        }`}
+                      />
+                      <span className="text-xs font-mono font-bold text-white truncate">
+                        {label}
+                      </span>
+                      <span className="text-[10px] font-mono text-[#c084fc] shrink-0">
+                        #{ch.room_number}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono font-bold text-[#fbbf24] shrink-0">
+                      {ch.current_count}/{ch.room_size}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1095,18 +1263,24 @@ export function RgRoomsClient({
           {/* Your Unified Web Profile Avatar Icon */}
           <button
             type="button"
-            onClick={() => avatarInputRef.current?.click()}
+            onClick={() => {
+              if (isGuest) {
+                setSignupPromptReason('Para poner tu foto de perfil en toda la web, crea tu cuenta gratis en segundos.');
+                return;
+              }
+              avatarInputRef.current?.click();
+            }}
             disabled={isUploadingAvatar}
-            title="Tu icono de perfil (toca para cambiar)"
+            title={isGuest ? 'Crea cuenta para subir tu foto' : 'Tu icono de perfil (toca para cambiar)'}
             className={`relative w-8 h-8 rounded-full overflow-hidden bg-[#a855f7]/35 flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 cursor-pointer group ${
               isVip ? 'ring-[#fbbf24]' : 'ring-[#a855f7]/60'
             }`}
           >
             {myAvatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={myAvatarUrl} alt={initialArtistName} className="w-full h-full object-cover" />
+              <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
             ) : (
-              initialArtistName.charAt(0).toUpperCase()
+              (artistName || 'A').charAt(0).toUpperCase()
             )}
             <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
               {isUploadingAvatar ? (
@@ -1396,7 +1570,14 @@ export function RgRoomsClient({
           <button
             type="button"
             disabled={isUploadingSample}
-            onClick={() => sampleInputRef.current?.click()}
+            onClick={() => {
+              if (isGuest) {
+                setShowBeatPicker(false);
+                setSignupPromptReason('Para subir y mostrar tu música en vivo en la sala, crea tu cuenta gratis.');
+                return;
+              }
+              sampleInputRef.current?.click();
+            }}
             className="w-full px-3 py-2 rounded-xl bg-[#a855f7]/15 hover:bg-[#a855f7]/25 border border-[#a855f7]/40 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -1472,7 +1653,7 @@ export function RgRoomsClient({
             );
           }
 
-          const isOwn = msg.user_id === currentUserId;
+          const isOwn = msg.user_id === actorId;
           const timeLabel = new Date(msg.created_at).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -1628,7 +1809,13 @@ export function RgRoomsClient({
         >
           <button
             type="button"
-            onClick={() => setShowStickerModal(true)}
+            onClick={() => {
+              if (isGuest) {
+                setSignupPromptReason('Para crear, guardar y enviar RG Stickers, crea tu cuenta gratis en segundos.');
+                return;
+              }
+              setShowStickerModal(true);
+            }}
             title="RG Stickers"
             className="shrink-0 w-9 h-9 rounded-full bg-white/[0.05] hover:bg-[#a855f7]/25 text-[#c084fc] flex items-center justify-center transition-colors cursor-pointer"
           >
@@ -1664,8 +1851,62 @@ export function RgRoomsClient({
           roomId={room.id}
           isVip={isVip}
           onClose={() => setShowStickerModal(false)}
-          onSent={() => setTimeout(scrollToBottom, 80)}
+          onSent={(sentMsg) => {
+            if (sentMsg) {
+              setMessages((prev) =>
+                prev.some((m) => m.id === sentMsg.id) ? prev : [...prev, sentMsg].slice(-40)
+              );
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'new_message',
+                payload: sentMsg,
+              });
+            }
+            setTimeout(scrollToBottom, 80);
+          }}
         />
+      )}
+
+      {/* Sleek Guest-to-Account Conversion Modal (only when guest tries to upload) */}
+      {signupPromptReason && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Crea tu cuenta gratis"
+          onClick={() => setSignupPromptReason(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#111015]/95 backdrop-blur-xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-6 text-white space-y-5 text-center"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-[#a855f7]/20 border border-[#a855f7]/45 flex items-center justify-center mx-auto">
+              <Sparkles className="w-6 h-6 text-[#fbbf24]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold tracking-tight text-white">
+                Crea tu cuenta gratis
+              </h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                {signupPromptReason}
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              <Link
+                href="/login?mode=signup&redirect=%2Frooms"
+                className="w-full py-3 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white text-xs font-mono font-extrabold uppercase tracking-[0.14em] flex items-center justify-center shadow-[0_8px_24px_rgba(168,85,247,0.35)] transition-all"
+              >
+                Crear cuenta gratis →
+              </Link>
+              <Link
+                href="/login?redirect=%2Frooms"
+                className="block py-2 text-[11px] font-mono text-zinc-400 hover:text-white transition-colors"
+              >
+                Ya tengo cuenta · Iniciar sesión
+              </Link>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
