@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Menu, ShoppingBag, UserRound, X } from "lucide-react";
+import { ArrowUpRight, Menu, MessageCircle, ShoppingBag, UserRound, X } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { getBrowserUser } from "@/lib/auth/client";
 import { createClient } from "@/lib/supabase/client";
@@ -75,8 +75,12 @@ export function Navbar() {
     };
   }, [mobileMenuOpen]);
 
-  const selected = (href: string) => href === RG_CHART_PATH
-    ? pathname.startsWith("/ranking") : pathname === href || pathname.startsWith(`${href}/`);
+  const selected = (href: string) => {
+    if (href === RG_CHART_PATH) return pathname.startsWith("/ranking");
+    if (href === "/park") return pathname === "/park";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+  const roomsActive = pathname === "/rooms" || pathname.startsWith("/rooms/");
   const accountHref = currentUser ? "/account" : "/login";
   const accountLabel = currentUser ? "Mi Cuenta" : "Acceso Artistas";
 
@@ -91,6 +95,18 @@ export function Navbar() {
           className={styles.navLink} aria-current={selected(href) ? "page" : undefined}>{label}</Link>)}
       </div>
       <div className={styles.utilities}>
+        <Link
+          href="/rooms"
+          prefetch={false}
+          aria-label="La Plaza — RG Rooms"
+          aria-current={roomsActive ? "page" : undefined}
+          className={`${styles.utility} ${styles.liveRooms}`}
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <span className={styles.liveDot} aria-hidden="true" />
+          <MessageCircle size={16} aria-hidden="true" />
+          <span className={styles.liveLabel}>ROOM</span>
+        </Link>
         <Link href={accountHref} aria-label={accountLabel} className={`${styles.utility} ${styles.account}`}>
           <UserRound size={17} aria-hidden="true" /><span>{currentUser ? "MI CUENTA" : "ACCEDER"}</span>
         </Link>

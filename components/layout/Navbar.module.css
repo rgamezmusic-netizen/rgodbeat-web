@@ -22,13 +22,19 @@
 .count { display:flex;align-items:center;justify-content:center;min-width:19px;min-height:19px;padding:0 4px;border-radius:6px;background:#ffffff0e;color:#aeb2be;font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:0; }
 .account { display:none; }
 .cartLabel { display:none; }
+.liveRooms { position:relative;border-color:#a855f755;background:#1a1326f2;color:#f3e8ff; }
+.liveRooms:hover { background:#271a3bf2;border-color:#c084fc99;color:#fff; }
+.liveRooms[aria-current=page] { border-color:#fbbf24aa;background:#261938f5;color:#fff; }
+.liveDot { width:7px;height:7px;border-radius:999px;background:#34d399;box-shadow:0 0 10px #34d399;flex-shrink:0;animation:rgLivePulse 1.8s ease-in-out infinite; }
+.liveLabel { display:none; }
+@keyframes rgLivePulse { 0%,100% { opacity:1;transform:scale(1); } 50% { opacity:.45;transform:scale(.85); } }
 .mobileMenu { margin:14px auto -14px;padding:10px 24px 24px;max-width:1280px;max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;border-top:1px solid #ffffff12; }
 .mobileLinks { display:grid;gap:4px; }
 .mobileLinks .navLink { justify-content:space-between;min-height:48px;padding:12px;font-size:12px; }
 .mobileLinks svg { opacity:.55; }
 .mobileAccount { margin-top:14px;width:100%; }
 .brand:focus-visible,.utility:focus-visible,.navLink:focus-visible { outline:2px solid #e4be63;outline-offset:4px; }
-@media(min-width:640px) { .account { display:inline-flex; }.cartLabel { display:inline; } }
+@media(min-width:640px) { .account { display:inline-flex; }.cartLabel { display:inline; }.liveLabel { display:inline; } }
 @media(min-width:1280px) { .desktopLinks { display:flex; }.menuTrigger,.mobileMenu { display:none; } }
 @media(max-width:639px) { .bar { padding:0 16px;gap:12px; }.brand img { width:90px; }.utility { padding:10px; }.header { padding-bottom:10px; }.mobileMenu { margin-bottom:-10px;padding-inline:16px; } }
-@media(prefers-reduced-motion:reduce) { .header,.navLink,.utility { transition:none; } }
+@media(prefers-reduced-motion:reduce) { .header,.navLink,.utility { transition:none; }.liveDot { animation:none; } }

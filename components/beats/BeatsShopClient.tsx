@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { BeatSearch, BeatFilters, BeatSort, BeatGrid, Top23LiveStrip } from "@/components/beats";
 import { Beat, SortOption } from "@/types";
@@ -133,6 +135,43 @@ export function BeatsShopClient({ initialBeats, categories, rgChart }: BeatsShop
             onSelectGenre={setActiveGenre}
             categories={categories}
           />
+        </div>
+
+        {/* AI Beat Creator Strip (Coming Soon until billing flag is enabled) */}
+        <div className="pt-3 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#a855f7]/15 border border-[#a855f7]/40 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[#c084fc]" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-mono font-extrabold uppercase tracking-wider text-white">
+                  Creador de Beats IA
+                </span>
+                {process.env.NEXT_PUBLIC_BEAT_CREATOR_ENABLED !== "true" && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#fbbf24]/15 border border-[#fbbf24]/50 text-[#fbbf24] text-[9px] font-mono font-extrabold uppercase tracking-wider">
+                    COMING SOON
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-white/65 truncate">
+                Describe el beat que quieres y genéralo con IA para grabar tus voces directo en RGodBeat Studio.
+              </p>
+            </div>
+          </div>
+
+          {process.env.NEXT_PUBLIC_BEAT_CREATOR_ENABLED === "true" ? (
+            <Link
+              href="/studio"
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white text-xs font-mono font-bold uppercase tracking-wider shrink-0 text-center transition-all shadow-md"
+            >
+              Crear Beat en Studio →
+            </Link>
+          ) : (
+            <span className="px-3.5 py-2 rounded-xl bg-zinc-900/90 border border-[#a855f7]/30 text-[#c084fc] text-[11px] font-mono font-bold uppercase tracking-wider shrink-0 text-center select-none">
+              Próximamente
+            </span>
+          )}
         </div>
       </div>
 

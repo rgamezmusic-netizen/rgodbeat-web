@@ -18,6 +18,7 @@ const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID?.trim();
 const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim();
 export const R2_BUCKET_NAME = process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim() || "rgodbeat-masters";
 export const R2_PUBLIC_BUCKET_NAME = process.env.CLOUDFLARE_R2_PUBLIC_BUCKET_NAME?.trim() || "rgodbeat-public";
+export const R2_ROOMS_BUCKET_NAME = process.env.CLOUDFLARE_R2_ROOMS_BUCKET_NAME?.trim() || "rgodbeat-room";
 export const R2_PUBLIC_URL = (
   process.env.NEXT_PUBLIC_CLOUDFLARE_R2_PUBLIC_URL?.trim() ||
   process.env.CLOUDFLARE_R2_PUBLIC_URL?.trim() ||

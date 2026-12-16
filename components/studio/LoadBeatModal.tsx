@@ -62,6 +62,9 @@ interface RankingBeat {
   coverUrl?: string | null;
 }
 
+const IS_BEAT_CREATOR_ENABLED =
+  process.env.NEXT_PUBLIC_BEAT_CREATOR_ENABLED === 'true';
+
 export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
   currentBeat,
   savedCustomBeats,
@@ -73,7 +76,10 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 }) => {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [activeTab, setActiveTab] = useState<'ranking' | 'upload' | 'slots'>('ranking');
+  const [activeTab, setActiveTab] = useState<'ranking' | 'generate' | 'upload' | 'slots'>('ranking');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [isGeneratingBeat, setIsGeneratingBeat] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [rankingBeats, setRankingBeats] = useState<RankingBeat[]>([]);
   const [isLoadingRanking, setIsLoadingRanking] = useState(false);
   const [votedBeatIds, setVotedBeatIds] = useState<Record<string, boolean>>({});
@@ -531,11 +537,11 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
             </div>
           </div>
 
-                    {/* Navigation Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 mt-3 pt-2 border-t border-zinc-800/80">
+          {/* Navigation Tabs */}
+          <div className="grid grid-cols-4 gap-1.5 mt-3 pt-2 border-t border-zinc-800/80">
             <button
               onClick={() => { stopPreview(); setActiveTab('ranking'); }}
-              className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'ranking'
                   ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
@@ -545,19 +551,30 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
               <span className="truncate">Top 23</span>
             </button>
             <button
+              onClick={() => { stopPreview(); setActiveTab('generate'); }}
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1 relative ${
+                activeTab === 'generate'
+                  ? 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white shadow-md'
+                  : 'bg-zinc-900 text-[#c084fc] hover:text-white border border-[#a855f7]/35'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Crear IA</span>
+            </button>
+            <button
               onClick={() => { stopPreview(); setActiveTab('upload'); }}
-              className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'upload'
                   ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
               }`}
             >
               <Upload className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Subir Beat</span>
+              <span className="truncate">Subir</span>
             </button>
             <button
               onClick={() => { stopPreview(); setActiveTab('slots'); }}
-              className={`py-1.5 px-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center gap-1 ${
+              className={`py-1.5 px-1.5 rounded-lg text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1 ${
                 activeTab === 'slots'
                   ? 'bg-[#a855f7] text-white shadow-md'
                   : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
@@ -571,6 +588,149 @@ export const LoadBeatModal: React.FC<LoadBeatModalProps> = ({
 
         {/* Scrollable Body Content */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+          {/* TAB 1: AI BEAT CREATOR (COMING SOON / READY FOR LYRIA API BILLING) */}
+          {activeTab === 'generate' && (
+            <div className="space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-b from-[#16141c] to-[#0c0b0f] border border-[#a855f7]/40 shadow-xl space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#c084fc]" />
+                      <h3 className="text-sm font-bold font-display uppercase tracking-wide text-white">
+                        Creador de Beats IA
+                      </h3>
+                    </div>
+                    <p className="text-[11px] text-white/70 mt-1 leading-relaxed">
+                      Escribe el género, vibra o BPM que imaginas y genera un beat instrumental listo para grabar tus voces encima.
+                    </p>
+                  </div>
+                  {!IS_BEAT_CREATOR_ENABLED && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#fbbf24]/15 border border-[#fbbf24]/50 text-[#fbbf24] text-[10px] font-mono font-extrabold tracking-wider uppercase shrink-0">
+                      COMING SOON
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Style Prompt Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Trap oscuro 138 BPM piano melancólico',
+                    'Reggaetón nocturno 94 BPM estilo Feid',
+                    'Drill pesado 142 BPM 808 deslizante',
+                    'R&B suave 108 BPM guitarra cálida',
+                  ].map((idea) => (
+                    <button
+                      key={idea}
+                      type="button"
+                      disabled={!IS_BEAT_CREATOR_ENABLED || isGeneratingBeat}
+                      onClick={() => setAiPrompt(idea)}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-900/90 hover:bg-[#a855f7]/20 border border-zinc-800 hover:border-[#a855f7]/40 text-[10px] font-mono text-zinc-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Prompt Input */}
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    disabled={!IS_BEAT_CREATOR_ENABLED || isGeneratingBeat}
+                    placeholder="Ej: Beat de trap latino oscuro a 136 BPM, piano atmosférico, 808 profundo y espacio limpio para voces..."
+                    className="w-full rounded-xl bg-black/60 border border-[#a855f7]/30 px-3 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#a855f7] disabled:opacity-60 disabled:cursor-not-allowed resize-none"
+                  />
+
+                  {aiError && (
+                    <div className="p-2.5 rounded-lg bg-red-950/50 border border-red-500/40 text-[11px] font-mono text-red-200 flex items-center gap-2">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+
+                  {IS_BEAT_CREATOR_ENABLED ? (
+                    <button
+                      type="button"
+                      disabled={isGeneratingBeat || aiPrompt.trim().length < 3}
+                      onClick={async () => {
+                        setAiError(null);
+                        setIsGeneratingBeat(true);
+                        try {
+                          const res = await fetch('/api/studio/beats/generate', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ prompt: aiPrompt.trim(), mode: 'clip' }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok || !data?.audioBase64) {
+                            throw new Error(data?.error || 'No se pudo generar el beat.');
+                          }
+                          const binary = atob(data.audioBase64);
+                          const bytes = new Uint8Array(binary.length);
+                          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                          const arrayBuf = bytes.buffer;
+                          const ctx =
+                            audioCtx ||
+                            new (window.AudioContext ||
+                              (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+                          const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+                          const analyzed = await analyzeBeatAudio(decoded).catch(() => null);
+                          const finalBpm = analyzed?.bpm || data.bpm || 130;
+                          const finalKey = analyzed?.key || data.key || 'A minor';
+                          const keyInfo = parseKeyAndGetRelative(finalKey);
+                          const generatedBeat: BeatData = {
+                            id: `ai-beat-${Date.now()}`,
+                            title: data.title || 'Beat IA',
+                            producer: 'RGodBeat AI',
+                            bpm: finalBpm,
+                            key: finalKey,
+                            scale: keyInfo.scaleMode,
+                            duration: decoded.duration,
+                            artworkGradient: 'from-purple-900 via-zinc-950 to-amber-900/40',
+                            waveformSample: extractWaveformPeaks(decoded, WAVEFORM_SAMPLE_COUNT),
+                            isCustomUpload: true,
+                            buffer: decoded,
+                          };
+                          onUploadBeat(generatedBeat, analyzed || undefined, arrayBuf);
+                          onClose();
+                        } catch (err) {
+                          setAiError(
+                            err instanceof Error ? err.message : 'Error generando el beat.'
+                          );
+                        } finally {
+                          setIsGeneratingBeat(false);
+                        }
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-45 cursor-pointer transition-all"
+                    >
+                      {isGeneratingBeat ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Generando beat con IA...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4" />
+                          <span>Generar Beat y Cargar al Studio</span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-[#a855f7]/10 border border-[#a855f7]/30 text-center space-y-1">
+                      <p className="text-xs font-mono font-bold text-[#c084fc] uppercase tracking-wider">
+                        Creador de Beats IA · Coming Soon
+                      </p>
+                      <p className="text-[11px] text-white/70">
+                        Muy pronto podrás crear instrumentales personalizados con IA directo desde aquí y grabar tus voces al instante.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* TAB 0: TOP 23 CATALOG & WEEKLY VOTES */}
           {activeTab === 'ranking' && (
             <div className="space-y-3">

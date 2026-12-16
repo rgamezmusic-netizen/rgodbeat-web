@@ -18,7 +18,8 @@ export async function middleware(request: NextRequest) {
   if (!supabaseUrl || !supabaseKey) {
     const protectedPath = pathname === "/admin" || pathname.startsWith("/admin/")
       || pathname === "/account" || pathname.startsWith("/account/")
-      || pathname === "/park" || pathname.startsWith("/park/");
+      || pathname === "/park" || pathname.startsWith("/park/")
+      || pathname === "/rooms" || pathname.startsWith("/rooms/");
     if (protectedPath) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
@@ -57,8 +58,11 @@ export async function middleware(request: NextRequest) {
     // their server/API guards still require a verified user.
   }
 
-  // Protect every route in The Park with the same artist login as /account.
-  if (pathname === "/park" || pathname.startsWith("/park/")) {
+  // Protect /park and /rooms (La Plaza) with the same artist login as /account.
+  if (
+    pathname === "/park" || pathname.startsWith("/park/") ||
+    pathname === "/rooms" || pathname.startsWith("/rooms/")
+  ) {
     if (!user) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/login";

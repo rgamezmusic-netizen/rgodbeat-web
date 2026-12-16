@@ -3,6 +3,7 @@ import { refreshRgYoutubeMilestones } from '@/lib/rg/phase2/youtube';
 import { reconcileRgPublicationScores } from '@/lib/rg/phase2/publication-scores';
 import { createPhase2AdminClient } from '@/lib/rg/phase2/database';
 import { reconcileVerifiedRgEarnings } from '@/lib/rg/phase2/direct-earning';
+import { cleanupExpiredRgRooms } from '@/lib/rooms/cleanup';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,13 @@ export async function GET(request: NextRequest) {
     if (failures) throw new Error('One or more ended RG seasons failed to finalize.');
     const { error: snapshotError } = await db.rpc('rg_capture_rank_snapshot', { p_season_id: activeSeasonId, p_final: false });
     if (snapshotError) throw new Error('Season ranking snapshot could not be created.');
-    return NextResponse.json({ success: true, seasonId: activeSeasonId, endedSeasonsFinalized: finalized, rewardsEnabled, earnings, publications, youtube, youtubeMetricsAvailable: Boolean(youtube?.connectionVerified) }, { headers: { 'Cache-Control': 'no-store' } });
+    let roomsCleanup: Awaited<ReturnType<typeof cleanupExpiredRgRooms>> | null = null;
+    try {
+      roomsCleanup = await cleanupExpiredRgRooms();
+    } catch (cleanupErr) {
+      console.warn('[RG Rooms 48h cleanup skipped]', cleanupErr instanceof Error ? cleanupErr.message : 'FAILED');
+    }
+    return NextResponse.json({ success: true, seasonId: activeSeasonId, endedSeasonsFinalized: finalized, rewardsEnabled, earnings, publications, youtube, youtubeMetricsAvailable: Boolean(youtube?.connectionVerified), roomsCleanup }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     console.error('[RG ecosystem cron]', error instanceof Error ? error.message : 'UNKNOWN');
     return NextResponse.json({ error: 'RG ecosystem schedule could not complete.' }, { status: 503 });
