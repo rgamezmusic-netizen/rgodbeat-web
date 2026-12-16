@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Crown,
+  Gamepad2,
   Loader2,
   LogOut,
   MessageSquare,
@@ -45,6 +46,7 @@ import {
   type RgRoomUserStats,
 } from '@/lib/rooms/types';
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
+import { RgSnakeArena } from './minigames/RgSnakeArena';
 
 interface RgRoomLiveSample {
   id: string;
@@ -129,6 +131,7 @@ export function RgRoomsClient({
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showStickerModal, setShowStickerModal] = useState(false);
+  const [showSnakeGame, setShowSnakeGame] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedObs, setCopiedObs] = useState(false);
   const [typingArtist, setTypingArtist] = useState<string | null>(null);
@@ -1419,6 +1422,15 @@ export function RgRoomsClient({
 
           <button
             type="button"
+            onClick={() => setShowSnakeGame(true)}
+            title="Minijuego RG Snake"
+            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-[#fbbf24] hover:text-white transition-colors cursor-pointer"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleCopyObsLink()}
             title="Copiar link para OBS (fondo transparente)"
             className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
@@ -1872,6 +1884,15 @@ export function RgRoomsClient({
           </button>
         </form>
       </div>
+
+      {showSnakeGame && (
+        <RgSnakeArena
+          roomId={room.id}
+          currentUserId={actorId}
+          artistName={artistName || 'Artista'}
+          onClose={() => setShowSnakeGame(false)}
+        />
+      )}
 
       {showStickerModal && (
         <RgStickerCreatorModal
