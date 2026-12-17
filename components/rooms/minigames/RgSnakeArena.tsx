@@ -993,11 +993,11 @@ export function RgSnakeArena({
           )}
 
           <div className="flex items-center gap-2 text-[10px] text-zinc-500">
-            <span>🌀 Paredes (10s)</span>
+            <span>🌀 10s</span>
             <span className="inline-flex items-center gap-0.5">
               <Shield className="w-3 h-3 text-emerald-400" />1×
             </span>
-            <span>🧲 Imán (5s)</span>
+            <span>🧲 5s</span>
           </div>
         </div>
 
@@ -1017,11 +1017,6 @@ export function RgSnakeArena({
           {/* Lobby Overlay */}
           {snapshot.phase === 'lobby' && (
             <div className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
-              <div className="text-xs font-mono text-zinc-300">
-                {pool === 'room'
-                  ? 'Prioridad: tu sala (hasta 6) · Movimiento libre 360°'
-                  : 'La Plaza: jugadores de todas las salas · Libre 360°'}
-              </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {isHost ? (
                   <>
@@ -1103,12 +1098,9 @@ export function RgSnakeArena({
             className="relative w-full h-32 rounded-2xl bg-gradient-to-b from-[#171324] to-[#0d0c13] border border-[#a855f7]/35 shadow-[inset_0_0_28px_rgba(168,85,247,0.14)] touch-none overflow-hidden flex items-center justify-center"
           >
             {!padVisual.active && (
-              <div className="text-center pointer-events-none space-y-0.5 px-4">
+              <div className="text-center pointer-events-none px-4">
                 <div className="text-xs font-mono font-bold text-[#e9d5ff]">
-                  Desliza tu dedo aquí o sobre el mapa
-                </div>
-                <div className="text-[10px] font-mono text-zinc-500">
-                  Movimiento libre 360° en cualquier dirección
+                  360° · Desliza aquí
                 </div>
               </div>
             )}
@@ -1135,7 +1127,7 @@ export function RgSnakeArena({
         </div>
 
         <div className="hidden sm:block text-center text-[10px] font-mono text-zinc-500">
-          Mueve el mouse sobre el mapa o usa Flechas / WASD (360° libre)
+          Mouse · Flechas · WASD
         </div>
       </div>
     </div>

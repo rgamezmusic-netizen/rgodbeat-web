@@ -98,8 +98,8 @@ export function Footer() {
             &copy; {new Date().getFullYear()} RGodbeat. All Rights Reserved.
           </div>
           <div className="flex items-center gap-6 text-zinc-500">
-            <span>Licensing Terms</span>
-            <span>Privacy Policy</span>
+            <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
+            <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
             <span className="text-purple-400/80">RGodbeat</span>
           </div>
         </div>

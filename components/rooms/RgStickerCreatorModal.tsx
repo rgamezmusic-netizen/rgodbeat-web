@@ -341,11 +341,11 @@ export function RgStickerCreatorModal({
                 </div>
 
                 <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 pt-1">
-                  <span>Toca un sticker para enviarlo</span>
+                  <span>Toca para enviar</span>
                   {!isVip && (
                     <span className="inline-flex items-center gap-1 text-[#fbbf24]">
                       <Crown className="w-3 h-3" />
-                      <span>VIP: hasta 30</span>
+                      <span>VIP · 30</span>
                     </span>
                   )}
                 </div>
@@ -403,7 +403,6 @@ export function RgStickerCreatorModal({
                     <ImagePlus className="w-5 h-5 text-[#c084fc]" />
                   </div>
                   <span className="text-xs font-medium text-white">Elegir foto</span>
-                  <span className="text-[11px] text-zinc-500">Se recorta en sticker / icono ligero</span>
                 </button>
               )}
 

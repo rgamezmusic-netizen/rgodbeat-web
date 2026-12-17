@@ -163,12 +163,6 @@ export function LoginFormClient({
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white uppercase font-sans">
           {mode === "signin" ? "Iniciar Sesión" : "Crear Cuenta"}
         </h1>
-
-        <p className="text-xs sm:text-sm text-zinc-400 font-normal">
-          {mode === "signin"
-            ? "Accede a tus licencias, historial de descargas y salas en vivo."
-            : "Regístrate para entrar a La Plaza, descargar beats y recibir licencias oficiales."}
-        </p>
       </div>
 
       <SignupPromotion />
@@ -278,27 +272,6 @@ export function LoginFormClient({
               {isPending ? "ENVIANDO…" : "¿Olvidaste tu contraseña?"}
             </button>
           </div>
-
-          <label className="flex items-start gap-2.5 text-[11px] text-zinc-400 leading-relaxed cursor-pointer select-none pt-1">
-            <input
-              type="checkbox"
-              checked={acceptedTermsAndAge}
-              onChange={(e) => setAcceptedTermsAndAge(e.target.checked)}
-              required
-              className="mt-0.5 accent-purple-500 w-4 h-4 rounded shrink-0 cursor-pointer"
-            />
-            <span>
-              Confirmo que tengo al menos <strong>13 años</strong> y acepto los{" "}
-              <Link href="/terms" className="text-purple-300 underline hover:text-white">
-                Términos y Reglas de Comunidad
-              </Link>{" "}
-              y la{" "}
-              <Link href="/privacy" className="text-purple-300 underline hover:text-white">
-                Privacidad
-              </Link>
-              .
-            </span>
-          </label>
 
           <div className="pt-2">
             <Button
@@ -413,13 +386,10 @@ export function LoginFormClient({
         </form>
       )}
 
-      {/* Security Guarantee Note */}
-      <div className="pt-4 border-t border-white/[0.06] text-center space-y-1">
-        <span className="text-[11px] font-mono text-zinc-500 block">
-          🔒 Encriptación bcrypt de nivel bancario protegida por Supabase
-        </span>
-        <span className="text-[10px] font-mono text-zinc-600 block">
-          Tus datos personales y contraseñas nunca se guardan en texto plano
+      {/* Minimal Security Indicator */}
+      <div className="pt-3 border-t border-white/[0.06] text-center">
+        <span className="text-[10px] font-mono text-zinc-500">
+          🔒 Conexión segura
         </span>
       </div>
     </div>

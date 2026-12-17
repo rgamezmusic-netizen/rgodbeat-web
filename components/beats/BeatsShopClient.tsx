@@ -143,20 +143,15 @@ export function BeatsShopClient({ initialBeats, categories, rgChart }: BeatsShop
             <div className="w-8 h-8 rounded-xl bg-[#a855f7]/15 border border-[#a855f7]/40 flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4 text-[#c084fc]" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-mono font-extrabold uppercase tracking-wider text-white">
-                  Creador de Beats IA
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
+              <span className="text-xs font-mono font-extrabold uppercase tracking-wider text-white">
+                Beats IA
+              </span>
+              {process.env.NEXT_PUBLIC_BEAT_CREATOR_ENABLED !== "true" && (
+                <span className="px-2 py-0.5 rounded-full bg-[#fbbf24]/15 border border-[#fbbf24]/50 text-[#fbbf24] text-[9px] font-mono font-extrabold uppercase tracking-wider">
+                  COMING SOON
                 </span>
-                {process.env.NEXT_PUBLIC_BEAT_CREATOR_ENABLED !== "true" && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#fbbf24]/15 border border-[#fbbf24]/50 text-[#fbbf24] text-[9px] font-mono font-extrabold uppercase tracking-wider">
-                    COMING SOON
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-white/65 truncate">
-                Describe el beat que quieres y genéralo con IA para grabar tus voces directo en RGodBeat Studio.
-              </p>
+              )}
             </div>
           </div>
 

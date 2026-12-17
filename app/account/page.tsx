@@ -170,17 +170,17 @@ export default async function AccountPage() {
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono text-zinc-400">
-              <span>
-                🏆 <strong className="text-[#fbbf24]">{Number(roomStats?.snake_wins ?? 0)}</strong> ganadas
+              <span title="Partidas ganadas">
+                🏆 <strong className="text-[#fbbf24]">{Number(roomStats?.snake_wins ?? 0)}</strong>
               </span>
-              <span>
-                🐍 <strong className="text-white">{Number(roomStats?.snake_points ?? 0)}</strong> pts
+              <span title="Puntos RG Snake">
+                🐍 <strong className="text-white">{Number(roomStats?.snake_points ?? 0)}</strong>
               </span>
-              <span>
-                <strong className="text-white">{Number(roomStats?.rooms_created ?? 0)}</strong> salas creadas
+              <span title="Salas creadas">
+                💬 <strong className="text-white">{Number(roomStats?.rooms_created ?? 0)}</strong>
               </span>
-              <span>
-                <strong className="text-white">{Number(roomStats?.stickers_sent ?? 0)}</strong> stickers
+              <span title="Stickers enviados">
+                🎨 <strong className="text-white">{Number(roomStats?.stickers_sent ?? 0)}</strong>
               </span>
             </div>
           </div>

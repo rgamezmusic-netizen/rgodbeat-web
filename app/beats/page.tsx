@@ -64,27 +64,19 @@ export default async function BeatsPage() {
       <Navbar />
 
       <main className="relative z-10 flex-1 pt-28 sm:pt-32 pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-        {/* New-Gen Editorial Beat Gallery Hero */}
-        <div className="relative mb-10 sm:mb-12 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl space-y-3">
+        {/* Minimalist Beat Gallery Header */}
+        <div className="relative mb-8 sm:mb-10 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono tracking-[0.2em] text-amber-300 uppercase">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                STUDIO ARCHIVE // NEXT-GEN
-              </span>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white uppercase leading-[0.95]">
+                BEATS <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-100 to-purple-300">&amp; TOP 23</span>
+              </h1>
               {beats.length > 0 && (
-                <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
-                  {beats.length} BEATS DISPONIBLES
+                <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-mono text-zinc-300 uppercase">
+                  {beats.length}
                 </span>
               )}
             </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white uppercase leading-[0.95]">
-              BEATS <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-100 to-purple-300">&amp; TOP 23</span>
-            </h1>
-            <p className="text-sm sm:text-base text-zinc-400 max-w-xl leading-relaxed">
-              Explora el catálogo en vinilo 3D o lista Top 23, graba directo en RGodBeat Studio y compite con los artistas registrados del chart.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -93,13 +85,13 @@ export default async function BeatsPage() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-mono text-xs font-extrabold uppercase tracking-wider transition-all active:scale-95 shadow-[0_0_24px_rgba(251,191,36,0.22)]"
             >
               <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-              <span>Abrir Studio</span>
+              <span>Studio</span>
             </Link>
             <Link
               href="/ranking/season"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-white font-mono text-xs font-bold uppercase tracking-wider transition-all"
             >
-              <span>Ver RG TOP 23 →</span>
+              <span>TOP 23 →</span>
             </Link>
           </div>
         </div>

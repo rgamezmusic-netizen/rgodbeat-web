@@ -1191,9 +1191,15 @@ export function RgRoomsClient({
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
             RG ROOMS
           </h1>
-          <p className="text-xs font-mono text-zinc-400">
-            Beats · Chat en vivo · Stickers
-          </p>
+          <div className="flex items-center justify-center gap-3 text-xs text-zinc-400 pt-0.5">
+            <span title="Beats"><Music2 className="w-3.5 h-3.5 text-[#c084fc]" /></span>
+            <span className="text-zinc-700">·</span>
+            <span title="Chat en vivo"><MessageSquare className="w-3.5 h-3.5 text-emerald-400" /></span>
+            <span className="text-zinc-700">·</span>
+            <span title="Stickers"><Sticker className="w-3.5 h-3.5 text-[#fbbf24]" /></span>
+            <span className="text-zinc-700">·</span>
+            <span title="Minijuegos"><Gamepad2 className="w-3.5 h-3.5 text-sky-400" /></span>
+          </div>
           {stats && (
             <div className="pt-2 flex items-center justify-center">
               <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-[11px] font-mono">
@@ -1202,21 +1208,17 @@ export function RgRoomsClient({
                   <span>{getRoomUserBadge(stats)}</span>
                 </span>
                 <span className="text-zinc-700">·</span>
-                <span className="text-zinc-400">
-                  <strong className="text-white">{stats.rooms_created}</strong> creadas
+                <span className="text-zinc-300" title="Salas creadas">
+                  💬 <strong className="text-white">{stats.rooms_created}</strong>
                 </span>
                 <span className="text-zinc-700">·</span>
-                <span className="text-zinc-400">
-                  <strong className="text-white">{stats.rooms_joined}</strong> sesiones
+                <span className="text-zinc-300" title="Stickers enviados">
+                  🎨 <strong className="text-white">{stats.stickers_sent}</strong>
                 </span>
                 <span className="text-zinc-700">·</span>
-                <span className="text-zinc-400">
-                  <strong className="text-white">{stats.stickers_sent}</strong> stickers
-                </span>
-                <span className="text-zinc-700">·</span>
-                <span className="text-zinc-400">
+                <span className="text-zinc-300" title="Trofeos y puntos RG Snake">
                   🏆 <strong className="text-[#fbbf24]">{stats.snake_wins ?? 0}</strong> ·{' '}
-                  <strong className="text-white">{stats.snake_points ?? 0}</strong> pts
+                  🐍 <strong className="text-white">{stats.snake_points ?? 0}</strong>
                 </span>
               </div>
             </div>
@@ -1322,7 +1324,7 @@ export function RgRoomsClient({
         ) : (
           <div className="rounded-full bg-white/[0.025] border border-white/[0.06] px-4 py-2 flex items-center justify-center gap-2 text-[11px] font-mono text-zinc-400">
             <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
-            <span>VIP: salas hasta 23 · renombrar sala · 30 stickers</span>
+            <span>VIP · 23 👥 · 30 🎨</span>
           </div>
         )}
 
@@ -1385,8 +1387,8 @@ export function RgRoomsClient({
           </div>
 
           {activeRooms.length === 0 ? (
-            <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] py-5 px-4 text-center text-xs font-mono text-zinc-500">
-              Ningún canal activo ahora · Abre el primero arriba
+            <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] py-4 px-4 text-center text-xs font-mono text-zinc-500">
+              Sin salas activas
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1878,8 +1880,8 @@ export function RgRoomsClient({
               </div>
               <div className="text-[10px] font-mono text-zinc-400 truncate">
                 {activeSample.ownerId === currentUserId
-                  ? 'Solo tú controlas Play · se borra al quitar'
-                  : `De ${activeSample.ownerName} · en vivo`}
+                  ? 'En vivo · 10 min'
+                  : `${activeSample.ownerName} · en vivo`}
               </div>
             </div>
           </div>
@@ -1944,10 +1946,10 @@ export function RgRoomsClient({
               <Upload className="w-3.5 h-3.5 text-[#fbbf24] shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white truncate">
-                  Mostrar tu track en vivo
+                  Subir track
                 </div>
                 <div className="text-[10px] font-mono text-zinc-400 truncate">
-                  Auto-comprime audio grande · solo tú das Play · 10 min
+                  MP3 / WAV · 10 min
                 </div>
               </div>
             </div>
@@ -1991,7 +1993,7 @@ export function RgRoomsClient({
       <div className="flex-1 overflow-y-auto py-4 px-1 sm:px-2 space-y-1">
         <div className="flex justify-center pb-2">
           <span className="text-[10px] font-mono text-zinc-600">
-            En vivo · últimos 40 · se borra al cerrar
+            LIVE
           </span>
         </div>
 

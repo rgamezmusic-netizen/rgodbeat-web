@@ -32,7 +32,7 @@ export function CategoryCard({ category, showCount = true }: CategoryCardProps) 
       </div>
 
       {/* Bottom Information */}
-      <div className="relative z-10 mt-6 space-y-2">
+      <div className="relative z-10 mt-6">
         <div className="flex items-center justify-between">
           <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white group-hover:text-purple-200 transition-colors">
             {category.title}
@@ -49,9 +49,6 @@ export function CategoryCard({ category, showCount = true }: CategoryCardProps) 
             </svg>
           </span>
         </div>
-        <p className="text-xs text-zinc-400 font-normal leading-relaxed line-clamp-2">
-          {category.tagline}
-        </p>
       </div>
     </Link>
   );
