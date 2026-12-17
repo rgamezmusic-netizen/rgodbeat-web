@@ -39,9 +39,11 @@ interface SnakeState {
   angle: number;
   alive: boolean;
   score: number;
+  targetLen: number;
   isBot?: boolean;
   shield: boolean;
   magnetUntil: number;
+  invulnUntil: number;
 }
 
 interface FoodItem {
@@ -75,11 +77,11 @@ interface PresencePlayer {
   joinedAt: number;
 }
 
-// 4x roomier Slither-style arena (1100 x 760) with smooth scrolling camera + minimap
+// 4x roomier Slither-style arena (1100 x 760) — pure Last Snake Standing (no point limit!)
 const WORLD_W = 1100;
 const WORLD_H = 760;
 const MAX_PLAYERS = 6;
-const WIN_SCORE = 35;
+const BABY_LENGTH = 9;
 const TICK_MS = 50; // 20 Hz authoritative simulation + 60fps interpolated client render
 const SPEED = 6.5; // px per tick
 const MAX_TURN = 0.31; // crisp, responsive curved steering
@@ -139,6 +141,45 @@ function randomWorldPoint(margin = 48): Point {
   };
 }
 
+function buildBabyBody(x: number, y: number, angle: number): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i < BABY_LENGTH; i++) {
+    pts.push({
+      x: r1(x - Math.cos(angle) * SPEED * i),
+      y: r1(y - Math.sin(angle) * SPEED * i),
+    });
+  }
+  return pts;
+}
+
+/**
+ * Finds the safest open spot on the arena (furthest from all alive snakes and walls)
+ * when a Shield saves a player and respawns them small.
+ */
+function findSafestRespawnSpot(snakes: SnakeState[], excludeId: string): { x: number; y: number; angle: number } {
+  let best = { x: WORLD_W / 2, y: WORLD_H / 2, minDistSq: -1 };
+  const margin = 130;
+  for (let i = 0; i < 24; i++) {
+    const cx = margin + Math.random() * (WORLD_W - margin * 2);
+    const cy = margin + Math.random() * (WORLD_H - margin * 2);
+    let minDistSq = Infinity;
+    for (const other of snakes) {
+      if (!other.alive || other.id === excludeId) continue;
+      for (let j = 0; j < other.body.length; j += 2) {
+        const dx = other.body[j].x - cx;
+        const dy = other.body[j].y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < minDistSq) minDistSq = d2;
+      }
+    }
+    if (minDistSq > best.minDistSq) {
+      best = { x: cx, y: cy, minDistSq };
+    }
+  }
+  const angle = Math.atan2(WORLD_H / 2 - best.y, WORLD_W / 2 - best.x);
+  return { x: r1(best.x), y: r1(best.y), angle: Math.round(angle * 100) / 100 };
+}
+
 function createInitialSnakes(players: PresencePlayer[], withBots: boolean): SnakeState[] {
   const spawns: Array<{ x: number; y: number; angle: number }> = [
     { x: 180, y: 180, angle: 0.3 },
@@ -149,17 +190,6 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
     { x: WORLD_W / 2, y: WORLD_H - 140, angle: -Math.PI / 2 },
   ];
 
-  const makeBody = (x: number, y: number, angle: number): Point[] => {
-    const pts: Point[] = [];
-    for (let i = 0; i < 9; i++) {
-      pts.push({
-        x: r1(x - Math.cos(angle) * SPEED * i),
-        y: r1(y - Math.sin(angle) * SPEED * i),
-      });
-    }
-    return pts;
-  };
-
   const list = players.slice(0, MAX_PLAYERS);
   const snakes: SnakeState[] = list.map((p, idx) => {
     const sp = spawns[idx % spawns.length];
@@ -167,12 +197,14 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
       id: p.userId,
       name: p.name.slice(0, 14),
       color: SNAKE_COLORS[idx % SNAKE_COLORS.length],
-      body: makeBody(sp.x, sp.y, sp.angle),
+      body: buildBabyBody(sp.x, sp.y, sp.angle),
       angle: sp.angle,
       alive: true,
       score: 0,
+      targetLen: BABY_LENGTH,
       shield: false,
       magnetUntil: 0,
+      invulnUntil: 0,
     };
   });
 
@@ -186,13 +218,15 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
         id: `bot-${bIdx}`,
         name: botNames[bIdx % botNames.length],
         color: SNAKE_COLORS[idx % SNAKE_COLORS.length],
-        body: makeBody(sp.x, sp.y, sp.angle),
+        body: buildBabyBody(sp.x, sp.y, sp.angle),
         angle: sp.angle,
         alive: true,
         score: 0,
+        targetLen: BABY_LENGTH,
         isBot: true,
         shield: false,
         magnetUntil: 0,
+        invulnUntil: 0,
       });
       bIdx++;
     }
@@ -523,23 +557,32 @@ export function RgSnakeArena({
           let alive = true;
           let shield = snake.shield;
           let score = snake.score;
+          let targetLen = snake.targetLen ?? BABY_LENGTH;
           let magnetUntil = snake.magnetUntil;
+          let invulnUntil = snake.invulnUntil ?? 0;
+          let finalAngle = nextAngle;
+          let body = snake.body;
+          let respawnedByShield = false;
 
           if (nx < 8 || nx > WORLD_W - 8 || ny < 8 || ny > WORLD_H - 8) {
             if (wallsOpen) {
               nx = (nx + WORLD_W) % WORLD_W;
               ny = (ny + WORLD_H) % WORLD_H;
             } else if (shield) {
+              // Shield saves you from wall crash: respawn baby-small in safest open spot!
               shield = false;
-              nx = (nx + WORLD_W) % WORLD_W;
-              ny = (ny + WORLD_H) % WORLD_H;
+              const safe = findSafestRespawnSpot(cur.snakes, snake.id);
+              finalAngle = safe.angle;
+              targetLen = BABY_LENGTH;
+              body = buildBabyBody(safe.x, safe.y, safe.angle);
+              invulnUntil = now + 1500;
+              respawnedByShield = true;
             } else {
               alive = false;
             }
           }
 
-          let body = snake.body;
-          if (alive) {
+          if (alive && !respawnedByShield) {
             const eatR = magnetUntil > now ? MAGNET_RADIUS : EAT_RADIUS;
             const eatR2 = eatR * eatR;
             for (let fi = foodsNext.length - 1; fi >= 0; fi--) {
@@ -547,7 +590,9 @@ export function RgSnakeArena({
               const dx = f.x - nx;
               const dy = f.y - ny;
               if (dx * dx + dy * dy <= eatR2) {
-                score += f.gold ? 2 : 1;
+                const pts = f.gold ? 2 : 1;
+                score += pts;
+                targetLen = Math.min(72, targetLen + pts * 2);
                 foodsNext.splice(fi, 1);
               }
             }
@@ -564,25 +609,26 @@ export function RgSnakeArena({
               }
             }
 
-            const targetLen = Math.min(72, 9 + score * 2);
             body = [{ x: r1(nx), y: r1(ny) }, ...snake.body].slice(0, targetLen);
           }
 
           return {
             ...snake,
-            angle: Math.round(nextAngle * 100) / 100,
+            angle: Math.round(finalAngle * 100) / 100,
             body,
             alive,
             shield,
             score,
+            targetLen,
             magnetUntil,
+            invulnUntil,
           };
         });
 
         // Rival-only body collisions (weaving over own tail is safe)
         const colR2 = COLLISION_RADIUS * COLLISION_RADIUS;
         for (const s of movedSnakes) {
-          if (!s.alive) continue;
+          if (!s.alive || (s.invulnUntil ?? 0) > now) continue;
           const head = s.body[0];
           let crashed = false;
           for (const other of movedSnakes) {
@@ -599,7 +645,13 @@ export function RgSnakeArena({
           }
           if (crashed) {
             if (s.shield) {
+              // Shield saves you from rival crash: respawn baby-small in safest open spot!
               s.shield = false;
+              const safe = findSafestRespawnSpot(movedSnakes, s.id);
+              s.angle = safe.angle;
+              s.targetLen = BABY_LENGTH;
+              s.body = buildBabyBody(safe.x, safe.y, safe.angle);
+              s.invulnUntil = now + 1500;
             } else {
               s.alive = false;
               for (let i = 0; i < s.body.length; i += 3) {
@@ -628,17 +680,14 @@ export function RgSnakeArena({
           powersNext.push({ x: pt.x, y: pt.y, kind });
         }
 
+        // Pure Last Snake Standing — NO point limit!
         const topScorer = [...movedSnakes].sort((a, b) => b.score - a.score)[0];
         const aliveSnakes = movedSnakes.filter((s) => s.alive);
         let phase: ArenaSnapshot['phase'] = 'playing';
         let winnerId: string | null = null;
         let winnerName: string | null = null;
 
-        if (topScorer && topScorer.score >= WIN_SCORE) {
-          phase = 'ended';
-          winnerId = topScorer.id;
-          winnerName = topScorer.name;
-        } else if (aliveSnakes.length <= 1 && movedSnakes.length > 1) {
+        if (aliveSnakes.length <= 1 && movedSnakes.length > 1) {
           phase = 'ended';
           winnerId = aliveSnakes[0]?.id || topScorer?.id || null;
           winnerName = aliveSnakes[0]?.name || topScorer?.name || 'Empate';
@@ -1054,7 +1103,7 @@ export function RgSnakeArena({
               SNAKE
             </span>
             <span className="text-[10px] font-mono text-zinc-500">
-              {WIN_SCORE}
+              👑
             </span>
             {wallsVisiblyOpen && (
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-300">
