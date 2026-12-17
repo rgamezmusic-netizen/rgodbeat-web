@@ -15,6 +15,7 @@ import {
   LogOut,
   MessageSquare,
   Mic,
+  MicOff,
   Minus,
   Music2,
   Pause,
@@ -31,6 +32,8 @@ import {
   Tv,
   Upload,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -52,6 +55,7 @@ import { RgSnakeArena } from './minigames/RgSnakeArena';
 import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/rooms/badges';
 import { compressTrackIfNeeded } from '@/lib/rooms/audioCompressor';
 import { extractYouTubeVideoId } from '@/lib/rooms/moderation';
+import { useRoomVoice } from '@/lib/rooms/useRoomVoice';
 
 interface RgRoomLiveSample {
   id: string;
@@ -206,6 +210,12 @@ export function RgRoomsClient({
   const [playingYoutubeMsgId, setPlayingYoutubeMsgId] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
+
+  const voice = useRoomVoice({
+    roomId: room?.id ?? null,
+    actorId,
+    artistName: artistName || 'Artista',
+  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -967,6 +977,7 @@ export function RgRoomsClient({
       });
       applyBeatPlayback(null, false);
       applySamplePlayback(null, false);
+      voice.stopLocalMic();
       setPlayingYoutubeMsgId(null);
       setShowBeatPicker(false);
       setIsEditingName(false);
@@ -1705,6 +1716,34 @@ export function RgRoomsClient({
 
           <button
             type="button"
+            disabled={voice.isConnecting}
+            onClick={() => void voice.toggleMic()}
+            title={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
+            aria-label={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
+            className={`relative w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+              voice.micEnabled
+                ? voice.isSpeaking
+                  ? 'bg-emerald-400 border-emerald-300 text-black shadow-[0_0_18px_rgba(52,211,153,0.85)] scale-105'
+                  : 'bg-emerald-500/90 border-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                : 'bg-white/[0.04] hover:bg-emerald-500/20 border-white/[0.08] hover:border-emerald-400/50 text-zinc-300 hover:text-emerald-300'
+            }`}
+          >
+            {voice.isConnecting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : voice.micEnabled ? (
+              <Mic className="w-3.5 h-3.5" />
+            ) : (
+              <MicOff className="w-3.5 h-3.5" />
+            )}
+            {voice.activeSpeakers.length > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-400 text-black text-[9px] font-mono font-black flex items-center justify-center">
+                {voice.activeSpeakers.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowBeatPicker((v) => !v)}
             title="Beats y Sample en vivo"
             className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
@@ -1770,6 +1809,54 @@ export function RgRoomsClient({
           </button>
         </div>
       </div>
+
+      {/* Live WebRTC Voice Strip (appears when 1+ people have open mic; max 6) */}
+      {(voice.activeSpeakers.length > 0 || voice.voiceError) && (
+        <div className="shrink-0 mt-2 rounded-2xl bg-emerald-950/35 border border-emerald-400/30 px-3 py-1.5 flex items-center justify-between gap-2">
+          {voice.voiceError ? (
+            <span className="text-[11px] font-mono text-amber-300 truncate">
+              {voice.voiceError}
+            </span>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              {voice.activeSpeakers.map((sp) => (
+                <span
+                  key={sp.userId}
+                  className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono font-bold text-emerald-200 shrink-0"
+                >
+                  🎙️ {sp.artistName}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {voice.needsAudioUnlock && (
+              <button
+                type="button"
+                onClick={voice.unlockRemoteAudio}
+                className="px-2.5 py-1 rounded-full bg-emerald-400 text-black text-[10px] font-mono font-extrabold cursor-pointer"
+              >
+                Escuchar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => voice.setDeafened((d) => !d)}
+              title={voice.deafened ? 'Activar audio de voz' : 'Silenciar voz de la sala'}
+              aria-label={voice.deafened ? 'Activar audio de voz' : 'Silenciar voz de la sala'}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                voice.deafened
+                  ? 'bg-red-500/20 text-red-300'
+                  : 'bg-white/[0.06] text-emerald-300 hover:bg-white/[0.12]'
+              }`}
+            >
+              {voice.deafened ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Synced Mini Beat Player Bar (appears when a beat is loaded in the room) */}
       {activeBeat && (
