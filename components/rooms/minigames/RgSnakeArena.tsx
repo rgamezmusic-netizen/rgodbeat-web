@@ -3,10 +3,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
   Crown,
   Gamepad2,
   Globe,
@@ -27,7 +23,6 @@ interface RgSnakeArenaProps {
   onClose: () => void;
 }
 
-type Dir = 'U' | 'D' | 'L' | 'R';
 type PowerKind = 'portal' | 'shield' | 'magnet';
 type MatchPool = 'room' | 'global';
 
@@ -41,7 +36,7 @@ interface SnakeState {
   name: string;
   color: string;
   body: Point[];
-  dir: Dir;
+  angle: number;
   alive: boolean;
   score: number;
   isBot?: boolean;
@@ -80,28 +75,20 @@ interface PresencePlayer {
   joinedAt: number;
 }
 
-const GRID_W = 34;
-const GRID_H = 22;
+const WORLD_W = 560;
+const WORLD_H = 380;
 const MAX_PLAYERS = 6;
 const WIN_SCORE = 30;
-const TICK_MS = 92; // Snappy arcade pace (~11 ticks/sec)
-const PORTAL_DURATION_MS = 10_000; // 10 seconds of open walls (+ stays open until crossing tail exits)
-const MAGNET_DURATION_MS = 5000; // 5 seconds of food magnet
-
-function isAnySnakeCrossingWall(snakes: SnakeState[]): boolean {
-  for (const s of snakes) {
-    if (!s.alive) continue;
-    for (let i = 0; i < s.body.length - 1; i++) {
-      if (
-        Math.abs(s.body[i].x - s.body[i + 1].x) > 1 ||
-        Math.abs(s.body[i].y - s.body[i + 1].y) > 1
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
+const TICK_MS = 50; // 20 Hz smooth free-angle arcade physics
+const SPEED = 6.0; // px per tick
+const MAX_TURN = 0.25; // max radians turned per tick
+const HEAD_RADIUS = 7.5;
+const SEG_RADIUS = 6.0;
+const EAT_RADIUS = 16;
+const MAGNET_RADIUS = 66;
+const COLLISION_RADIUS = 11.5;
+const PORTAL_DURATION_MS = 10_000; // 10s open walls (+ stays open until crossing tail exits)
+const MAGNET_DURATION_MS = 5000;
 
 const SNAKE_COLORS = [
   '#a855f7', // RG Purple
@@ -112,46 +99,74 @@ const SNAKE_COLORS = [
   '#fb923c', // Orange
 ] as const;
 
-const OPPOSITE: Record<Dir, Dir> = { U: 'D', D: 'U', L: 'R', R: 'L' };
-
-function randInt(max: number): number {
-  return Math.floor(Math.random() * max);
+function r1(n: number): number {
+  return Math.round(n * 10) / 10;
 }
 
-function randomFreeCell(occupied: Set<string>): Point {
-  for (let i = 0; i < 80; i++) {
-    const x = 1 + randInt(GRID_W - 2);
-    const y = 1 + randInt(GRID_H - 2);
-    if (!occupied.has(`${x},${y}`)) return { x, y };
+function normalizeAngle(a: number): number {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function steerAngle(current: number, target: number, maxStep: number): number {
+  const diff = normalizeAngle(target - current);
+  if (Math.abs(diff) <= maxStep) return normalizeAngle(target);
+  return normalizeAngle(current + Math.sign(diff) * maxStep);
+}
+
+function isAnySnakeCrossingWall(snakes: SnakeState[]): boolean {
+  for (const s of snakes) {
+    if (!s.alive) continue;
+    for (let i = 0; i < s.body.length - 1; i++) {
+      if (
+        Math.abs(s.body[i].x - s.body[i + 1].x) > WORLD_W * 0.45 ||
+        Math.abs(s.body[i].y - s.body[i + 1].y) > WORLD_H * 0.45
+      ) {
+        return true;
+      }
+    }
   }
-  return { x: randInt(GRID_W), y: randInt(GRID_H) };
+  return false;
+}
+
+function randomWorldPoint(margin = 34): Point {
+  return {
+    x: r1(margin + Math.random() * (WORLD_W - margin * 2)),
+    y: r1(margin + Math.random() * (WORLD_H - margin * 2)),
+  };
 }
 
 function createInitialSnakes(players: PresencePlayer[], withBots: boolean): SnakeState[] {
-  const spawns: Array<{ x: number; y: number; dir: Dir }> = [
-    { x: 6, y: 6, dir: 'R' },
-    { x: GRID_W - 7, y: GRID_H - 7, dir: 'L' },
-    { x: GRID_W - 7, y: 6, dir: 'L' },
-    { x: 6, y: GRID_H - 7, dir: 'R' },
-    { x: Math.floor(GRID_W / 2), y: 4, dir: 'D' },
-    { x: Math.floor(GRID_W / 2), y: GRID_H - 5, dir: 'U' },
+  const spawns: Array<{ x: number; y: number; angle: number }> = [
+    { x: 95, y: 95, angle: 0.25 },
+    { x: WORLD_W - 95, y: WORLD_H - 95, angle: -Math.PI + 0.25 },
+    { x: WORLD_W - 95, y: 95, angle: Math.PI - 0.35 },
+    { x: 95, y: WORLD_H - 95, angle: -0.35 },
+    { x: WORLD_W / 2, y: 70, angle: Math.PI / 2 },
+    { x: WORLD_W / 2, y: WORLD_H - 70, angle: -Math.PI / 2 },
   ];
+
+  const makeBody = (x: number, y: number, angle: number): Point[] => {
+    const pts: Point[] = [];
+    for (let i = 0; i < 8; i++) {
+      pts.push({
+        x: r1(x - Math.cos(angle) * SPEED * i),
+        y: r1(y - Math.sin(angle) * SPEED * i),
+      });
+    }
+    return pts;
+  };
 
   const list = players.slice(0, MAX_PLAYERS);
   const snakes: SnakeState[] = list.map((p, idx) => {
     const sp = spawns[idx % spawns.length];
-    const dx = sp.dir === 'R' ? -1 : sp.dir === 'L' ? 1 : 0;
-    const dy = sp.dir === 'D' ? -1 : sp.dir === 'U' ? 1 : 0;
     return {
       id: p.userId,
       name: p.name.slice(0, 14),
       color: SNAKE_COLORS[idx % SNAKE_COLORS.length],
-      body: [
-        { x: sp.x, y: sp.y },
-        { x: sp.x + dx, y: sp.y + dy },
-        { x: sp.x + dx * 2, y: sp.y + dy * 2 },
-      ],
-      dir: sp.dir,
+      body: makeBody(sp.x, sp.y, sp.angle),
+      angle: sp.angle,
       alive: true,
       score: 0,
       shield: false,
@@ -165,18 +180,12 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
     while (snakes.length < 3) {
       const idx = snakes.length;
       const sp = spawns[idx % spawns.length];
-      const dx = sp.dir === 'R' ? -1 : sp.dir === 'L' ? 1 : 0;
-      const dy = sp.dir === 'D' ? -1 : sp.dir === 'U' ? 1 : 0;
       snakes.push({
         id: `bot-${bIdx}`,
         name: botNames[bIdx % botNames.length],
         color: SNAKE_COLORS[idx % SNAKE_COLORS.length],
-        body: [
-          { x: sp.x, y: sp.y },
-          { x: sp.x + dx, y: sp.y + dy },
-          { x: sp.x + dx * 2, y: sp.y + dy * 2 },
-        ],
-        dir: sp.dir,
+        body: makeBody(sp.x, sp.y, sp.angle),
+        angle: sp.angle,
         alive: true,
         score: 0,
         isBot: true,
@@ -190,57 +199,57 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
   return snakes;
 }
 
-function stepBotDirection(
+function stepBotTargetAngle(
   snake: SnakeState,
   foods: FoodItem[],
-  blocked: Set<string>,
+  allSnakes: SnakeState[],
   wallsOpen: boolean
-): Dir {
+): number {
   const head = snake.body[0];
-  const candidates: Dir[] = (['U', 'D', 'L', 'R'] as const).filter(
-    (d) => d !== OPPOSITE[snake.dir]
-  );
+  if (!head) return snake.angle;
 
-  let target: Point = { x: Math.floor(GRID_W / 2), y: Math.floor(GRID_H / 2) };
-  let bestDist = Infinity;
-  for (const f of foods) {
-    const dist = Math.abs(f.x - head.x) + Math.abs(f.y - head.y);
-    if (dist < bestDist) {
-      bestDist = dist;
-      target = f;
+  // Avoid walls gently when closed
+  if (!wallsOpen) {
+    const margin = 52;
+    if (head.x < margin || head.x > WORLD_W - margin || head.y < margin || head.y > WORLD_H - margin) {
+      return Math.atan2(WORLD_H / 2 - head.y, WORLD_W / 2 - head.x);
     }
   }
 
-  let bestDir = snake.dir;
-  let bestScore = -Infinity;
-  for (const d of candidates) {
-    let nx = head.x + (d === 'R' ? 1 : d === 'L' ? -1 : 0);
-    let ny = head.y + (d === 'D' ? 1 : d === 'U' ? -1 : 0);
-    let out = false;
-    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
-      if (wallsOpen) {
-        nx = (nx + GRID_W) % GRID_W;
-        ny = (ny + GRID_H) % GRID_H;
-      } else {
-        out = true;
+  // Steer away from nearby rival snake bodies
+  for (const other of allSnakes) {
+    if (!other.alive || other.id === snake.id) continue;
+    for (let i = 0; i < other.body.length; i += 2) {
+      const seg = other.body[i];
+      const dx = seg.x - head.x;
+      const dy = seg.y - head.y;
+      if (dx * dx + dy * dy < 42 * 42) {
+        return Math.atan2(-dy, -dx);
       }
     }
-    const hit = blocked.has(`${nx},${ny}`);
-    const dist = Math.abs(target.x - nx) + Math.abs(target.y - ny);
-    const score = (out || hit ? -1000 : 0) - dist + Math.random() * 0.4;
-    if (score > bestScore) {
-      bestScore = score;
-      bestDir = d;
+  }
+
+  // Otherwise aim for nearest food orb
+  let bestTarget: Point = { x: WORLD_W / 2, y: WORLD_H / 2 };
+  let bestDistSq = Infinity;
+  for (const f of foods) {
+    const dx = f.x - head.x;
+    const dy = f.y - head.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestTarget = f;
     }
   }
-  return bestDir;
+  return Math.atan2(bestTarget.y - head.y, bestTarget.x - head.x);
 }
 
 /**
- * Isolated RG Snake Mini-Game (Nokia 5190 × mini Slither.io).
- * - Powers: 🌀 Open Walls (6s for everyone, always available), 🛡️ Shield (max 1 per match), 🧲 Magnet (5s).
- * - Records points & trophy wins into unified account stats (`rg_room_user_stats`) once per finished round.
- * - Priority 1: Room players (max 6) -> Priority 2: Global La Plaza pool (`rg-snake-global`).
+ * Isolated RG Snake Mini-Game (360° Free-Movement Mini Slither.io).
+ * - Smooth 360° steering across the entire map: drag directly on map, slide thumb on wide bottom pad,
+ *   move mouse on desktop, or use Arrows/WASD (with diagonals!).
+ * - Powers: 🌀 Open Walls (10s + held open until crossing tail exits), 🛡️ Shield (max 1 per match), 🧲 Magnet (5s).
+ * - Records points & trophy wins into unified account stats (`rg_room_user_stats`) for registered users.
  */
 export function RgSnakeArena({
   roomId,
@@ -264,22 +273,26 @@ export function RgSnakeArena({
     tick: 0,
   });
 
+  // Dynamic thumb-steering visual state on mobile wide pad
+  const [padVisual, setPadVisual] = useState<{
+    active: boolean;
+    ox: number;
+    oy: number;
+    dx: number;
+    dy: number;
+  }>({ active: false, ox: 0, oy: 0, dx: 0, dy: 0 });
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const padRef = useRef<HTMLDivElement | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const snapshotRef = useRef<ArenaSnapshot>(snapshot);
-  const dirQueueMapRef = useRef<Map<string, Dir[]>>(new Map());
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const targetAngleMapRef = useRef<Map<string, number>>(new Map());
+  const lastSentAngleRef = useRef<{ angle: number; ts: number }>({ angle: 0, ts: 0 });
+  const padOriginRef = useRef<{ x: number; y: number; localX: number; localY: number } | null>(null);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const shieldSpawnedRef = useRef<boolean>(false);
   const recordedMatchIdRef = useRef<string>('');
-  const joystickRef = useRef<HTMLDivElement | null>(null);
-  const joystickActiveRef = useRef<boolean>(false);
-  const lastJoyDirRef = useRef<Dir | null>(null);
-  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; dir: Dir | null }>({
-    x: 0,
-    y: 0,
-    dir: null,
-  });
   const [myId] = useState<string>(
     () => currentUserId || `guest-${Math.random().toString(36).slice(2, 8)}`
   );
@@ -313,7 +326,6 @@ export function RgSnakeArena({
     }).catch(() => {});
   }, [isGuest, snapshot.phase, snapshot.matchId, snapshot.snakes, snapshot.winnerId, myId]);
 
-  // Deterministic host election: lowest userId among ready players in the active pool
   const sortedPlayers = [...readyPlayers].sort((a, b) => a.userId.localeCompare(b.userId));
   const hostId = sortedPlayers[0]?.userId || myId;
   const isHost = hostId === myId;
@@ -357,13 +369,10 @@ export function RgSnakeArena({
 
     channel
       .on('presence', { event: 'sync' }, syncPresence)
-      .on('broadcast', { event: 'snake_dir' }, ({ payload }) => {
-        const p = payload as { userId?: string; dir?: Dir };
-        if (p?.userId && p?.dir) {
-          const q = dirQueueMapRef.current.get(p.userId) || [];
-          if (q[q.length - 1] !== p.dir) {
-            dirQueueMapRef.current.set(p.userId, [...q.slice(-1), p.dir]);
-          }
+      .on('broadcast', { event: 'snake_angle' }, ({ payload }) => {
+        const p = payload as { userId?: string; angle?: number };
+        if (p?.userId && typeof p.angle === 'number' && Number.isFinite(p.angle)) {
+          targetAngleMapRef.current.set(p.userId, p.angle);
         }
       })
       .on('broadcast', { event: 'snake_state' }, ({ payload }) => {
@@ -392,26 +401,51 @@ export function RgSnakeArena({
     };
   }, [pool, roomId, artistName, myId, stopLoop]);
 
-  const sendDirection = useCallback(
-    (dir: Dir) => {
-      const q = dirQueueMapRef.current.get(myId) || [];
-      if (q[q.length - 1] !== dir) {
-        dirQueueMapRef.current.set(myId, [...q.slice(-1), dir]);
+  const sendAngle = useCallback(
+    (angle: number) => {
+      const clean = Math.round(normalizeAngle(angle) * 100) / 100;
+      targetAngleMapRef.current.set(myId, clean);
+      const now = Date.now();
+      const prev = lastSentAngleRef.current;
+      if (Math.abs(normalizeAngle(clean - prev.angle)) < 0.05 && now - prev.ts < 90) {
+        return;
       }
+      lastSentAngleRef.current = { angle: clean, ts: now };
       void channelRef.current?.send({
         type: 'broadcast',
-        event: 'snake_dir',
-        payload: { userId: myId, dir },
+        event: 'snake_angle',
+        payload: { userId: myId, angle: clean },
       });
     },
     [myId]
   );
 
-  // Authoritative simulation tick (runs only on the elected Host)
+  // Steer directly toward a screen coordinate on the canvas (works for BOTH touch & mouse!)
+  const steerTowardCanvasClientPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      if (snapshotRef.current.phase !== 'playing') return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const mySnake = snapshotRef.current.snakes.find((s) => s.id === myId && s.alive);
+      if (!mySnake || !mySnake.body[0]) return;
+
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const wx = ((clientX - rect.left) / rect.width) * WORLD_W;
+      const wy = ((clientY - rect.top) / rect.height) * WORLD_H;
+      const dx = wx - mySnake.body[0].x;
+      const dy = wy - mySnake.body[0].y;
+      if (dx * dx + dy * dy < 64) return;
+      sendAngle(Math.atan2(dy, dx));
+    },
+    [myId, sendAngle]
+  );
+
+  // Authoritative 20 Hz free-angle simulation (runs only on elected Host)
   const startMatch = useCallback(
     (includeBots: boolean) => {
       stopLoop();
-      dirQueueMapRef.current.clear();
+      targetAngleMapRef.current.clear();
       shieldSpawnedRef.current = false;
 
       const participants =
@@ -420,20 +454,12 @@ export function RgSnakeArena({
           : [{ userId: myId, name: artistName || 'Artista', joinedAt: Date.now() }];
 
       const snakes = createInitialSnakes(participants, includeBots);
-      const occupied = new Set<string>();
-      for (const s of snakes) {
-        for (const seg of s.body) occupied.add(`${seg.x},${seg.y}`);
-      }
-
       const foods: FoodItem[] = [];
-      for (let i = 0; i < 8; i++) {
-        const pt = randomFreeCell(occupied);
-        occupied.add(`${pt.x},${pt.y}`);
-        foods.push(pt);
+      for (let i = 0; i < 12; i++) {
+        foods.push(randomWorldPoint(26));
       }
 
-      // Always spawn an initial Portal (open walls) power-up early so players experience it
-      const firstPortal = randomFreeCell(occupied);
+      const firstPortal = randomWorldPoint(60);
       const initial: ArenaSnapshot = {
         matchId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         phase: 'playing',
@@ -460,99 +486,74 @@ export function RgSnakeArena({
         const foodsNext = [...cur.foods];
         const powersNext = [...cur.powers];
         let portalUntilNext = cur.portalUntil;
-        // Walls stay open for 10s AND remain held open until any crossing snake's tail fully exits!
+        // Walls stay open for 10s AND remain open until any crossing snake's tail fully exits!
         const wallsOpen = portalUntilNext > now || isAnySnakeCrossingWall(cur.snakes);
-
-        const bodySet = new Set<string>();
-        for (const s of cur.snakes) {
-          if (!s.alive) continue;
-          for (const seg of s.body) bodySet.add(`${seg.x},${seg.y}`);
-        }
 
         const movedSnakes: SnakeState[] = cur.snakes.map((snake) => {
           if (!snake.alive) return snake;
 
-          let nextDir = snake.dir;
-          if (snake.isBot) {
-            nextDir = stepBotDirection(snake, foodsNext, bodySet, wallsOpen);
-          } else {
-            const q = dirQueueMapRef.current.get(snake.id);
-            if (q && q.length > 0) {
-              while (q.length > 0) {
-                const req = q.shift()!;
-                if (req !== OPPOSITE[snake.dir] && req !== snake.dir) {
-                  nextDir = req;
-                  break;
-                }
-              }
-            }
-          }
+          const desiredAngle = snake.isBot
+            ? stepBotTargetAngle(snake, foodsNext, cur.snakes, wallsOpen)
+            : (targetAngleMapRef.current.get(snake.id) ?? snake.angle);
 
-          let body = [...snake.body];
+          const nextAngle = steerAngle(snake.angle, desiredAngle, MAX_TURN);
+          const head = snake.body[0];
+          let nx = head.x + Math.cos(nextAngle) * SPEED;
+          let ny = head.y + Math.sin(nextAngle) * SPEED;
+
           let alive = true;
           let shield = snake.shield;
           let score = snake.score;
           let magnetUntil = snake.magnetUntil;
 
-          const head = body[0];
-          let nx = head.x + (nextDir === 'R' ? 1 : nextDir === 'L' ? -1 : 0);
-          let ny = head.y + (nextDir === 'D' ? 1 : nextDir === 'U' ? -1 : 0);
-
-          if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
+          if (nx < 6 || nx > WORLD_W - 6 || ny < 6 || ny > WORLD_H - 6) {
             if (wallsOpen) {
-              // Open Walls Portal active: wrap seamlessly to opposite edge!
-              nx = (nx + GRID_W) % GRID_W;
-              ny = (ny + GRID_H) % GRID_H;
+              nx = (nx + WORLD_W) % WORLD_W;
+              ny = (ny + WORLD_H) % WORLD_H;
             } else if (shield) {
               shield = false;
-              nx = (nx + GRID_W) % GRID_W;
-              ny = (ny + GRID_H) % GRID_H;
+              nx = (nx + WORLD_W) % WORLD_W;
+              ny = (ny + WORLD_H) % WORLD_H;
             } else {
               alive = false;
             }
           }
 
+          let body = snake.body;
           if (alive) {
-            // Magnet (5s): attracts nearby food dots within radius 2
-            if (magnetUntil > now) {
-              for (let fi = foodsNext.length - 1; fi >= 0; fi--) {
-                const f = foodsNext[fi];
-                if (Math.abs(f.x - nx) <= 2 && Math.abs(f.y - ny) <= 2) {
-                  score += f.gold ? 2 : 1;
-                  foodsNext.splice(fi, 1);
-                }
+            // Magnet (5s): pulls & eats nearby orbs within MAGNET_RADIUS
+            const eatR = magnetUntil > now ? MAGNET_RADIUS : EAT_RADIUS;
+            const eatR2 = eatR * eatR;
+            for (let fi = foodsNext.length - 1; fi >= 0; fi--) {
+              const f = foodsNext[fi];
+              const dx = f.x - nx;
+              const dy = f.y - ny;
+              if (dx * dx + dy * dy <= eatR2) {
+                score += f.gold ? 2 : 1;
+                foodsNext.splice(fi, 1);
               }
             }
 
-            // Eat food at head
-            let ate = false;
-            const foodIdx = foodsNext.findIndex((f) => f.x === nx && f.y === ny);
-            if (foodIdx !== -1) {
-              const eaten = foodsNext[foodIdx];
-              score += eaten.gold ? 2 : 1;
-              foodsNext.splice(foodIdx, 1);
-              ate = true;
+            // Pick up power-ups
+            for (let pi = powersNext.length - 1; pi >= 0; pi--) {
+              const p = powersNext[pi];
+              const dx = p.x - nx;
+              const dy = p.y - ny;
+              if (dx * dx + dy * dy <= 20 * 20) {
+                powersNext.splice(pi, 1);
+                if (p.kind === 'portal') portalUntilNext = now + PORTAL_DURATION_MS;
+                if (p.kind === 'shield') shield = true;
+                if (p.kind === 'magnet') magnetUntil = now + MAGNET_DURATION_MS;
+              }
             }
 
-            // Pick up power-up
-            const powIdx = powersNext.findIndex((p) => p.x === nx && p.y === ny);
-            if (powIdx !== -1) {
-              const p = powersNext[powIdx];
-              powersNext.splice(powIdx, 1);
-              if (p.kind === 'portal') portalUntilNext = now + PORTAL_DURATION_MS;
-              if (p.kind === 'shield') shield = true;
-              if (p.kind === 'magnet') magnetUntil = now + MAGNET_DURATION_MS;
-            }
-
-            body = [{ x: nx, y: ny }, ...body];
-            if (!ate && body.length > Math.min(28, 3 + score)) {
-              body.pop();
-            }
+            const targetLen = Math.min(46, 8 + score * 2);
+            body = [{ x: r1(nx), y: r1(ny) }, ...snake.body].slice(0, targetLen);
           }
 
           return {
             ...snake,
-            dir: nextDir,
+            angle: Math.round(nextAngle * 100) / 100,
             body,
             alive,
             shield,
@@ -561,16 +562,18 @@ export function RgSnakeArena({
           };
         });
 
-        // Body-to-body collisions (Slither.io golden drop-on-death)
+        // Slither.io style rival-only body collisions (weaving over your own tail is safe!)
+        const colR2 = COLLISION_RADIUS * COLLISION_RADIUS;
         for (const s of movedSnakes) {
           if (!s.alive) continue;
           const head = s.body[0];
           let crashed = false;
           for (const other of movedSnakes) {
-            if (!other.alive) continue;
-            const startIdx = other.id === s.id ? 1 : 0;
-            for (let i = startIdx; i < other.body.length; i++) {
-              if (other.body[i].x === head.x && other.body[i].y === head.y) {
+            if (!other.alive || other.id === s.id) continue;
+            for (let i = 0; i < other.body.length; i++) {
+              const dx = other.body[i].x - head.x;
+              const dy = other.body[i].y - head.y;
+              if (dx * dx + dy * dy <= colR2) {
                 crashed = true;
                 break;
               }
@@ -582,26 +585,19 @@ export function RgSnakeArena({
               s.shield = false;
             } else {
               s.alive = false;
-              for (let i = 0; i < s.body.length; i += 2) {
+              for (let i = 0; i < s.body.length; i += 3) {
                 foodsNext.push({ x: s.body[i].x, y: s.body[i].y, gold: true });
               }
             }
           }
         }
 
-        // Maintain food dots & power-up spawns (max 1 Shield per match; Portal & Magnet recur)
-        const occ = new Set<string>();
-        for (const s of movedSnakes) {
-          if (!s.alive) continue;
-          for (const seg of s.body) occ.add(`${seg.x},${seg.y}`);
-        }
-        while (foodsNext.length < 8) {
-          const pt = randomFreeCell(occ);
-          occ.add(`${pt.x},${pt.y}`);
-          foodsNext.push(pt);
+        // Maintain glowing orbs & power-ups (1 Shield max per match)
+        while (foodsNext.length < 12) {
+          foodsNext.push(randomWorldPoint(26));
         }
 
-        if (powersNext.length < 2 && nextTick % 24 === 0) {
+        if (powersNext.length < 2 && nextTick % 45 === 0) {
           const hasPortal = powersNext.some((p) => p.kind === 'portal');
           let kind: PowerKind;
           if (!hasPortal && Math.random() < 0.5) {
@@ -612,11 +608,11 @@ export function RgSnakeArena({
           } else {
             kind = Math.random() < 0.5 ? 'portal' : 'magnet';
           }
-          const pt = randomFreeCell(occ);
+          const pt = randomWorldPoint(55);
           powersNext.push({ x: pt.x, y: pt.y, kind });
         }
 
-        // Check win conditions
+        // Win conditions
         const topScorer = [...movedSnakes].sort((a, b) => b.score - a.score)[0];
         const aliveSnakes = movedSnakes.filter((s) => s.alive);
         let phase: ArenaSnapshot['phase'] = 'playing';
@@ -641,7 +637,7 @@ export function RgSnakeArena({
           matchId: cur.matchId,
           phase,
           snakes: movedSnakes,
-          foods: foodsNext.slice(0, 24),
+          foods: foodsNext.slice(0, 32),
           powers: powersNext,
           portalUntil: portalUntilNext,
           winnerId,
@@ -655,211 +651,232 @@ export function RgSnakeArena({
     [sortedPlayers, artistName, myId, broadcastSnapshot, stopLoop]
   );
 
-  // Keyboard controls (Arrows + WASD)
+  // Desktop 8-way Keyboard controls (Arrows + WASD, supports smooth diagonals!)
   useEffect(() => {
+    const computeKeyAngle = () => {
+      if (snapshotRef.current.phase !== 'playing') return;
+      const keys = pressedKeysRef.current;
+      let vx = 0;
+      let vy = 0;
+      if (keys.has('up')) vy -= 1;
+      if (keys.has('down')) vy += 1;
+      if (keys.has('left')) vx -= 1;
+      if (keys.has('right')) vx += 1;
+      if (vx !== 0 || vy !== 0) {
+        sendAngle(Math.atan2(vy, vx));
+      }
+    };
+
+    const mapKey = (key: string): string | null => {
+      if (key === 'ArrowUp' || key === 'w' || key === 'W') return 'up';
+      if (key === 'ArrowDown' || key === 's' || key === 'S') return 'down';
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') return 'left';
+      if (key === 'ArrowRight' || key === 'd' || key === 'D') return 'right';
+      return null;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (snapshotRef.current.phase !== 'playing') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        e.preventDefault();
-        sendDirection('U');
-      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        e.preventDefault();
-        sendDirection('D');
-      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        e.preventDefault();
-        sendDirection('L');
-      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        e.preventDefault();
-        sendDirection('R');
-      }
+      const dir = mapKey(e.key);
+      if (!dir) return;
+      e.preventDefault();
+      pressedKeysRef.current.add(dir);
+      computeKeyAngle();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sendDirection]);
 
-  // Crisp 60fps Canvas 2D renderer
+    const onKeyUp = (e: KeyboardEvent) => {
+      const dir = mapKey(e.key);
+      if (!dir) return;
+      pressedKeysRef.current.delete(dir);
+      computeKeyAngle();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [sendAngle]);
+
+  // Crisp Canvas 2D renderer (open arena, glowing orbs, smooth 360° snakes with directional eyes)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const cell = 16;
-    canvas.width = GRID_W * cell;
-    canvas.height = GRID_H * cell;
+    canvas.width = WORLD_W;
+    canvas.height = WORLD_H;
 
     const wallsOpen = snapshot.portalUntil > nowMs || isAnySnakeCrossingWall(snapshot.snakes);
 
-    ctx.fillStyle = '#09090d';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Deep arena backdrop
+    ctx.fillStyle = '#08080c';
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    ctx.strokeStyle = wallsOpen ? 'rgba(56, 189, 248, 0.14)' : 'rgba(168, 85, 247, 0.08)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= GRID_W; x++) {
-      ctx.beginPath();
-      ctx.moveTo(x * cell, 0);
-      ctx.lineTo(x * cell, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= GRID_H; y++) {
-      ctx.beginPath();
-      ctx.moveTo(0, y * cell);
-      ctx.lineTo(canvas.width, y * cell);
-      ctx.stroke();
+    // Subtle open-space star/dot matrix (feels fluid, not boxed-in)
+    ctx.fillStyle = wallsOpen ? 'rgba(56, 189, 248, 0.16)' : 'rgba(168, 85, 247, 0.14)';
+    for (let x = 28; x < WORLD_W; x += 40) {
+      for (let y = 28; y < WORLD_H; y += 40) {
+        ctx.fillRect(x, y, 1.5, 1.5);
+      }
     }
 
-    // Visual Open-Walls Portal border glow
+    // Open-Walls Portal border glow
     if (wallsOpen) {
       ctx.save();
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 4;
-      ctx.setLineDash([10, 8]);
-      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+      ctx.setLineDash([12, 8]);
+      ctx.strokeRect(2, 2, WORLD_W - 4, WORLD_H - 4);
       ctx.restore();
+    } else {
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, WORLD_W - 2, WORLD_H - 2);
     }
 
-    // Food dots
+    // Food orbs
     for (const f of snapshot.foods) {
-      const cx = f.x * cell + cell / 2;
-      const cy = f.y * cell + cell / 2;
       ctx.save();
       ctx.shadowColor = f.gold ? '#fbbf24' : '#c084fc';
       ctx.shadowBlur = 10;
       ctx.fillStyle = f.gold ? '#fbbf24' : '#e9d5ff';
       ctx.beginPath();
-      ctx.arc(cx, cy, f.gold ? 4.8 : 3.6, 0, Math.PI * 2);
+      ctx.arc(f.x, f.y, f.gold ? 5.2 : 3.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Power-ups: 🌀 Portal (open walls), 🛡️ Shield (1 per match), 🧲 Magnet (5s)
+    // Power-ups: 🌀 Open Walls, 🛡️ Shield, 🧲 Magnet
     for (const p of snapshot.powers) {
-      const cx = p.x * cell + cell / 2;
-      const cy = p.y * cell + cell / 2;
-      ctx.font = '13px sans-serif';
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '14px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.kind === 'portal' ? '🌀' : p.kind === 'shield' ? '🛡️' : '🧲', cx, cy);
+      ctx.fillText(p.kind === 'portal' ? '🌀' : p.kind === 'shield' ? '🛡️' : '🧲', p.x, p.y + 1);
+      ctx.restore();
     }
 
-    // Snakes + Artist Name Labels + Magnet/Shield aura
+    // Smooth 360° Snakes + Eyes + Shield/Magnet aura + Artist Names
     for (const s of snapshot.snakes) {
       if (!s.alive) continue;
       const head = s.body[0];
 
-      // Subtle Magnet pull aura around head when active
       if (head && s.magnetUntil > nowMs) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.5)';
         ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 4]);
+        ctx.setLineDash([5, 5]);
         ctx.beginPath();
-        ctx.arc(head.x * cell + cell / 2, head.y * cell + cell / 2, cell * 2.2, 0, Math.PI * 2);
+        ctx.arc(head.x, head.y, MAGNET_RADIUS * 0.72, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
+      // Draw body from tail to head
       for (let i = s.body.length - 1; i >= 0; i--) {
         const seg = s.body[i];
-        const cx = seg.x * cell + cell / 2;
-        const cy = seg.y * cell + cell / 2;
         const isHead = i === 0;
+        const taper = isHead ? HEAD_RADIUS : Math.max(3.8, SEG_RADIUS - (i / s.body.length) * 1.8);
         ctx.save();
         ctx.fillStyle = s.color;
-        ctx.globalAlpha = isHead ? 1 : Math.max(0.42, 0.92 - i * 0.02);
+        ctx.globalAlpha = isHead ? 1 : Math.max(0.5, 0.94 - (i / s.body.length) * 0.35);
         if (isHead) {
           ctx.shadowColor = s.color;
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = 14;
         }
         ctx.beginPath();
-        ctx.arc(cx, cy, isHead ? 6.5 : 5.2, 0, Math.PI * 2);
+        ctx.arc(seg.x, seg.y, taper, 0, Math.PI * 2);
         ctx.fill();
         if (isHead && s.shield) {
           ctx.strokeStyle = '#34d399';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.5;
           ctx.stroke();
         }
         ctx.restore();
       }
 
+      // Cute directional eyes on head
       if (head) {
+        const perpX = -Math.sin(s.angle) * 3.1;
+        const perpY = Math.cos(s.angle) * 3.1;
+        const fwdX = Math.cos(s.angle) * 3.0;
+        const fwdY = Math.sin(s.angle) * 3.0;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(head.x + fwdX + perpX, head.y + fwdY + perpY, 1.9, 0, Math.PI * 2);
+        ctx.arc(head.x + fwdX - perpX, head.y + fwdY - perpY, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(s.name, head.x * cell + cell / 2, Math.max(10, head.y * cell - 4));
+        ctx.fillText(s.name, head.x, Math.max(12, head.y - 12));
       }
     }
   }, [snapshot, nowMs]);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
+  // Direct Canvas Touch / Mouse steering (finger or cursor anywhere on the map!)
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const t = e.touches[0];
-    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+    if (t) steerTowardCanvasClientPoint(t.clientX, t.clientY);
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    const start = touchStartRef.current;
-    const t = e.changedTouches[0];
-    if (!start || !t) return;
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
-    if (Math.abs(dx) > Math.abs(dy)) {
-      sendDirection(dx > 0 ? 'R' : 'L');
-    } else {
-      sendDirection(dy > 0 ? 'D' : 'U');
-    }
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (t) steerTowardCanvasClientPoint(t.clientX, t.clientY);
   };
 
-  const updateJoystickFromPointer = (clientX: number, clientY: number) => {
-    const el = joystickRef.current;
-    if (!el) return;
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (snapshotRef.current.phase !== 'playing') return;
+    steerTowardCanvasClientPoint(e.clientX, e.clientY);
+  };
+
+  // Wide Mobile Floating-Origin Steering Trackpad (native touch events — zero iOS drop!)
+  const handlePadTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    const el = padRef.current;
+    if (!t || !el) return;
     const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
-    const maxRadius = rect.width * 0.36;
-    const dist = Math.hypot(dx, dy);
-    const clampedDist = Math.min(dist, maxRadius);
-    const angle = Math.atan2(dy, dx);
-    const kx = clampedDist * Math.cos(angle);
-    const ky = clampedDist * Math.sin(angle);
+    const localX = t.clientX - rect.left;
+    const localY = t.clientY - rect.top;
+    padOriginRef.current = { x: t.clientX, y: t.clientY, localX, localY };
+    setPadVisual({ active: true, ox: localX, oy: localY, dx: 0, dy: 0 });
+  };
 
-    let dir: Dir | null = null;
-    if (dist >= 14) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        dir = dx > 0 ? 'R' : 'L';
-      } else {
-        dir = dy > 0 ? 'D' : 'U';
-      }
-      if (dir !== lastJoyDirRef.current) {
-        lastJoyDirRef.current = dir;
-        sendDirection(dir);
-      }
+  const handlePadTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    const origin = padOriginRef.current;
+    if (!t || !origin) return;
+    const rawDx = t.clientX - origin.x;
+    const rawDy = t.clientY - origin.y;
+    const dist = Math.hypot(rawDx, rawDy);
+    const maxR = 38;
+    const angle = Math.atan2(rawDy, rawDx);
+    const clamped = Math.min(dist, maxR);
+    if (dist >= 6) {
+      sendAngle(angle);
     }
-    setJoyKnob({ x: kx, y: ky, dir });
+    setPadVisual({
+      active: true,
+      ox: origin.localX,
+      oy: origin.localY,
+      dx: clamped * Math.cos(angle),
+      dy: clamped * Math.sin(angle),
+    });
   };
 
-  const handleJoyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    joystickActiveRef.current = true;
-    lastJoyDirRef.current = null;
-    updateJoystickFromPointer(e.clientX, e.clientY);
-  };
-
-  const handleJoyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!joystickActiveRef.current) return;
-    e.preventDefault();
-    updateJoystickFromPointer(e.clientX, e.clientY);
-  };
-
-  const handleJoyPointerEnd = () => {
-    joystickActiveRef.current = false;
-    lastJoyDirRef.current = null;
-    setJoyKnob({ x: 0, y: 0, dir: null });
+  const handlePadTouchEnd = () => {
+    padOriginRef.current = null;
+    setPadVisual({ active: false, ox: 0, oy: 0, dx: 0, dy: 0 });
   };
 
   const leaderboard = [...snapshot.snakes].sort((a, b) => b.score - a.score);
@@ -977,17 +994,22 @@ export function RgSnakeArena({
 
           <div className="flex items-center gap-2 text-[10px] text-zinc-500">
             <span>🌀 Paredes (10s)</span>
-            <span className="inline-flex items-center gap-0.5"><Shield className="w-3 h-3 text-emerald-400" />1×</span>
+            <span className="inline-flex items-center gap-0.5">
+              <Shield className="w-3 h-3 text-emerald-400" />1×
+            </span>
             <span>🧲 Imán (5s)</span>
           </div>
         </div>
 
-        {/* Arena Canvas Stage */}
+        {/* Open 360° Arena Stage — Touch/Drag or Mouse anywhere to steer */}
         <div
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          className={`relative rounded-2xl overflow-hidden border bg-[#09090d] touch-none transition-colors ${
-            wallsVisiblyOpen ? 'border-sky-400/70 shadow-[0_0_20px_rgba(56,189,248,0.25)]' : 'border-white/10'
+          onTouchStart={handleCanvasTouchStart}
+          onTouchMove={handleCanvasTouchMove}
+          onMouseMove={handleCanvasMouseMove}
+          className={`relative rounded-2xl overflow-hidden border bg-[#08080c] touch-none select-none cursor-crosshair transition-colors ${
+            wallsVisiblyOpen
+              ? 'border-sky-400/70 shadow-[0_0_20px_rgba(56,189,248,0.25)]'
+              : 'border-white/10'
           }`}
         >
           <canvas ref={canvasRef} className="w-full h-auto block" />
@@ -997,8 +1019,8 @@ export function RgSnakeArena({
             <div className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
               <div className="text-xs font-mono text-zinc-300">
                 {pool === 'room'
-                  ? 'Prioridad: tu sala (hasta 6)'
-                  : 'La Plaza: jugadores de todas las salas'}
+                  ? 'Prioridad: tu sala (hasta 6) · Movimiento libre 360°'
+                  : 'La Plaza: jugadores de todas las salas · Libre 360°'}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {isHost ? (
@@ -1070,53 +1092,50 @@ export function RgSnakeArena({
           )}
         </div>
 
-        {/* Mobile Smooth Virtual Joystick (Palanca analógica táctil) */}
-        <div className="flex sm:hidden flex-col items-center justify-center pt-2 pb-1 select-none">
+        {/* Mobile Wide Floating-Origin Steering Pad (thumb never blocks the map!) */}
+        <div className="sm:hidden pt-1 select-none">
           <div
-            ref={joystickRef}
-            onPointerDown={handleJoyPointerDown}
-            onPointerMove={handleJoyPointerMove}
-            onPointerUp={handleJoyPointerEnd}
-            onPointerCancel={handleJoyPointerEnd}
-            className="relative w-40 h-40 rounded-full bg-white/[0.04] border-2 border-[#a855f7]/40 shadow-[inset_0_0_32px_rgba(168,85,247,0.18)] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+            ref={padRef}
+            onTouchStart={handlePadTouchStart}
+            onTouchMove={handlePadTouchMove}
+            onTouchEnd={handlePadTouchEnd}
+            onTouchCancel={handlePadTouchEnd}
+            className="relative w-full h-32 rounded-2xl bg-gradient-to-b from-[#171324] to-[#0d0c13] border border-[#a855f7]/35 shadow-[inset_0_0_28px_rgba(168,85,247,0.14)] touch-none overflow-hidden flex items-center justify-center"
           >
-            {/* Subtle 4-way directional guides */}
-            <ChevronUp
-              className={`absolute top-2.5 w-5 h-5 transition-colors ${
-                joyKnob.dir === 'U' ? 'text-[#fbbf24]' : 'text-zinc-600'
-              }`}
-            />
-            <ChevronDown
-              className={`absolute bottom-2.5 w-5 h-5 transition-colors ${
-                joyKnob.dir === 'D' ? 'text-[#fbbf24]' : 'text-zinc-600'
-              }`}
-            />
-            <ChevronLeft
-              className={`absolute left-2.5 w-5 h-5 transition-colors ${
-                joyKnob.dir === 'L' ? 'text-[#fbbf24]' : 'text-zinc-600'
-              }`}
-            />
-            <ChevronRight
-              className={`absolute right-2.5 w-5 h-5 transition-colors ${
-                joyKnob.dir === 'R' ? 'text-[#fbbf24]' : 'text-zinc-600'
-              }`}
-            />
+            {!padVisual.active && (
+              <div className="text-center pointer-events-none space-y-0.5 px-4">
+                <div className="text-xs font-mono font-bold text-[#e9d5ff]">
+                  Desliza tu dedo aquí o sobre el mapa
+                </div>
+                <div className="text-[10px] font-mono text-zinc-500">
+                  Movimiento libre 360° en cualquier dirección
+                </div>
+              </div>
+            )}
 
-            {/* Responsive Thumbstick Knob */}
-            <div
-              style={{
-                transform: `translate3d(${joyKnob.x}px, ${joyKnob.y}px, 0)`,
-              }}
-              className="w-16 h-16 rounded-full bg-gradient-to-br from-[#a855f7] to-[#7c3aed] border-2 border-white/35 shadow-[0_0_24px_rgba(168,85,247,0.65)] pointer-events-none transition-transform duration-75"
-            />
+            {padVisual.active && (
+              <>
+                <div
+                  style={{
+                    left: padVisual.ox - 44,
+                    top: padVisual.oy - 44,
+                  }}
+                  className="absolute w-[88px] h-[88px] rounded-full border-2 border-[#a855f7]/55 bg-[#a855f7]/10 pointer-events-none"
+                />
+                <div
+                  style={{
+                    left: padVisual.ox + padVisual.dx - 20,
+                    top: padVisual.oy + padVisual.dy - 20,
+                  }}
+                  className="absolute w-10 h-10 rounded-full bg-gradient-to-br from-[#a855f7] to-[#7c3aed] border-2 border-white/60 shadow-[0_0_20px_rgba(168,85,247,0.8)] pointer-events-none"
+                />
+              </>
+            )}
           </div>
-          <span className="mt-1.5 text-[10px] font-mono text-zinc-500">
-            Mueve la palanca sin soltar
-          </span>
         </div>
 
         <div className="hidden sm:block text-center text-[10px] font-mono text-zinc-500">
-          Flechas o WASD · En móvil desliza o usa las flechas
+          Mueve el mouse sobre el mapa o usa Flechas / WASD (360° libre)
         </div>
       </div>
     </div>

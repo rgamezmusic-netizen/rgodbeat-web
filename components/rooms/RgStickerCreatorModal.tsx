@@ -13,6 +13,7 @@ import {
   renderPhotoToSticker,
   validatePhotoFile,
   type RenderedStickerResult,
+  type RgStickerCutoutMode,
 } from '@/lib/rooms/stickerEngine';
 
 interface RgStickerCreatorModalProps {
@@ -38,6 +39,8 @@ export function RgStickerCreatorModal({
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [selectedStyle, setSelectedStyle] = useState<RgStickerStyle>('rg_collection');
+  const [cutoutMode, setCutoutMode] = useState<RgStickerCutoutMode>('silhouette');
+  const [cutoutSensitivity, setCutoutSensitivity] = useState<number>(40);
   const [caption, setCaption] = useState('');
   const [rendered, setRendered] = useState<RenderedStickerResult | null>(null);
   const [isRendering, setIsRendering] = useState(false);
@@ -69,12 +72,18 @@ export function RgStickerCreatorModal({
     };
   }, []);
 
-  const runRender = (file: File, style: RgStickerStyle, text: string) => {
+  const runRender = (
+    file: File,
+    style: RgStickerStyle,
+    text: string,
+    mode: RgStickerCutoutMode,
+    sensitivity: number
+  ) => {
     const seq = ++renderSeqRef.current;
     setIsRendering(true);
     setError(null);
 
-    renderPhotoToSticker(file, style, text)
+    renderPhotoToSticker(file, style, text, mode, sensitivity)
       .then((result) => {
         if (seq !== renderSeqRef.current) {
           URL.revokeObjectURL(result.previewUrl);
@@ -110,13 +119,27 @@ export function RgStickerCreatorModal({
       return;
     }
     setSourceFile(file);
-    runRender(file, selectedStyle, caption);
+    runRender(file, selectedStyle, caption, cutoutMode, cutoutSensitivity);
   };
 
   const handleStyleSelect = (style: RgStickerStyle) => {
     setSelectedStyle(style);
     if (sourceFile) {
-      runRender(sourceFile, style, caption);
+      runRender(sourceFile, style, caption, cutoutMode, cutoutSensitivity);
+    }
+  };
+
+  const handleCutoutModeSelect = (mode: RgStickerCutoutMode) => {
+    setCutoutMode(mode);
+    if (sourceFile) {
+      runRender(sourceFile, selectedStyle, caption, mode, cutoutSensitivity);
+    }
+  };
+
+  const handleSensitivityChange = (val: number) => {
+    setCutoutSensitivity(val);
+    if (sourceFile && cutoutMode === 'silhouette') {
+      runRender(sourceFile, selectedStyle, caption, 'silhouette', val);
     }
   };
 
@@ -124,7 +147,7 @@ export function RgStickerCreatorModal({
     const trimmed = nextText.slice(0, 18);
     setCaption(trimmed);
     if (sourceFile) {
-      runRender(sourceFile, selectedStyle, trimmed);
+      runRender(sourceFile, selectedStyle, trimmed, cutoutMode, cutoutSensitivity);
     }
   };
 
@@ -341,7 +364,7 @@ export function RgStickerCreatorModal({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/*"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -380,13 +403,63 @@ export function RgStickerCreatorModal({
                     <ImagePlus className="w-5 h-5 text-[#c084fc]" />
                   </div>
                   <span className="text-xs font-medium text-white">Elegir foto</span>
-                  <span className="text-[11px] text-zinc-500">JPG · PNG · WebP</span>
+                  <span className="text-[11px] text-zinc-500">Se recorta en sticker / icono ligero</span>
                 </button>
               )}
 
               {isRendering && (
                 <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center">
                   <Loader2 className="w-5 h-5 text-[#c084fc] animate-spin" />
+                </div>
+              )}
+            </div>
+
+            {/* Cutout Mode Selector: Silhouette vs Circular Twitch-Emote vs Full */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'silhouette', label: '✂️ Silueta' },
+                    { id: 'portrait', label: '⚪ Emote' },
+                    { id: 'full', label: '⬜ Completa' },
+                  ] as const
+                ).map((mode) => {
+                  const active = cutoutMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => handleCutoutModeSelect(mode.id)}
+                      className={`px-2 py-2 rounded-xl border text-center text-[11px] font-mono font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#a855f7]/25 border-[#a855f7] text-white'
+                          : 'bg-white/[0.03] border-white/[0.06] text-zinc-400 hover:text-white hover:border-white/15'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {cutoutMode === 'silhouette' && sourceFile && (
+                <div className="flex items-center gap-2.5 px-1">
+                  <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                    Recorte
+                  </span>
+                  <input
+                    type="range"
+                    min={16}
+                    max={76}
+                    step={2}
+                    value={cutoutSensitivity}
+                    onChange={(e) => handleSensitivityChange(Number(e.target.value))}
+                    className="flex-1 accent-[#a855f7] h-1.5 cursor-pointer"
+                    aria-label="Ajuste de recorte de silueta"
+                  />
+                  <span className="text-[10px] font-mono text-[#c084fc] w-6 text-right">
+                    {cutoutSensitivity}
+                  </span>
                 </div>
               )}
             </div>

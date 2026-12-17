@@ -202,6 +202,7 @@ export function RgRoomsClient({
   const [sampleRemainingSec, setSampleRemainingSec] = useState<number>(600);
   const [isUploadingSample, setIsUploadingSample] = useState(false);
   const [sampleUploadStatus, setSampleUploadStatus] = useState<string | null>(null);
+  const [sampleUploadProgress, setSampleUploadProgress] = useState<number>(0);
   const [playingYoutubeMsgId, setPlayingYoutubeMsgId] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
@@ -418,13 +419,18 @@ export function RgRoomsClient({
     setIsUploadingSample(true);
     setShowBeatPicker(false);
     setError(null);
+    setSampleUploadProgress(6);
     setSampleUploadStatus(
-      rawFile.size > 9.5 * 1024 * 1024 ? 'Optimizando audio para la sala...' : 'Subiendo track...'
+      rawFile.size > 9.5 * 1024 * 1024 ? 'Optimizando audio para la sala...' : 'Preparando track...'
     );
     try {
-      // Auto-compress large audio (> 9.5 MB) right in the browser before uploading
-      const { file } = await compressTrackIfNeeded(rawFile);
-      setSampleUploadStatus('Subiendo track...');
+      // Auto-compress large audio (> 9.5 MB) right in the browser with live progress
+      const { file } = await compressTrackIfNeeded(rawFile, (pct, stage) => {
+        setSampleUploadProgress(pct);
+        setSampleUploadStatus(stage);
+      });
+      setSampleUploadProgress(80);
+      setSampleUploadStatus('Subiendo track a la sala...');
 
       // Remove any previous sample owned by this user first
       if (activeSample && activeSample.ownerId === currentUserId) {
@@ -490,6 +496,7 @@ export function RgRoomsClient({
         ...uploadedSample!,
         ownerName: initialArtistName,
       };
+      setSampleUploadProgress(100);
       applySamplePlayback(nextSample, true);
       void channelRef.current?.send({
         type: 'broadcast',
@@ -505,6 +512,7 @@ export function RgRoomsClient({
     } finally {
       setIsUploadingSample(false);
       setSampleUploadStatus(null);
+      setSampleUploadProgress(0);
     }
   };
 
@@ -1522,17 +1530,24 @@ export function RgRoomsClient({
       {/* Hidden shared HTML5 audio elements (beats + protected ephemeral sample) */}
       <audio
         ref={beatAudioRef}
-        loop
         controlsList="nodownload noplaybackrate"
         onContextMenu={(e) => e.preventDefault()}
-        onEnded={() => setBeatPlaying(false)}
+        onEnded={(e) => {
+          e.currentTarget.pause();
+          e.currentTarget.currentTime = 0;
+          setBeatPlaying(false);
+        }}
         className="hidden"
       />
       <audio
         ref={sampleAudioRef}
         controlsList="nodownload noplaybackrate"
         onContextMenu={(e) => e.preventDefault()}
-        onEnded={() => setSamplePlaying(false)}
+        onEnded={(e) => {
+          e.currentTarget.pause();
+          e.currentTarget.currentTime = 0;
+          setSamplePlaying(false);
+        }}
         className="hidden"
       />
 
@@ -1801,13 +1816,26 @@ export function RgRoomsClient({
         </div>
       )}
 
-      {/* Audio Compression / Upload Progress Banner */}
+      {/* Audio Compression / Upload Progress Banner with Live Progress Bar */}
       {sampleUploadStatus && (
-        <div className="shrink-0 mt-2 rounded-2xl bg-[#181326]/95 border border-[#a855f7]/45 px-3 py-2 flex items-center gap-2.5 shadow-md">
-          <Loader2 className="w-4 h-4 text-[#c084fc] animate-spin shrink-0" />
-          <span className="text-xs font-mono text-[#e9d5ff] truncate">
-            {sampleUploadStatus}
-          </span>
+        <div className="shrink-0 mt-2 rounded-2xl bg-[#181326]/95 border border-[#a855f7]/45 px-3.5 py-2.5 space-y-1.5 shadow-md">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Loader2 className="w-3.5 h-3.5 text-[#c084fc] animate-spin shrink-0" />
+              <span className="text-[11px] font-mono text-[#e9d5ff] truncate">
+                {sampleUploadStatus}
+              </span>
+            </div>
+            <span className="text-[10px] font-mono font-bold text-[#fbbf24] shrink-0">
+              {sampleUploadProgress}%
+            </span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              style={{ width: `${Math.max(8, Math.min(100, sampleUploadProgress))}%` }}
+              className="h-full rounded-full bg-gradient-to-r from-[#a855f7] to-[#fbbf24] transition-all duration-300"
+            />
+          </div>
         </div>
       )}
 

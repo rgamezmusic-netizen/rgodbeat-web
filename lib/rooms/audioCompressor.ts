@@ -42,9 +42,11 @@ function encodeMonoWav16(samples: Float32Array, sampleRate: number): Blob {
 }
 
 export async function compressTrackIfNeeded(
-  file: File
+  file: File,
+  onProgress?: (percent: number, stage: string) => void
 ): Promise<{ file: File; wasCompressed: boolean }> {
   if (file.size <= TARGET_MAX_BYTES) {
+    onProgress?.(45, 'Preparando track...');
     return { file, wasCompressed: false };
   }
   if (file.size > MAX_INPUT_AUDIO_BYTES) {
@@ -60,7 +62,9 @@ export async function compressTrackIfNeeded(
 
   const ctx = new AudioCtx();
   try {
+    onProgress?.(12, 'Leyendo audio...');
     const rawBuf = await file.arrayBuffer();
+    onProgress?.(28, 'Decodificando track...');
     const decoded = await ctx.decodeAudioData(rawBuf.slice(0));
 
     // Pick highest sample rate that fits cleanly under 9.5 MB (16-bit mono = 2 bytes/sample)
@@ -70,6 +74,7 @@ export async function compressTrackIfNeeded(
     const targetRate =
       idealRate >= 24000 ? 24000 : idealRate >= 22050 ? 22050 : idealRate >= 16000 ? 16000 : 12000;
 
+    onProgress?.(48, 'Optimizando tamaño...');
     const frameCount = Math.min(maxSamples, Math.ceil(maxDurationSec * targetRate));
     const offline = new OfflineAudioContext(1, frameCount, targetRate);
     const source = offline.createBufferSource();
@@ -78,9 +83,11 @@ export async function compressTrackIfNeeded(
     source.start(0);
 
     const rendered = await offline.startRendering();
+    onProgress?.(68, 'Empaquetando audio ligero...');
     const wavBlob = encodeMonoWav16(rendered.getChannelData(0), targetRate);
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'track';
     const compactFile = new File([wavBlob], `${baseName}.wav`, { type: 'audio/wav' });
+    onProgress?.(76, 'Subiendo a la sala...');
     return { file: compactFile, wasCompressed: true };
   } finally {
     await ctx.close().catch(() => {});
