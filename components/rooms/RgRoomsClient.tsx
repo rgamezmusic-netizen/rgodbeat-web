@@ -50,6 +50,8 @@ import {
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
 import { RgSnakeArena } from './minigames/RgSnakeArena';
 import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/rooms/badges';
+import { compressTrackIfNeeded } from '@/lib/rooms/audioCompressor';
+import { extractYouTubeVideoId } from '@/lib/rooms/moderation';
 
 interface RgRoomLiveSample {
   id: string;
@@ -199,6 +201,8 @@ export function RgRoomsClient({
   const [sampleNeedsUnlock, setSampleNeedsUnlock] = useState(false);
   const [sampleRemainingSec, setSampleRemainingSec] = useState<number>(600);
   const [isUploadingSample, setIsUploadingSample] = useState(false);
+  const [sampleUploadStatus, setSampleUploadStatus] = useState<string | null>(null);
+  const [playingYoutubeMsgId, setPlayingYoutubeMsgId] = useState<string | null>(null);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
 
@@ -336,6 +340,12 @@ export function RgRoomsClient({
           audio.currentTime = 0;
         }
         if (shouldPlay) {
+          // Exclusive playback: pause catalog beat & YouTube player
+          if (beatAudioRef.current) {
+            beatAudioRef.current.pause();
+          }
+          setBeatPlaying(false);
+          setPlayingYoutubeMsgId(null);
           audio
             .play()
             .then(() => {
@@ -398,25 +408,33 @@ export function RgRoomsClient({
   }, [activeSample, currentUserId, applySamplePlayback, deleteSampleFromServer]);
 
   const handleUploadSample = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const rawFile = e.target.files?.[0];
     e.target.value = '';
-    if (!file || !room || isUploadingSample) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setError('El track debe pesar máximo 10 MB (ideal para MP3/M4A).');
+    if (!rawFile || !room || isUploadingSample) return;
+    if (rawFile.size > 80 * 1024 * 1024) {
+      setError('El archivo supera 80 MB. Usa un MP3 o WAV más corto.');
       return;
     }
     setIsUploadingSample(true);
     setShowBeatPicker(false);
     setError(null);
+    setSampleUploadStatus(
+      rawFile.size > 9.5 * 1024 * 1024 ? 'Optimizando audio para la sala...' : 'Subiendo track...'
+    );
     try {
+      // Auto-compress large audio (> 9.5 MB) right in the browser before uploading
+      const { file } = await compressTrackIfNeeded(rawFile);
+      setSampleUploadStatus('Subiendo track...');
+
       // Remove any previous sample owned by this user first
       if (activeSample && activeSample.ownerId === currentUserId) {
         await deleteSampleFromServer(activeSample);
       }
-      // Pause any catalog beat while showing a sample
+      // Pause any catalog beat or YouTube video while showing a sample
       applyBeatPlayback(null, false);
+      setPlayingYoutubeMsgId(null);
 
-      const cleanTitle = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Track en vivo';
+      const cleanTitle = rawFile.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Track en vivo';
       let uploadedSample: Omit<RgRoomLiveSample, 'ownerName'> | null = null;
 
       // 1. Try direct presigned PUT to R2 (supports up to 10 MB on Vercel production cleanly)
@@ -486,6 +504,7 @@ export function RgRoomsClient({
       setError(err instanceof Error ? err.message : 'Error subiendo sample.');
     } finally {
       setIsUploadingSample(false);
+      setSampleUploadStatus(null);
     }
   };
 
@@ -558,6 +577,13 @@ export function RgRoomsClient({
           audio.currentTime = 0;
         }
         if (shouldPlay) {
+          // Exclusive playback: pause live sample & YouTube player
+          if (sampleAudioRef.current) {
+            sampleAudioRef.current.pause();
+          }
+          setSamplePlaying(false);
+          setSampleNeedsUnlock(false);
+          setPlayingYoutubeMsgId(null);
           audio
             .play()
             .then(() => setBeatPlaying(true))
@@ -619,6 +645,20 @@ export function RgRoomsClient({
       },
     });
   };
+
+  const handlePlayYouTube = useCallback((msgId: string) => {
+    // Exclusive playback: pause any active room beat or live sample
+    if (beatAudioRef.current) {
+      beatAudioRef.current.pause();
+    }
+    setBeatPlaying(false);
+    if (sampleAudioRef.current) {
+      sampleAudioRef.current.pause();
+    }
+    setSamplePlaying(false);
+    setSampleNeedsUnlock(false);
+    setPlayingYoutubeMsgId(msgId);
+  }, []);
 
   const handleDraftChange = useCallback(
     (val: string) => {
@@ -919,6 +959,7 @@ export function RgRoomsClient({
       });
       applyBeatPlayback(null, false);
       applySamplePlayback(null, false);
+      setPlayingYoutubeMsgId(null);
       setShowBeatPicker(false);
       setIsEditingName(false);
       setRoom(null);
@@ -1760,6 +1801,16 @@ export function RgRoomsClient({
         </div>
       )}
 
+      {/* Audio Compression / Upload Progress Banner */}
+      {sampleUploadStatus && (
+        <div className="shrink-0 mt-2 rounded-2xl bg-[#181326]/95 border border-[#a855f7]/45 px-3 py-2 flex items-center gap-2.5 shadow-md">
+          <Loader2 className="w-4 h-4 text-[#c084fc] animate-spin shrink-0" />
+          <span className="text-xs font-mono text-[#e9d5ff] truncate">
+            {sampleUploadStatus}
+          </span>
+        </div>
+      )}
+
       {/* Protected Ephemeral Live Sample Bar (Owner-Only Play/Pause/Remove; Deleted on Close) */}
       {activeSample && (
         <div
@@ -1868,7 +1919,7 @@ export function RgRoomsClient({
                   Mostrar tu track en vivo
                 </div>
                 <div className="text-[10px] font-mono text-zinc-400 truncate">
-                  Máx 10 MB · solo tú das Play · se borra en 10 min
+                  Auto-comprime audio grande · solo tú das Play · 10 min
                 </div>
               </div>
             </div>
@@ -1943,6 +1994,9 @@ export function RgRoomsClient({
             hour: '2-digit',
             minute: '2-digit',
           });
+          const ytId =
+            msg.message_type === 'text' ? extractYouTubeVideoId(msg.body) : null;
+          const isPlayingYt = ytId !== null && playingYoutubeMsgId === msg.id;
 
           return (
             <div
@@ -2011,14 +2065,61 @@ export function RgRoomsClient({
                       />
                     </div>
                   ) : (
-                    <div
-                      className={`px-3.5 py-2 text-[13.5px] leading-snug break-words ${
-                        isOwn
-                          ? 'bg-gradient-to-br from-[#a855f7] to-[#7c3aed] text-white rounded-[20px] rounded-br-[6px] shadow-[0_4px_18px_rgba(168,85,247,0.22)]'
-                          : 'bg-white/[0.06] text-zinc-100 border border-white/[0.07] rounded-[20px] rounded-bl-[6px]'
-                      }`}
-                    >
-                      {msg.body}
+                    <div className="flex flex-col gap-1.5">
+                      <div
+                        className={`px-3.5 py-2 text-[13.5px] leading-snug break-words ${
+                          isOwn
+                            ? 'bg-gradient-to-br from-[#a855f7] to-[#7c3aed] text-white rounded-[20px] rounded-br-[6px] shadow-[0_4px_18px_rgba(168,85,247,0.22)]'
+                            : 'bg-white/[0.06] text-zinc-100 border border-white/[0.07] rounded-[20px] rounded-bl-[6px]'
+                        }`}
+                      >
+                        {msg.body}
+                      </div>
+                      {ytId && (
+                        <div className="w-[240px] sm:w-[290px] rounded-2xl overflow-hidden bg-black/80 border border-white/15 shadow-lg">
+                          {isPlayingYt ? (
+                            <div className="relative">
+                              <iframe
+                                src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`}
+                                title="YouTube player"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                                className="w-full aspect-video border-0 block"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setPlayingYoutubeMsgId(null)}
+                                className="w-full py-1 bg-black/90 hover:bg-zinc-900 text-[10px] font-mono text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                              >
+                                Cerrar reproductor
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handlePlayYouTube(msg.id)}
+                              className="group/yt relative block w-full aspect-video overflow-hidden cursor-pointer text-left"
+                              aria-label="Reproducir video de YouTube"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+                                alt="Vista previa de YouTube"
+                                loading="lazy"
+                                className="w-full h-full object-cover group-hover/yt:scale-105 transition-transform duration-300"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent flex items-center justify-center">
+                                <span className="w-11 h-11 rounded-full bg-red-600/95 group-hover/yt:bg-red-500 text-white flex items-center justify-center shadow-[0_0_20px_rgba(220,38,38,0.55)] group-hover/yt:scale-110 transition-all">
+                                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                                </span>
+                              </div>
+                              <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-mono font-bold text-white">
+                                YouTube · Reproducir
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 

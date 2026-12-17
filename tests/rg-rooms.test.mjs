@@ -37,7 +37,7 @@ test('RG Rooms SQL migration defines atomic matchmaking, RLS, Realtime & 48h cle
 });
 
 test('RG Rooms moderation & rate-limit logic enforces clean chat boundaries', async () => {
-  const { moderateRoomMessage, checkRoomRateLimit, MAX_MESSAGE_LENGTH } = await import(
+  const { moderateRoomMessage, extractYouTubeVideoId, checkRoomRateLimit, MAX_MESSAGE_LENGTH } = await import(
     '../lib/rooms/moderation.ts'
   );
 
@@ -46,6 +46,8 @@ test('RG Rooms moderation & rate-limit logic enforces clean chat boundaries', as
   assert.equal(moderateRoomMessage('   ').ok, false);
   assert.equal(moderateRoomMessage('a'.repeat(MAX_MESSAGE_LENGTH + 1)).ok, false);
   assert.equal(moderateRoomMessage('mira este link https://spam.example.com').ok, false);
+  assert.equal(moderateRoomMessage('escuchen esto https://youtu.be/dQw4w9WgXcQ').ok, true);
+  assert.equal(extractYouTubeVideoId('escuchen esto https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
 
   const key = `test-rate-${Date.now()}`;
   assert.equal(checkRoomRateLimit(key, 2, 10_000), true);
