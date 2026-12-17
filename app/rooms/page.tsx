@@ -43,7 +43,7 @@ export default async function RoomsPage() {
         <RgRoomsClient
           currentUserId={identity?.userId || guest?.guestId || ''}
           initialArtistName={identity?.artistName || guest?.artistName || ''}
-          initialAvatarUrl={identity?.avatarUrl || null}
+          initialAvatarUrl={identity?.avatarUrl || guest?.avatarUrl || null}
           initialIsVip={Boolean(identity?.isVip)}
           initialIsGuest={!identity}
           beats={beats}

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AudioLines, Music2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { resolveAvatarBadge } from '@/lib/rooms/badges';
 import type { RgRoomBeatItem, RgRoomMessage } from '@/lib/rooms/types';
 
 interface RgRoomOverlayClientProps {
@@ -20,13 +21,14 @@ export function RgRoomOverlayClient({
   const [messages, setMessages] = useState<RgRoomMessage[]>(initialMessages.slice(-10));
   const [nowPlaying, setNowPlaying] = useState<{ title: string; subtitle: string; isSample?: boolean } | null>(null);
   const [floatingReactions, setFloatingReactions] = useState<
-    Array<{ id: string; emoji: string; leftPct: number }>
+    Array<{ id: string; emoji: string; leftPct: number; topPct: number }>
   >([]);
 
   const spawnReaction = useCallback((emoji: string) => {
     const id = `${Math.random().toString(36).slice(2, 9)}`;
-    const leftPct = 12 + Math.round(Math.random() * 76);
-    setFloatingReactions((prev) => [...prev.slice(-12), { id, emoji, leftPct }]);
+    const leftPct = 20 + Math.round(Math.random() * 60);
+    const topPct = 24 + Math.round(Math.random() * 44);
+    setFloatingReactions((prev) => [...prev.slice(-12), { id, emoji, leftPct, topPct }]);
     setTimeout(() => {
       setFloatingReactions((prev) => prev.filter((r) => r.id !== id));
     }, 1800);
@@ -129,13 +131,13 @@ export function RgRoomOverlayClient({
         )}
       </div>
 
-      {/* Floating Live Reactions */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-10 z-30 h-44 overflow-hidden">
+      {/* Floating Live Reactions (centered in middle of screen) */}
+      <div className="pointer-events-none fixed inset-x-0 top-[18%] bottom-[22%] z-30 overflow-hidden">
         {floatingReactions.map((r) => (
           <span
             key={r.id}
-            style={{ left: `${r.leftPct}%` }}
-            className="absolute bottom-2 text-3xl animate-bounce drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)]"
+            style={{ left: `${r.leftPct}%`, top: `${r.topPct}%` }}
+            className="absolute text-4xl sm:text-5xl animate-bounce drop-shadow-[0_6px_18px_rgba(0,0,0,0.85)]"
           >
             {r.emoji}
           </span>
@@ -144,10 +146,20 @@ export function RgRoomOverlayClient({
 
       {/* Clean Transparent-Safe Chat Stream */}
       <div className="flex flex-col gap-2 justify-end overflow-hidden pt-4">
-        {messages.map((msg) => (
+        {messages.map((msg) => {
+          const badge = resolveAvatarBadge(msg.avatar_url);
+          return (
           <div key={msg.id} className="flex items-end gap-2 max-w-full">
-            <div className="w-7 h-7 rounded-full overflow-hidden bg-[#a855f7]/70 border border-white/25 flex items-center justify-center text-[10px] font-bold text-white shrink-0 shadow-md">
-              {msg.avatar_url ? (
+            <div
+              className={`w-8 h-8 rounded-full overflow-hidden border flex items-center justify-center shrink-0 shadow-md ${
+                badge
+                  ? `bg-gradient-to-br ${badge.bg} ${badge.ring} text-base`
+                  : 'bg-[#a855f7]/70 border-white/25 text-[11px] font-bold text-white'
+              }`}
+            >
+              {badge ? (
+                <span>{badge.emoji}</span>
+              ) : msg.avatar_url ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={msg.avatar_url}
@@ -178,7 +190,8 @@ export function RgRoomOverlayClient({
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

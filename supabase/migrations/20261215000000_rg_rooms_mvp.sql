@@ -41,16 +41,21 @@ ALTER TABLE public.rg_rooms ALTER COLUMN room_number SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_rg_rooms_room_number
   ON public.rg_rooms (room_number);
 
--- 1b. Permanent Lightweight Social Stats per User (survives 48h room cleanup)
+-- 1b. Permanent Lightweight Social & Minigame Stats per User (survives 48h room cleanup)
 CREATE TABLE IF NOT EXISTS public.rg_room_user_stats (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   rooms_created integer NOT NULL DEFAULT 0 CHECK (rooms_created >= 0),
   rooms_joined integer NOT NULL DEFAULT 0 CHECK (rooms_joined >= 0),
   messages_sent integer NOT NULL DEFAULT 0 CHECK (messages_sent >= 0),
   stickers_sent integer NOT NULL DEFAULT 0 CHECK (stickers_sent >= 0),
+  snake_wins integer NOT NULL DEFAULT 0 CHECK (snake_wins >= 0),
+  snake_points integer NOT NULL DEFAULT 0 CHECK (snake_points >= 0),
   last_active_at timestamptz NOT NULL DEFAULT now(),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.rg_room_user_stats ADD COLUMN IF NOT EXISTS snake_wins integer NOT NULL DEFAULT 0;
+ALTER TABLE public.rg_room_user_stats ADD COLUMN IF NOT EXISTS snake_points integer NOT NULL DEFAULT 0;
 
 -- 1c. Personal Reusable Sticker Tray (Free: up to 10, VIP: up to 30; survives 48h room cleanup)
 CREATE TABLE IF NOT EXISTS public.rg_user_stickers (
@@ -158,6 +163,27 @@ CREATE INDEX IF NOT EXISTS idx_rg_room_messages_room_time
 CREATE INDEX IF NOT EXISTS idx_rg_room_messages_expires
   ON public.rg_room_messages (expires_at);
 
+-- 5. Community Safety Reports (captures immutable evidence snapshot when a message/sticker is reported)
+CREATE TABLE IF NOT EXISTS public.rg_room_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  room_id uuid NOT NULL,
+  message_id uuid NOT NULL,
+  reported_user_id uuid NOT NULL,
+  reported_artist_name text NOT NULL,
+  reporter_user_id uuid NOT NULL,
+  reporter_name text NOT NULL,
+  reason text NOT NULL CHECK (reason IN ('acoso', 'contenido_inapropiado', 'spam', 'menor_o_seguridad')),
+  snapshot_type text NOT NULL,
+  snapshot_body text,
+  snapshot_sticker_url text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed', 'dismissed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (message_id, reporter_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_rg_room_reports_status_time
+  ON public.rg_room_reports (status, created_at DESC);
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================================
@@ -167,6 +193,7 @@ ALTER TABLE public.rg_user_stickers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rg_room_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rg_room_stickers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rg_room_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rg_room_reports ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "rg_room_user_stats_select_own" ON public.rg_room_user_stats;
 CREATE POLICY "rg_room_user_stats_select_own" ON public.rg_room_user_stats
@@ -790,11 +817,50 @@ GRANT ALL PRIVILEGES ON public.rg_user_stickers TO service_role;
 GRANT ALL PRIVILEGES ON public.rg_room_members TO service_role;
 GRANT ALL PRIVILEGES ON public.rg_room_stickers TO service_role;
 GRANT ALL PRIVILEGES ON public.rg_room_messages TO service_role;
+GRANT ALL PRIVILEGES ON public.rg_room_reports TO service_role;
 
 GRANT USAGE, SELECT ON SEQUENCE public.rg_rooms_number_seq TO authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.rg_is_active_room_member(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rg_is_active_room_member(uuid) TO authenticated, service_role;
+
+-- ============================================================================
+-- ATOMIC MINIGAME TROPHY & POINTS RPC: rg_rooms_record_snake_match
+-- Called once at the end of a round for authenticated users (clamped 0..100 pts).
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.rg_rooms_record_snake_match(
+  p_points integer,
+  p_won boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_safe_pts integer := GREATEST(0, LEAST(100, coalesce(p_points, 0)));
+  v_win_inc integer := CASE WHEN coalesce(p_won, false) THEN 1 ELSE 0 END;
+  v_row record;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'AUTHENTICATION_REQUIRED';
+  END IF;
+
+  INSERT INTO public.rg_room_user_stats (user_id, snake_wins, snake_points, last_active_at)
+  VALUES (v_uid, v_win_inc, v_safe_pts, now())
+  ON CONFLICT (user_id) DO UPDATE
+  SET snake_wins = public.rg_room_user_stats.snake_wins + v_win_inc,
+      snake_points = public.rg_room_user_stats.snake_points + v_safe_pts,
+      last_active_at = now()
+  RETURNING snake_wins, snake_points INTO v_row;
+
+  RETURN jsonb_build_object(
+    'snake_wins', v_row.snake_wins,
+    'snake_points', v_row.snake_points
+  );
+END;
+$$;
 
 -- Restrict RPC execute permissions appropriately
 DROP FUNCTION IF EXISTS public.rg_rooms_join_matchmaking(smallint, text, text, text);
@@ -810,6 +876,9 @@ GRANT EXECUTE ON FUNCTION public.rg_rooms_leave(uuid, uuid) TO authenticated, se
 
 REVOKE ALL ON FUNCTION public.rg_rooms_cleanup_expired() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rg_rooms_cleanup_expired() TO service_role;
+
+REVOKE ALL ON FUNCTION public.rg_rooms_record_snake_match(integer, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rg_rooms_record_snake_match(integer, boolean) TO authenticated;
 
 -- Enable Supabase Realtime on room messages & members (idempotent)
 DO $$

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth/client";
 import { createClient } from "@/lib/supabase/client";
 import { isSiteAdmin } from "@/lib/auth/admin";
@@ -29,6 +30,7 @@ export function LoginFormClient({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [acceptedTermsAndAge, setAcceptedTermsAndAge] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -95,6 +97,11 @@ export function LoginFormClient({
 
     if (password !== confirmPassword) {
       setErrorMessage("Las contraseñas no coinciden.");
+      return;
+    }
+
+    if (!acceptedTermsAndAge) {
+      setErrorMessage("Debes confirmar que tienes al menos 13 años y aceptar los Términos del Servicio.");
       return;
     }
 
@@ -272,6 +279,27 @@ export function LoginFormClient({
             </button>
           </div>
 
+          <label className="flex items-start gap-2.5 text-[11px] text-zinc-400 leading-relaxed cursor-pointer select-none pt-1">
+            <input
+              type="checkbox"
+              checked={acceptedTermsAndAge}
+              onChange={(e) => setAcceptedTermsAndAge(e.target.checked)}
+              required
+              className="mt-0.5 accent-purple-500 w-4 h-4 rounded shrink-0 cursor-pointer"
+            />
+            <span>
+              Confirmo que tengo al menos <strong>13 años</strong> y acepto los{" "}
+              <Link href="/terms" className="text-purple-300 underline hover:text-white">
+                Términos y Reglas de Comunidad
+              </Link>{" "}
+              y la{" "}
+              <Link href="/privacy" className="text-purple-300 underline hover:text-white">
+                Privacidad
+              </Link>
+              .
+            </span>
+          </label>
+
           <div className="pt-2">
             <Button
               type="submit"
@@ -349,6 +377,27 @@ export function LoginFormClient({
               className="w-full px-4 py-3 rounded-lg bg-white/[0.03] border border-white/[0.08] focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 text-sm text-white placeholder:text-zinc-600 font-mono transition-all"
             />
           </div>
+
+          <label className="flex items-start gap-2.5 text-[11px] text-zinc-400 leading-relaxed cursor-pointer select-none pt-1">
+            <input
+              type="checkbox"
+              checked={acceptedTermsAndAge}
+              onChange={(e) => setAcceptedTermsAndAge(e.target.checked)}
+              required
+              className="mt-0.5 accent-purple-500 w-4 h-4 rounded shrink-0 cursor-pointer"
+            />
+            <span>
+              Confirmo que tengo al menos <strong>13 años</strong> y acepto los{" "}
+              <Link href="/terms" className="text-purple-300 underline hover:text-white">
+                Términos y Reglas de Comunidad
+              </Link>{" "}
+              y la{" "}
+              <Link href="/privacy" className="text-purple-300 underline hover:text-white">
+                Privacidad
+              </Link>
+              .
+            </span>
+          </label>
 
           <div className="pt-2">
             <Button

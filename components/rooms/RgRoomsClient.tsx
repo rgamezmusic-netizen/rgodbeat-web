@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Crown,
+  Flag,
   Gamepad2,
   Loader2,
   LogOut,
@@ -44,9 +45,11 @@ import {
   type RgRoomMessage,
   type RgRoomSize,
   type RgRoomUserStats,
+  type RgUserSticker,
 } from '@/lib/rooms/types';
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
 import { RgSnakeArena } from './minigames/RgSnakeArena';
+import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/rooms/badges';
 
 interface RgRoomLiveSample {
   id: string;
@@ -78,10 +81,42 @@ async function compressProfileAvatar(file: File): Promise<Blob> {
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas no disponible');
+
+    // Render photo as a crisp glossy circular die-cut sticker-icon (160x160 WebP ~10 KB)
+    const pad = 8;
+    const r = size / 2 - pad;
+    const cx = size / 2;
+    const cy = size / 2;
+
+    // Outer white/purple sticker rim
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    // Inner clipped vibrant photo
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
     const side = Math.min(bmp.width, bmp.height);
     const sx = (bmp.width - side) / 2;
     const sy = (bmp.height - side) / 2;
-    ctx.drawImage(bmp, sx, sy, side, side, 0, 0, size, size);
+    ctx.filter = 'contrast(1.12) saturate(1.18) brightness(1.03)';
+    ctx.drawImage(bmp, sx, sy, side, side, pad, pad, r * 2, r * 2);
+    ctx.filter = 'none';
+
+    // Subtle collectible glossy sheen
+    const gloss = ctx.createLinearGradient(pad, pad, size - pad, size - pad);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.26)');
+    gloss.addColorStop(0.4, 'rgba(255,255,255,0)');
+    gloss.addColorStop(1, 'rgba(168,85,247,0.18)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(0, 0, size, size);
+    ctx.restore();
+
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/webp', 0.78)
     );
@@ -132,11 +167,17 @@ export function RgRoomsClient({
   const [error, setError] = useState<string | null>(null);
   const [showStickerModal, setShowStickerModal] = useState(false);
   const [showSnakeGame, setShowSnakeGame] = useState(false);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const [savedStickersForAvatar, setSavedStickersForAvatar] = useState<RgUserSticker[]>([]);
+  const [reportTarget, setReportTarget] = useState<RgRoomMessage | null>(null);
+  const [isReporting, setIsReporting] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [mutedUserIds, setMutedUserIds] = useState<string[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedObs, setCopiedObs] = useState(false);
   const [typingArtist, setTypingArtist] = useState<string | null>(null);
   const [floatingReactions, setFloatingReactions] = useState<
-    Array<{ id: string; emoji: string; leftPct: number }>
+    Array<{ id: string; emoji: string; leftPct: number; topPct: number }>
   >([]);
   const [clockMs, setClockMs] = useState<number>(0);
 
@@ -183,6 +224,64 @@ export function RgRoomsClient({
       if (sampleAudioRef.current) sampleAudioRef.current.pause();
     }
   }, [room]);
+
+  useEffect(() => {
+    if (!showAvatarPicker || isGuest) return;
+    fetch('/api/rooms/stickers', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.stickers)) setSavedStickersForAvatar(d.stickers);
+      })
+      .catch(() => {});
+  }, [showAvatarPicker, isGuest]);
+
+  const handleSelectSavedStickerAsAvatar = async (sticker: RgUserSticker) => {
+    setMyAvatarUrl(sticker.public_url);
+    setShowAvatarPicker(false);
+    setMembers((prev) =>
+      prev.map((m) => (m.user_id === actorId ? { ...m, avatar_url: sticker.public_url } : m))
+    );
+    try {
+      await fetch('/api/rooms/avatar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ savedStickerId: sticker.id }),
+      });
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'members_changed',
+        payload: { userId: actorId },
+      });
+    } catch {
+      // non-blocking
+    }
+  };
+
+  const handleSelectBadge = async (badgeId: string) => {
+    const nextUrl = toBadgeAvatarValue(badgeId);
+    setMyAvatarUrl(nextUrl);
+    setShowAvatarPicker(false);
+    setMembers((prev) =>
+      prev.map((m) => (m.user_id === actorId ? { ...m, avatar_url: nextUrl } : m))
+    );
+    // Persist on server if already signed in or seated as guest
+    if (!isGuest || room) {
+      try {
+        await fetch('/api/rooms/avatar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ badgeId }),
+        });
+        void channelRef.current?.send({
+          type: 'broadcast',
+          event: 'members_changed',
+          payload: { userId: actorId },
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -423,8 +522,9 @@ export function RgRoomsClient({
 
   const spawnReaction = useCallback((emoji: string) => {
     const id = `${Math.random().toString(36).slice(2, 9)}`;
-    const leftPct = 15 + Math.round(Math.random() * 70);
-    setFloatingReactions((prev) => [...prev.slice(-10), { id, emoji, leftPct }]);
+    const leftPct = 22 + Math.round(Math.random() * 56);
+    const topPct = 24 + Math.round(Math.random() * 42);
+    setFloatingReactions((prev) => [...prev.slice(-10), { id, emoji, leftPct, topPct }]);
     setTimeout(() => {
       setFloatingReactions((prev) => prev.filter((r) => r.id !== id));
     }, 1500);
@@ -767,6 +867,7 @@ export function RgRoomsClient({
           roomId: opts?.roomId,
           roomSize: selectedSize,
           guestName: isGuest ? guestNameInput.trim() : undefined,
+          guestAvatar: isGuest && myAvatarUrl?.startsWith('badge:') ? myAvatarUrl : undefined,
         }),
       });
       const data = await res.json();
@@ -903,6 +1004,49 @@ export function RgRoomsClient({
     }
   };
 
+  const handleSubmitReport = async (
+    reason: 'acoso' | 'contenido_inapropiado' | 'spam' | 'menor_o_seguridad'
+  ) => {
+    if (!room || !reportTarget || isReporting) return;
+    setIsReporting(true);
+    try {
+      const res = await fetch('/api/rooms/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId: room.id,
+          messageId: reportTarget.id,
+          reason,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data?.autoRemoved) {
+          setMessages((prev) => prev.filter((m) => m.id !== reportTarget.id));
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'delete_message',
+            payload: { id: reportTarget.id },
+          });
+          setReportNotice('Reporte guardado · mensaje retirado automáticamente.');
+        } else {
+          setReportNotice('Reporte guardado con evidencia para revisión.');
+        }
+        setTimeout(() => setReportNotice(null), 3500);
+        setReportTarget(null);
+      }
+    } finally {
+      setIsReporting(false);
+    }
+  };
+
+  const handleMuteUser = (userId: string) => {
+    setMutedUserIds((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+    setReportTarget(null);
+    setReportNotice('Usuario silenciado en tu pantalla.');
+    setTimeout(() => setReportNotice(null), 2500);
+  };
+
   const handleDeleteMessage = async (messageId: string) => {
     try {
       const res = await fetch(`/api/rooms/messages?id=${encodeURIComponent(messageId)}`, {
@@ -948,39 +1092,46 @@ export function RgRoomsClient({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Inicio</span>
           </Link>
-          {isGuest ? (
-            <Link
-              href="/login?redirect=%2Frooms"
-              className="text-[11px] font-mono text-[#c084fc] hover:text-white transition-colors"
-            >
-              Iniciar sesión
-            </Link>
-          ) : (
-            <button
-              type="button"
-              onClick={() => avatarInputRef.current?.click()}
-              disabled={isUploadingAvatar}
-              title="Cambiar tu icono de perfil"
-              className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer group"
-            >
-              <span
-                className={`relative w-7 h-7 rounded-full overflow-hidden bg-[#a855f7]/30 flex items-center justify-center text-[11px] font-bold text-white ring-2 ${
-                  isVip ? 'ring-[#fbbf24]' : 'ring-white/15'
-                }`}
+          <div className="flex items-center gap-2.5">
+            {(() => {
+              const lobbyBadge = resolveAvatarBadge(myAvatarUrl);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarPicker(true)}
+                  disabled={isUploadingAvatar}
+                  title="Elegir icono o foto"
+                  className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer group"
+                >
+                  <span
+                    className={`relative w-8 h-8 rounded-full overflow-hidden flex items-center justify-center ring-2 ${
+                      lobbyBadge
+                        ? `bg-gradient-to-br ${lobbyBadge.bg} text-base`
+                        : 'bg-[#a855f7]/30 text-xs font-bold text-white'
+                    } ${isVip ? 'ring-[#fbbf24]' : 'ring-white/15'}`}
+                  >
+                    {lobbyBadge ? (
+                      <span>{lobbyBadge.emoji}</span>
+                    ) : myAvatarUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={myAvatarUrl} alt={artistName || 'Icono'} className="w-full h-full object-cover" />
+                    ) : (
+                      (artistName || guestNameInput || '🎧').charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  {!isGuest && <span>{artistName}</span>}
+                </button>
+              );
+            })()}
+            {isGuest && (
+              <Link
+                href="/login?redirect=%2Frooms"
+                className="text-[11px] font-mono text-[#c084fc] hover:text-white transition-colors"
               >
-                {myAvatarUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
-                ) : (
-                  (artistName || 'A').charAt(0).toUpperCase()
-                )}
-                <span className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                  <Camera className="w-3 h-3 text-white" />
-                </span>
-              </span>
-              <span>{artistName}</span>
-            </button>
-          )}
+                Acceder
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="space-y-2 text-center">
@@ -1012,6 +1163,11 @@ export function RgRoomsClient({
                 <span className="text-zinc-700">·</span>
                 <span className="text-zinc-400">
                   <strong className="text-white">{stats.stickers_sent}</strong> stickers
+                </span>
+                <span className="text-zinc-700">·</span>
+                <span className="text-zinc-400">
+                  🏆 <strong className="text-[#fbbf24]">{stats.snake_wins ?? 0}</strong> ·{' '}
+                  <strong className="text-white">{stats.snake_points ?? 0}</strong> pts
                 </span>
               </div>
             </div>
@@ -1121,7 +1277,13 @@ export function RgRoomsClient({
           </div>
         )}
 
-        {error && (
+        {reportNotice && (
+        <p className="text-[11px] font-mono text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded-xl px-3 py-1.5 mb-2 text-center">
+          {reportNotice}
+        </p>
+      )}
+
+      {error && (
           <p className="text-xs font-mono text-red-300 bg-red-950/50 border border-red-500/40 rounded-xl px-4 py-2.5 text-center">
             {error}
           </p>
@@ -1216,6 +1378,78 @@ export function RgRoomsClient({
             </div>
           )}
         </div>
+
+        <p className="text-[10px] font-mono text-zinc-600 text-center pt-1">
+          Solo +13 · Al entrar aceptas las{' '}
+          <Link href="/terms" className="text-zinc-400 underline hover:text-white">
+            Reglas de Comunidad
+          </Link>
+        </p>
+
+        {showAvatarPicker && (
+          <div
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Elegir icono de perfil"
+            onClick={() => setShowAvatarPicker(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#111015]/95 backdrop-blur-xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 text-white space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono font-extrabold uppercase tracking-[0.18em] text-[#c084fc]">
+                  Tu Icono
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarPicker(false)}
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-2.5">
+                {RG_AVATAR_BADGES.map((b) => {
+                  const selected = myAvatarUrl === toBadgeAvatarValue(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => void handleSelectBadge(b.id)}
+                      className={`aspect-square rounded-2xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                        selected
+                          ? 'bg-[#a855f7]/25 border-[#fbbf24] ring-1 ring-[#fbbf24]/70'
+                          : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07]'
+                      }`}
+                    >
+                      <span
+                        className={`w-10 h-10 rounded-full bg-gradient-to-br ${b.bg} border ${b.ring} flex items-center justify-center text-xl shadow-md`}
+                      >
+                        {b.emoji}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {!isGuest && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAvatarPicker(false);
+                    avatarInputRef.current?.click();
+                  }}
+                  className="w-full py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-mono text-zinc-200 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#c084fc]" />
+                  <span>Subir foto propia</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1261,52 +1495,55 @@ export function RgRoomsClient({
         className="hidden"
       />
 
-      {/* Floating Live Reactions Overlay */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-40 h-44 max-w-2xl mx-auto overflow-hidden">
+      {/* Floating Live Reactions Overlay (centered right in the middle of the chat) */}
+      <div className="pointer-events-none fixed inset-x-0 top-[18%] bottom-[22%] z-40 max-w-2xl mx-auto overflow-hidden">
         {floatingReactions.map((r) => (
           <span
             key={r.id}
-            style={{ left: `${r.leftPct}%` }}
-            className="absolute bottom-2 text-2xl sm:text-3xl animate-bounce drop-shadow-[0_0_12px_rgba(168,85,247,0.85)] transition-all duration-1000"
+            style={{ left: `${r.leftPct}%`, top: `${r.topPct}%` }}
+            className="absolute text-4xl sm:text-5xl animate-bounce drop-shadow-[0_0_18px_rgba(168,85,247,0.85)] transition-all duration-1000"
           >
             {r.emoji}
           </span>
         ))}
       </div>
 
-      {/* Ultra-Clean Minimal Top Bar (with User's Web Profile Icon at the Head of the Chat) */}
+      {/* Ultra-Clean Minimal Top Bar (with Twitch-style Badge / Web Profile Icon at the Head of the Chat) */}
       <div className="shrink-0 rounded-2xl bg-[#121018]/90 backdrop-blur-md border border-white/[0.08] px-3 py-2.5 flex items-center justify-between gap-2 shadow-lg">
         <div className="flex items-center gap-2 min-w-0">
-          {/* Your Unified Web Profile Avatar Icon */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isGuest) {
-                setSignupPromptReason('Para poner tu foto de perfil en toda la web, crea tu cuenta gratis en segundos.');
-                return;
-              }
-              avatarInputRef.current?.click();
-            }}
-            disabled={isUploadingAvatar}
-            title={isGuest ? 'Crea cuenta para subir tu foto' : 'Tu icono de perfil (toca para cambiar)'}
-            className={`relative w-8 h-8 rounded-full overflow-hidden bg-[#a855f7]/35 flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 cursor-pointer group ${
-              isVip ? 'ring-[#fbbf24]' : 'ring-[#a855f7]/60'
-            }`}
-          >
-            {myAvatarUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
-            ) : (
-              (artistName || 'A').charAt(0).toUpperCase()
-            )}
-            <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-              {isUploadingAvatar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-              ) : (
-                <Camera className="w-3.5 h-3.5 text-white" />
-              )}
-            </span>
-          </button>
+          {/* Your Selectable Twitch-Style Badge or Profile Photo */}
+          {(() => {
+            const myBadge = resolveAvatarBadge(myAvatarUrl);
+            return (
+              <button
+                type="button"
+                onClick={() => setShowAvatarPicker(true)}
+                disabled={isUploadingAvatar}
+                title="Elegir icono o foto"
+                className={`relative w-9 h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 ring-2 cursor-pointer group ${
+                  myBadge
+                    ? `bg-gradient-to-br ${myBadge.bg} text-lg`
+                    : 'bg-[#a855f7]/35 text-xs font-bold text-white'
+                } ${isVip ? 'ring-[#fbbf24]' : 'ring-[#a855f7]/60'}`}
+              >
+                {myBadge ? (
+                  <span>{myBadge.emoji}</span>
+                ) : myAvatarUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
+                ) : (
+                  (artistName || 'A').charAt(0).toUpperCase()
+                )}
+                <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                  {isUploadingAvatar ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
+                  )}
+                </span>
+              </button>
+            );
+          })()}
           {isEditingName ? (
             <form onSubmit={(e) => void handleSaveRoomName(e)} className="flex items-center gap-1.5">
               <input
@@ -1364,19 +1601,24 @@ export function RgRoomsClient({
             </div>
           )}
 
-          {/* Compact Overlapping Avatar Stack */}
+          {/* Compact Overlapping Avatar Stack (with Twitch-style badges) */}
           <div className="hidden xs:flex sm:flex items-center -space-x-1.5 overflow-hidden pl-1">
             {members.slice(0, 6).map((m) => {
               const isHost = room.created_by === m.user_id;
+              const badge = resolveAvatarBadge(m.avatar_url);
               return (
                 <div
                   key={m.id}
                   title={isHost ? `${m.artist_name} · Host` : m.artist_name}
-                  className={`w-6 h-6 rounded-full ring-2 overflow-hidden bg-[#a855f7]/35 flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${
-                    isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'
-                  }`}
+                  className={`w-7 h-7 rounded-full ring-2 overflow-hidden flex items-center justify-center shrink-0 ${
+                    badge
+                      ? `bg-gradient-to-br ${badge.bg} text-sm`
+                      : 'bg-[#a855f7]/35 text-[10px] font-bold text-white'
+                  } ${isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'}`}
                 >
-                  {m.avatar_url ? (
+                  {badge ? (
+                    <span>{badge.emoji}</span>
+                  ) : m.avatar_url ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={m.avatar_url}
@@ -1692,6 +1934,10 @@ export function RgRoomsClient({
             );
           }
 
+          if (mutedUserIds.includes(msg.user_id)) {
+            return null;
+          }
+
           const isOwn = msg.user_id === actorId;
           const timeLabel = new Date(msg.created_at).toLocaleTimeString([], {
             hour: '2-digit',
@@ -1705,23 +1951,34 @@ export function RgRoomsClient({
                 isGrouped ? 'mt-0.5' : 'mt-3.5'
               }`}
             >
-              {/* Avatar only on first bubble of a grouped sequence for other artists */}
+              {/* Twitch-style slightly larger Avatar Badge on first bubble of a sequence */}
               {!isOwn && (
-                <div className="w-7 shrink-0 flex items-end">
-                  {!isGrouped && (
-                    <div className="w-7 h-7 rounded-full overflow-hidden bg-[#a855f7]/25 border border-white/10 flex items-center justify-center text-[10px] font-bold text-white">
-                      {msg.avatar_url ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={msg.avatar_url}
-                          alt={msg.artist_name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        msg.artist_name.charAt(0).toUpperCase()
-                      )}
-                    </div>
-                  )}
+                <div className="w-8 shrink-0 flex items-end">
+                  {!isGrouped && (() => {
+                    const msgBadge = resolveAvatarBadge(msg.avatar_url);
+                    return (
+                      <div
+                        className={`w-8 h-8 rounded-full overflow-hidden border flex items-center justify-center shadow-sm ${
+                          msgBadge
+                            ? `bg-gradient-to-br ${msgBadge.bg} ${msgBadge.ring} text-base`
+                            : 'bg-[#a855f7]/25 border-white/10 text-[11px] font-bold text-white'
+                        }`}
+                      >
+                        {msgBadge ? (
+                          <span>{msgBadge.emoji}</span>
+                        ) : msg.avatar_url ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={msg.avatar_url}
+                            alt={msg.artist_name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          msg.artist_name.charAt(0).toUpperCase()
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1770,7 +2027,7 @@ export function RgRoomsClient({
                     <span className="text-[9px] font-mono text-zinc-600 opacity-0 group-hover:opacity-100 transition-opacity">
                       {timeLabel}
                     </span>
-                    {isOwn && (
+                    {isOwn ? (
                       <button
                         type="button"
                         onClick={() => void handleDeleteMessage(msg.id)}
@@ -1778,6 +2035,16 @@ export function RgRoomsClient({
                         aria-label="Eliminar mensaje"
                       >
                         <Trash2 className="w-3 h-3" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setReportTarget(msg)}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-zinc-600 hover:text-amber-400 transition-all cursor-pointer"
+                        aria-label="Reportar mensaje"
+                        title="Reportar o silenciar"
+                      >
+                        <Flag className="w-3 h-3" />
                       </button>
                     )}
                   </div>
@@ -1819,6 +2086,12 @@ export function RgRoomsClient({
           </span>
         )}
       </div>
+
+      {reportNotice && (
+        <p className="text-[11px] font-mono text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded-xl px-3 py-1.5 mb-2 text-center">
+          {reportNotice}
+        </p>
+      )}
 
       {error && (
         <p className="text-[11px] font-mono text-red-300 bg-red-950/50 border border-red-500/30 rounded-xl px-3 py-1.5 mb-2 text-center">
@@ -1885,11 +2158,164 @@ export function RgRoomsClient({
         </form>
       </div>
 
+      {showAvatarPicker && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Elegir icono de perfil"
+          onClick={() => setShowAvatarPicker(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#111015]/95 backdrop-blur-xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 text-white space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-extrabold uppercase tracking-[0.18em] text-[#c084fc]">
+                Tu Icono
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAvatarPicker(false)}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowAvatarPicker(false);
+                if (isGuest) {
+                  setSignupPromptReason('Para crear tu icono sticker con tu propia foto, crea tu cuenta gratis.');
+                  return;
+                }
+                avatarInputRef.current?.click();
+              }}
+              className="w-full py-2.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-xs font-mono font-bold text-white flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Crear icono con mi foto</span>
+            </button>
+
+            {savedStickersForAvatar.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                  Tus stickers
+                </span>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {savedStickersForAvatar.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => void handleSelectSavedStickerAsAvatar(st)}
+                      className={`w-12 h-12 rounded-full overflow-hidden border-2 shrink-0 bg-black/50 p-0.5 cursor-pointer transition-transform active:scale-95 ${
+                        myAvatarUrl === st.public_url ? 'border-[#fbbf24]' : 'border-white/15 hover:border-[#a855f7]'
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={st.public_url} alt="Sticker" className="w-full h-full object-contain" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-4 gap-2.5">
+              {RG_AVATAR_BADGES.map((b) => {
+                const selected = myAvatarUrl === toBadgeAvatarValue(b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => void handleSelectBadge(b.id)}
+                    className={`aspect-square rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                      selected
+                        ? 'bg-[#a855f7]/25 border-[#fbbf24] ring-1 ring-[#fbbf24]/70'
+                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07]'
+                    }`}
+                  >
+                    <span
+                      className={`w-10 h-10 rounded-full bg-gradient-to-br ${b.bg} border ${b.ring} flex items-center justify-center text-xl shadow-md`}
+                    >
+                      {b.emoji}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report & Mute Safety Modal (captures evidence snapshot) */}
+      {reportTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reportar mensaje"
+          onClick={() => setReportTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-[#111015]/95 backdrop-blur-xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 text-white space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono font-extrabold uppercase tracking-[0.16em] text-amber-400">
+                <Flag className="w-3.5 h-3.5" />
+                <span>Reportar a {reportTarget.artist_name}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setReportTarget(null)}
+                className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {(
+                [
+                  { id: 'acoso', label: 'Acoso / falta de respeto' },
+                  { id: 'contenido_inapropiado', label: 'Contenido inapropiado' },
+                  { id: 'menor_o_seguridad', label: 'Seguridad / posible menor' },
+                  { id: 'spam', label: 'Spam o estafa' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={isReporting}
+                  onClick={() => void handleSubmitReport(item.id)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-red-500/20 border border-white/[0.08] hover:border-red-500/40 text-xs font-mono text-left text-zinc-200 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleMuteUser(reportTarget.user_id)}
+              className="w-full py-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-zinc-400 hover:text-white cursor-pointer transition-colors"
+            >
+              Solo silenciar a {reportTarget.artist_name}
+            </button>
+          </div>
+        </div>
+      )}
+
       {showSnakeGame && (
         <RgSnakeArena
           roomId={room.id}
           currentUserId={actorId}
           artistName={artistName || 'Artista'}
+          isGuest={isGuest}
           onClose={() => setShowSnakeGame(false)}
         />
       )}

@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
     avatarUrl = identity.avatarUrl;
   } else {
     artistName = guest!.artistName;
+    avatarUrl = guest!.avatarUrl || null;
     // Verify active guest membership before inserting via admin client
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: activeMember } = await (db as any)

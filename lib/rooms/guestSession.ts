@@ -8,6 +8,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export interface RoomGuestIdentity {
   guestId: string;
   artistName: string;
+  avatarUrl?: string | null;
 }
 
 function getSigningSecret(): string {
@@ -47,11 +48,16 @@ export function decodeGuestCookie(raw: string | undefined): RoomGuestIdentity | 
     const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
       guestId?: string;
       artistName?: string;
+      avatarUrl?: string | null;
     };
     if (!parsed.guestId || !UUID_RE.test(parsed.guestId)) return null;
     const cleanName = sanitizeGuestName(parsed.artistName);
     if (!cleanName) return null;
-    return { guestId: parsed.guestId, artistName: cleanName };
+    const safeAvatar =
+      typeof parsed.avatarUrl === 'string' && parsed.avatarUrl.startsWith('badge:')
+        ? parsed.avatarUrl.slice(0, 32)
+        : null;
+    return { guestId: parsed.guestId, artistName: cleanName, avatarUrl: safeAvatar };
   } catch {
     return null;
   }
@@ -71,12 +77,20 @@ export async function readGuestSession(): Promise<RoomGuestIdentity | null> {
   return decodeGuestCookie(store.get(GUEST_COOKIE_NAME)?.value);
 }
 
-export async function createOrUpdateGuestSession(artistName: string): Promise<RoomGuestIdentity> {
+export async function createOrUpdateGuestSession(
+  artistName: string,
+  avatarUrl?: string | null
+): Promise<RoomGuestIdentity> {
   const existing = await readGuestSession();
   const cleanName = sanitizeGuestName(artistName) || existing?.artistName || 'Invitado';
+  const nextAvatar =
+    typeof avatarUrl === 'string' && avatarUrl.startsWith('badge:')
+      ? avatarUrl.slice(0, 32)
+      : existing?.avatarUrl || null;
   const identity: RoomGuestIdentity = {
     guestId: existing?.guestId || crypto.randomUUID(),
     artistName: cleanName,
+    avatarUrl: nextAvatar,
   };
   return identity;
 }

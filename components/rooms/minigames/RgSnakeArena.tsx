@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   ChevronDown,
   ChevronLeft,
@@ -14,7 +15,6 @@ import {
   Shield,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
@@ -23,11 +23,12 @@ interface RgSnakeArenaProps {
   roomId: string;
   currentUserId: string;
   artistName: string;
+  isGuest?: boolean;
   onClose: () => void;
 }
 
 type Dir = 'U' | 'D' | 'L' | 'R';
-type PowerKind = 'turbo' | 'shield' | 'magnet';
+type PowerKind = 'portal' | 'shield' | 'magnet';
 type MatchPool = 'room' | 'global';
 
 interface Point {
@@ -45,7 +46,6 @@ interface SnakeState {
   score: number;
   isBot?: boolean;
   shield: boolean;
-  turboUntil: number;
   magnetUntil: number;
 }
 
@@ -62,10 +62,14 @@ interface PowerItem {
 }
 
 interface ArenaSnapshot {
+  matchId: string;
   phase: 'lobby' | 'playing' | 'ended';
   snakes: SnakeState[];
   foods: FoodItem[];
   powers: PowerItem[];
+  /** When > now, arena walls are OPEN for everyone to wrap through */
+  portalUntil: number;
+  winnerId: string | null;
   winnerName: string | null;
   tick: number;
 }
@@ -80,7 +84,24 @@ const GRID_W = 34;
 const GRID_H = 22;
 const MAX_PLAYERS = 6;
 const WIN_SCORE = 30;
-const TICK_MS = 115;
+const TICK_MS = 92; // Snappy arcade pace (~11 ticks/sec)
+const PORTAL_DURATION_MS = 10_000; // 10 seconds of open walls (+ stays open until crossing tail exits)
+const MAGNET_DURATION_MS = 5000; // 5 seconds of food magnet
+
+function isAnySnakeCrossingWall(snakes: SnakeState[]): boolean {
+  for (const s of snakes) {
+    if (!s.alive) continue;
+    for (let i = 0; i < s.body.length - 1; i++) {
+      if (
+        Math.abs(s.body[i].x - s.body[i + 1].x) > 1 ||
+        Math.abs(s.body[i].y - s.body[i + 1].y) > 1
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 const SNAKE_COLORS = [
   '#a855f7', // RG Purple
@@ -134,7 +155,6 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
       alive: true,
       score: 0,
       shield: false,
-      turboUntil: 0,
       magnetUntil: 0,
     };
   });
@@ -161,7 +181,6 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
         score: 0,
         isBot: true,
         shield: false,
-        turboUntil: 0,
         magnetUntil: 0,
       });
       bIdx++;
@@ -171,13 +190,17 @@ function createInitialSnakes(players: PresencePlayer[], withBots: boolean): Snak
   return snakes;
 }
 
-function stepBotDirection(snake: SnakeState, foods: FoodItem[], blocked: Set<string>): Dir {
+function stepBotDirection(
+  snake: SnakeState,
+  foods: FoodItem[],
+  blocked: Set<string>,
+  wallsOpen: boolean
+): Dir {
   const head = snake.body[0];
   const candidates: Dir[] = (['U', 'D', 'L', 'R'] as const).filter(
     (d) => d !== OPPOSITE[snake.dir]
   );
 
-  // Nearest food target
   let target: Point = { x: Math.floor(GRID_W / 2), y: Math.floor(GRID_H / 2) };
   let bestDist = Infinity;
   for (const f of foods) {
@@ -191,9 +214,17 @@ function stepBotDirection(snake: SnakeState, foods: FoodItem[], blocked: Set<str
   let bestDir = snake.dir;
   let bestScore = -Infinity;
   for (const d of candidates) {
-    const nx = head.x + (d === 'R' ? 1 : d === 'L' ? -1 : 0);
-    const ny = head.y + (d === 'D' ? 1 : d === 'U' ? -1 : 0);
-    const out = nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H;
+    let nx = head.x + (d === 'R' ? 1 : d === 'L' ? -1 : 0);
+    let ny = head.y + (d === 'D' ? 1 : d === 'U' ? -1 : 0);
+    let out = false;
+    if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
+      if (wallsOpen) {
+        nx = (nx + GRID_W) % GRID_W;
+        ny = (ny + GRID_H) % GRID_H;
+      } else {
+        out = true;
+      }
+    }
     const hit = blocked.has(`${nx},${ny}`);
     const dist = Math.abs(target.x - nx) + Math.abs(target.y - ny);
     const score = (out || hit ? -1000 : 0) - dist + Math.random() * 0.4;
@@ -207,23 +238,28 @@ function stepBotDirection(snake: SnakeState, foods: FoodItem[], blocked: Set<str
 
 /**
  * Isolated RG Snake Mini-Game (Nokia 5190 × mini Slither.io).
- * - Priority 1: Players ready in your current Room (up to 6).
- * - Priority 2: 1-tap switch to Global La Plaza pool (`rg-snake-global`) to match with other rooms.
- * - Zero database tables, zero npm deps, zero API routes — 100% removable cleanly.
+ * - Powers: 🌀 Open Walls (6s for everyone, always available), 🛡️ Shield (max 1 per match), 🧲 Magnet (5s).
+ * - Records points & trophy wins into unified account stats (`rg_room_user_stats`) once per finished round.
+ * - Priority 1: Room players (max 6) -> Priority 2: Global La Plaza pool (`rg-snake-global`).
  */
 export function RgSnakeArena({
   roomId,
   currentUserId,
   artistName,
+  isGuest = false,
   onClose,
 }: RgSnakeArenaProps) {
   const [pool, setPool] = useState<MatchPool>('room');
   const [readyPlayers, setReadyPlayers] = useState<PresencePlayer[]>([]);
+  const [nowMs, setNowMs] = useState<number>(0);
   const [snapshot, setSnapshot] = useState<ArenaSnapshot>({
+    matchId: '',
     phase: 'lobby',
     snakes: [],
     foods: [],
     powers: [],
+    portalUntil: 0,
+    winnerId: null,
     winnerName: null,
     tick: 0,
   });
@@ -231,9 +267,19 @@ export function RgSnakeArena({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const snapshotRef = useRef<ArenaSnapshot>(snapshot);
-  const inputMapRef = useRef<Map<string, Dir>>(new Map());
+  const dirQueueMapRef = useRef<Map<string, Dir[]>>(new Map());
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const shieldSpawnedRef = useRef<boolean>(false);
+  const recordedMatchIdRef = useRef<string>('');
+  const joystickRef = useRef<HTMLDivElement | null>(null);
+  const joystickActiveRef = useRef<boolean>(false);
+  const lastJoyDirRef = useRef<Dir | null>(null);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; dir: Dir | null }>({
+    x: 0,
+    y: 0,
+    dir: null,
+  });
   const [myId] = useState<string>(
     () => currentUserId || `guest-${Math.random().toString(36).slice(2, 8)}`
   );
@@ -241,6 +287,31 @@ export function RgSnakeArena({
   useEffect(() => {
     snapshotRef.current = snapshot;
   }, [snapshot]);
+
+  // Lightweight 250ms clock for active power countdown display
+  useEffect(() => {
+    if (snapshot.phase !== 'playing') return;
+    const id = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [snapshot.phase]);
+
+  // Record finished match points & trophy win ONCE into unified user account stats (registered users only)
+  useEffect(() => {
+    if (isGuest || snapshot.phase !== 'ended' || !snapshot.matchId) return;
+    if (recordedMatchIdRef.current === snapshot.matchId) return;
+    recordedMatchIdRef.current = snapshot.matchId;
+
+    const mySnake = snapshot.snakes.find((s) => s.id === myId);
+    if (!mySnake) return;
+    const won = snapshot.winnerId === myId;
+    if (mySnake.score <= 0 && !won) return;
+
+    void fetch('/api/rooms/snake', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ points: mySnake.score, won }),
+    }).catch(() => {});
+  }, [isGuest, snapshot.phase, snapshot.matchId, snapshot.snakes, snapshot.winnerId, myId]);
 
   // Deterministic host election: lowest userId among ready players in the active pool
   const sortedPlayers = [...readyPlayers].sort((a, b) => a.userId.localeCompare(b.userId));
@@ -289,7 +360,10 @@ export function RgSnakeArena({
       .on('broadcast', { event: 'snake_dir' }, ({ payload }) => {
         const p = payload as { userId?: string; dir?: Dir };
         if (p?.userId && p?.dir) {
-          inputMapRef.current.set(p.userId, p.dir);
+          const q = dirQueueMapRef.current.get(p.userId) || [];
+          if (q[q.length - 1] !== p.dir) {
+            dirQueueMapRef.current.set(p.userId, [...q.slice(-1), p.dir]);
+          }
         }
       })
       .on('broadcast', { event: 'snake_state' }, ({ payload }) => {
@@ -320,7 +394,10 @@ export function RgSnakeArena({
 
   const sendDirection = useCallback(
     (dir: Dir) => {
-      inputMapRef.current.set(myId, dir);
+      const q = dirQueueMapRef.current.get(myId) || [];
+      if (q[q.length - 1] !== dir) {
+        dirQueueMapRef.current.set(myId, [...q.slice(-1), dir]);
+      }
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'snake_dir',
@@ -334,7 +411,8 @@ export function RgSnakeArena({
   const startMatch = useCallback(
     (includeBots: boolean) => {
       stopLoop();
-      inputMapRef.current.clear();
+      dirQueueMapRef.current.clear();
+      shieldSpawnedRef.current = false;
 
       const participants =
         sortedPlayers.length > 0
@@ -354,14 +432,20 @@ export function RgSnakeArena({
         foods.push(pt);
       }
 
+      // Always spawn an initial Portal (open walls) power-up early so players experience it
+      const firstPortal = randomFreeCell(occupied);
       const initial: ArenaSnapshot = {
+        matchId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         phase: 'playing',
         snakes,
         foods,
-        powers: [],
+        powers: [{ x: firstPortal.x, y: firstPortal.y, kind: 'portal' }],
+        portalUntil: 0,
+        winnerId: null,
         winnerName: null,
         tick: 0,
       };
+      setNowMs(Date.now());
       broadcastSnapshot(initial);
 
       tickTimerRef.current = setInterval(() => {
@@ -375,8 +459,10 @@ export function RgSnakeArena({
         const nextTick = cur.tick + 1;
         const foodsNext = [...cur.foods];
         const powersNext = [...cur.powers];
+        let portalUntilNext = cur.portalUntil;
+        // Walls stay open for 10s AND remain held open until any crossing snake's tail fully exits!
+        const wallsOpen = portalUntilNext > now || isAnySnakeCrossingWall(cur.snakes);
 
-        // Build occupancy map of all living bodies for bot AI & collisions
         const bodySet = new Set<string>();
         for (const s of cur.snakes) {
           if (!s.alive) continue;
@@ -388,40 +474,46 @@ export function RgSnakeArena({
 
           let nextDir = snake.dir;
           if (snake.isBot) {
-            nextDir = stepBotDirection(snake, foodsNext, bodySet);
+            nextDir = stepBotDirection(snake, foodsNext, bodySet, wallsOpen);
           } else {
-            const req = inputMapRef.current.get(snake.id);
-            if (req && req !== OPPOSITE[snake.dir]) {
-              nextDir = req;
+            const q = dirQueueMapRef.current.get(snake.id);
+            if (q && q.length > 0) {
+              while (q.length > 0) {
+                const req = q.shift()!;
+                if (req !== OPPOSITE[snake.dir] && req !== snake.dir) {
+                  nextDir = req;
+                  break;
+                }
+              }
             }
           }
 
-          const steps = snake.turboUntil > now && nextTick % 2 === 0 ? 2 : 1;
           let body = [...snake.body];
           let alive = true;
           let shield = snake.shield;
           let score = snake.score;
-          let turboUntil = snake.turboUntil;
           let magnetUntil = snake.magnetUntil;
 
-          for (let st = 0; st < steps; st++) {
-            const head = body[0];
-            let nx = head.x + (nextDir === 'R' ? 1 : nextDir === 'L' ? -1 : 0);
-            let ny = head.y + (nextDir === 'D' ? 1 : nextDir === 'U' ? -1 : 0);
+          const head = body[0];
+          let nx = head.x + (nextDir === 'R' ? 1 : nextDir === 'L' ? -1 : 0);
+          let ny = head.y + (nextDir === 'D' ? 1 : nextDir === 'U' ? -1 : 0);
 
-            // Wrap walls gently like classic Nokia 5190 II if shielded, else wall crash
-            if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
-              if (shield) {
-                shield = false;
-                nx = (nx + GRID_W) % GRID_W;
-                ny = (ny + GRID_H) % GRID_H;
-              } else {
-                alive = false;
-                break;
-              }
+          if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) {
+            if (wallsOpen) {
+              // Open Walls Portal active: wrap seamlessly to opposite edge!
+              nx = (nx + GRID_W) % GRID_W;
+              ny = (ny + GRID_H) % GRID_H;
+            } else if (shield) {
+              shield = false;
+              nx = (nx + GRID_W) % GRID_W;
+              ny = (ny + GRID_H) % GRID_H;
+            } else {
+              alive = false;
             }
+          }
 
-            // Magnet pulls adjacent food within radius 2
+          if (alive) {
+            // Magnet (5s): attracts nearby food dots within radius 2
             if (magnetUntil > now) {
               for (let fi = foodsNext.length - 1; fi >= 0; fi--) {
                 const f = foodsNext[fi];
@@ -447,9 +539,9 @@ export function RgSnakeArena({
             if (powIdx !== -1) {
               const p = powersNext[powIdx];
               powersNext.splice(powIdx, 1);
+              if (p.kind === 'portal') portalUntilNext = now + PORTAL_DURATION_MS;
               if (p.kind === 'shield') shield = true;
-              if (p.kind === 'turbo') turboUntil = now + 4000;
-              if (p.kind === 'magnet') magnetUntil = now + 5000;
+              if (p.kind === 'magnet') magnetUntil = now + MAGNET_DURATION_MS;
             }
 
             body = [{ x: nx, y: ny }, ...body];
@@ -465,12 +557,11 @@ export function RgSnakeArena({
             alive,
             shield,
             score,
-            turboUntil,
             magnetUntil,
           };
         });
 
-        // Body-to-body collisions (Slither.io drop-on-death!)
+        // Body-to-body collisions (Slither.io golden drop-on-death)
         for (const s of movedSnakes) {
           if (!s.alive) continue;
           const head = s.body[0];
@@ -491,7 +582,6 @@ export function RgSnakeArena({
               s.shield = false;
             } else {
               s.alive = false;
-              // Drop golden dots along crashed snake body
               for (let i = 0; i < s.body.length; i += 2) {
                 foodsNext.push({ x: s.body[i].x, y: s.body[i].y, gold: true });
               }
@@ -499,7 +589,7 @@ export function RgSnakeArena({
           }
         }
 
-        // Maintain food dots & occasional power-up
+        // Maintain food dots & power-up spawns (max 1 Shield per match; Portal & Magnet recur)
         const occ = new Set<string>();
         for (const s of movedSnakes) {
           if (!s.alive) continue;
@@ -510,34 +600,51 @@ export function RgSnakeArena({
           occ.add(`${pt.x},${pt.y}`);
           foodsNext.push(pt);
         }
-        if (powersNext.length < 2 && nextTick % 26 === 0) {
-          const kinds: PowerKind[] = ['turbo', 'shield', 'magnet'];
+
+        if (powersNext.length < 2 && nextTick % 24 === 0) {
+          const hasPortal = powersNext.some((p) => p.kind === 'portal');
+          let kind: PowerKind;
+          if (!hasPortal && Math.random() < 0.5) {
+            kind = 'portal';
+          } else if (!shieldSpawnedRef.current && Math.random() < 0.35) {
+            kind = 'shield';
+            shieldSpawnedRef.current = true;
+          } else {
+            kind = Math.random() < 0.5 ? 'portal' : 'magnet';
+          }
           const pt = randomFreeCell(occ);
-          powersNext.push({ x: pt.x, y: pt.y, kind: kinds[randInt(kinds.length)] });
+          powersNext.push({ x: pt.x, y: pt.y, kind });
         }
 
         // Check win conditions
         const topScorer = [...movedSnakes].sort((a, b) => b.score - a.score)[0];
         const aliveSnakes = movedSnakes.filter((s) => s.alive);
         let phase: ArenaSnapshot['phase'] = 'playing';
+        let winnerId: string | null = null;
         let winnerName: string | null = null;
 
         if (topScorer && topScorer.score >= WIN_SCORE) {
           phase = 'ended';
+          winnerId = topScorer.id;
           winnerName = topScorer.name;
         } else if (aliveSnakes.length <= 1 && movedSnakes.length > 1) {
           phase = 'ended';
+          winnerId = aliveSnakes[0]?.id || topScorer?.id || null;
           winnerName = aliveSnakes[0]?.name || topScorer?.name || 'Empate';
         } else if (aliveSnakes.length === 0) {
           phase = 'ended';
+          winnerId = topScorer?.id || null;
           winnerName = topScorer?.name || 'Fin';
         }
 
         broadcastSnapshot({
+          matchId: cur.matchId,
           phase,
           snakes: movedSnakes,
           foods: foodsNext.slice(0, 24),
           powers: powersNext,
+          portalUntil: portalUntilNext,
+          winnerId,
           winnerName,
           tick: nextTick,
         });
@@ -583,11 +690,12 @@ export function RgSnakeArena({
     canvas.width = GRID_W * cell;
     canvas.height = GRID_H * cell;
 
-    // Dark obsidian Nokia-neon grid
+    const wallsOpen = snapshot.portalUntil > nowMs || isAnySnakeCrossingWall(snapshot.snakes);
+
     ctx.fillStyle = '#09090d';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.08)';
+    ctx.strokeStyle = wallsOpen ? 'rgba(56, 189, 248, 0.14)' : 'rgba(168, 85, 247, 0.08)';
     ctx.lineWidth = 1;
     for (let x = 0; x <= GRID_W; x++) {
       ctx.beginPath();
@@ -600,6 +708,16 @@ export function RgSnakeArena({
       ctx.moveTo(0, y * cell);
       ctx.lineTo(canvas.width, y * cell);
       ctx.stroke();
+    }
+
+    // Visual Open-Walls Portal border glow
+    if (wallsOpen) {
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 8]);
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+      ctx.restore();
     }
 
     // Food dots
@@ -616,19 +734,33 @@ export function RgSnakeArena({
       ctx.restore();
     }
 
-    // Power-ups
+    // Power-ups: 🌀 Portal (open walls), 🛡️ Shield (1 per match), 🧲 Magnet (5s)
     for (const p of snapshot.powers) {
       const cx = p.x * cell + cell / 2;
       const cy = p.y * cell + cell / 2;
-      ctx.font = '12px sans-serif';
+      ctx.font = '13px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.kind === 'turbo' ? '⚡' : p.kind === 'shield' ? '🛡️' : '🧲', cx, cy);
+      ctx.fillText(p.kind === 'portal' ? '🌀' : p.kind === 'shield' ? '🛡️' : '🧲', cx, cy);
     }
 
-    // Snakes + Artist Name Labels
+    // Snakes + Artist Name Labels + Magnet/Shield aura
     for (const s of snapshot.snakes) {
       if (!s.alive) continue;
+      const head = s.body[0];
+
+      // Subtle Magnet pull aura around head when active
+      if (head && s.magnetUntil > nowMs) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(head.x * cell + cell / 2, head.y * cell + cell / 2, cell * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       for (let i = s.body.length - 1; i >= 0; i--) {
         const seg = s.body[i];
         const cx = seg.x * cell + cell / 2;
@@ -652,8 +784,6 @@ export function RgSnakeArena({
         ctx.restore();
       }
 
-      // Floating artist name above head
-      const head = s.body[0];
       if (head) {
         ctx.font = 'bold 10px monospace';
         ctx.textAlign = 'center';
@@ -661,7 +791,7 @@ export function RgSnakeArena({
         ctx.fillText(s.name, head.x * cell + cell / 2, Math.max(10, head.y * cell - 4));
       }
     }
-  }, [snapshot]);
+  }, [snapshot, nowMs]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -682,11 +812,66 @@ export function RgSnakeArena({
     }
   };
 
+  const updateJoystickFromPointer = (clientX: number, clientY: number) => {
+    const el = joystickRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const maxRadius = rect.width * 0.36;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(dist, maxRadius);
+    const angle = Math.atan2(dy, dx);
+    const kx = clampedDist * Math.cos(angle);
+    const ky = clampedDist * Math.sin(angle);
+
+    let dir: Dir | null = null;
+    if (dist >= 14) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        dir = dx > 0 ? 'R' : 'L';
+      } else {
+        dir = dy > 0 ? 'D' : 'U';
+      }
+      if (dir !== lastJoyDirRef.current) {
+        lastJoyDirRef.current = dir;
+        sendDirection(dir);
+      }
+    }
+    setJoyKnob({ x: kx, y: ky, dir });
+  };
+
+  const handleJoyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    joystickActiveRef.current = true;
+    lastJoyDirRef.current = null;
+    updateJoystickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!joystickActiveRef.current) return;
+    e.preventDefault();
+    updateJoystickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerEnd = () => {
+    joystickActiveRef.current = false;
+    lastJoyDirRef.current = null;
+    setJoyKnob({ x: 0, y: 0, dir: null });
+  };
+
   const leaderboard = [...snapshot.snakes].sort((a, b) => b.score - a.score);
+  const mySnake = snapshot.snakes.find((s) => s.id === myId);
+  const portalSecs = snapshot.portalUntil > nowMs ? Math.ceil((snapshot.portalUntil - nowMs) / 1000) : 0;
+  const heldOpenByTail = portalSecs === 0 && isAnySnakeCrossingWall(snapshot.snakes);
+  const wallsVisiblyOpen = portalSecs > 0 || heldOpenByTail;
+  const magnetSecs = mySnake && mySnake.magnetUntil > nowMs ? Math.ceil((mySnake.magnetUntil - nowMs) / 1000) : 0;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 pt-3 sm:p-4 bg-black/85 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="RG Snake Arena"
@@ -694,7 +879,7 @@ export function RgSnakeArena({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-3xl bg-[#0e0d14] border border-[#a855f7]/35 shadow-[0_24px_80px_rgba(0,0,0,0.9)] p-4 sm:p-5 text-white space-y-3 max-h-[94dvh] overflow-y-auto"
+        className="w-full max-w-2xl rounded-3xl bg-[#0e0d14] border border-[#a855f7]/35 shadow-[0_24px_80px_rgba(0,0,0,0.9)] p-3.5 sm:p-5 text-white space-y-2.5 sm:space-y-3 max-h-[96dvh] overflow-y-auto"
       >
         {/* Top Bar: Game Title + Room vs Global Pool Switcher */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -706,6 +891,16 @@ export function RgSnakeArena({
             <span className="text-[10px] font-mono text-zinc-500">
               Meta {WIN_SCORE}
             </span>
+            {wallsVisiblyOpen && (
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-300">
+                {portalSecs > 0 ? `🌀 ${portalSecs}s` : '🌀 Abierta'}
+              </span>
+            )}
+            {magnetSecs > 0 && (
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#a855f7]/25 border border-[#c084fc]/50 text-[#e9d5ff]">
+                🧲 {magnetSecs}s
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -781,9 +976,9 @@ export function RgSnakeArena({
           )}
 
           <div className="flex items-center gap-2 text-[10px] text-zinc-500">
-            <span className="inline-flex items-center gap-0.5"><Zap className="w-3 h-3 text-[#fbbf24]" />Turbo</span>
-            <span className="inline-flex items-center gap-0.5"><Shield className="w-3 h-3 text-emerald-400" />Escudo</span>
-            <span>🧲 Imán</span>
+            <span>🌀 Paredes (10s)</span>
+            <span className="inline-flex items-center gap-0.5"><Shield className="w-3 h-3 text-emerald-400" />1×</span>
+            <span>🧲 Imán (5s)</span>
           </div>
         </div>
 
@@ -791,7 +986,9 @@ export function RgSnakeArena({
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="relative rounded-2xl overflow-hidden border border-white/10 bg-[#09090d] touch-none"
+          className={`relative rounded-2xl overflow-hidden border bg-[#09090d] touch-none transition-colors ${
+            wallsVisiblyOpen ? 'border-sky-400/70 shadow-[0_0_20px_rgba(56,189,248,0.25)]' : 'border-white/10'
+          }`}
         >
           <canvas ref={canvasRef} className="w-full h-auto block" />
 
@@ -800,8 +997,8 @@ export function RgSnakeArena({
             <div className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
               <div className="text-xs font-mono text-zinc-300">
                 {pool === 'room'
-                  ? 'Prioridad: jugadores listos en tu sala (hasta 6)'
-                  : 'Modo La Plaza: conecta con jugadores de cualquier sala'}
+                  ? 'Prioridad: tu sala (hasta 6)'
+                  : 'La Plaza: jugadores de todas las salas'}
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {isHost ? (
@@ -845,6 +1042,20 @@ export function RgSnakeArena({
               <div className="text-lg font-extrabold text-white">
                 Ganó {snapshot.winnerName}
               </div>
+              {mySnake && (
+                isGuest ? (
+                  <Link
+                    href="/login?mode=signup&redirect=%2Frooms"
+                    className="text-xs font-mono text-[#c084fc] hover:text-white underline underline-offset-4"
+                  >
+                    Crea cuenta gratis para guardar tus {mySnake.score} pts y trofeos 🏆 →
+                  </Link>
+                ) : (
+                  <div className="text-xs font-mono text-zinc-400">
+                    +{mySnake.score} pts{snapshot.winnerId === myId ? ' · 🏆 +1 trofeo' : ''} guardados en tu cuenta
+                  </div>
+                )
+              )}
               {isHost && (
                 <button
                   type="button"
@@ -859,46 +1070,53 @@ export function RgSnakeArena({
           )}
         </div>
 
-        {/* Mobile Tactile D-Pad (also works by swiping on canvas) */}
-        <div className="flex sm:hidden items-center justify-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => sendDirection('L')}
-            aria-label="Izquierda"
-            className="w-12 h-11 rounded-xl bg-white/[0.07] active:bg-[#a855f7]/40 border border-white/10 flex items-center justify-center"
+        {/* Mobile Smooth Virtual Joystick (Palanca analógica táctil) */}
+        <div className="flex sm:hidden flex-col items-center justify-center pt-2 pb-1 select-none">
+          <div
+            ref={joystickRef}
+            onPointerDown={handleJoyPointerDown}
+            onPointerMove={handleJoyPointerMove}
+            onPointerUp={handleJoyPointerEnd}
+            onPointerCancel={handleJoyPointerEnd}
+            className="relative w-40 h-40 rounded-full bg-white/[0.04] border-2 border-[#a855f7]/40 shadow-[inset_0_0_32px_rgba(168,85,247,0.18)] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
           >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => sendDirection('U')}
-              aria-label="Arriba"
-              className="w-12 h-10 rounded-xl bg-white/[0.07] active:bg-[#a855f7]/40 border border-white/10 flex items-center justify-center"
-            >
-              <ChevronUp className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => sendDirection('D')}
-              aria-label="Abajo"
-              className="w-12 h-10 rounded-xl bg-white/[0.07] active:bg-[#a855f7]/40 border border-white/10 flex items-center justify-center"
-            >
-              <ChevronDown className="w-5 h-5" />
-            </button>
+            {/* Subtle 4-way directional guides */}
+            <ChevronUp
+              className={`absolute top-2.5 w-5 h-5 transition-colors ${
+                joyKnob.dir === 'U' ? 'text-[#fbbf24]' : 'text-zinc-600'
+              }`}
+            />
+            <ChevronDown
+              className={`absolute bottom-2.5 w-5 h-5 transition-colors ${
+                joyKnob.dir === 'D' ? 'text-[#fbbf24]' : 'text-zinc-600'
+              }`}
+            />
+            <ChevronLeft
+              className={`absolute left-2.5 w-5 h-5 transition-colors ${
+                joyKnob.dir === 'L' ? 'text-[#fbbf24]' : 'text-zinc-600'
+              }`}
+            />
+            <ChevronRight
+              className={`absolute right-2.5 w-5 h-5 transition-colors ${
+                joyKnob.dir === 'R' ? 'text-[#fbbf24]' : 'text-zinc-600'
+              }`}
+            />
+
+            {/* Responsive Thumbstick Knob */}
+            <div
+              style={{
+                transform: `translate3d(${joyKnob.x}px, ${joyKnob.y}px, 0)`,
+              }}
+              className="w-16 h-16 rounded-full bg-gradient-to-br from-[#a855f7] to-[#7c3aed] border-2 border-white/35 shadow-[0_0_24px_rgba(168,85,247,0.65)] pointer-events-none transition-transform duration-75"
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => sendDirection('R')}
-            aria-label="Derecha"
-            className="w-12 h-11 rounded-xl bg-white/[0.07] active:bg-[#a855f7]/40 border border-white/10 flex items-center justify-center"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
+          <span className="mt-1.5 text-[10px] font-mono text-zinc-500">
+            Mueve la palanca sin soltar
+          </span>
         </div>
 
         <div className="hidden sm:block text-center text-[10px] font-mono text-zinc-500">
-          Usa flechas o WASD · En móvil desliza el dedo o usa las flechas
+          Flechas o WASD · En móvil desliza o usa las flechas
         </div>
       </div>
     </div>

@@ -110,6 +110,12 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return NextResponse.json(
+      { error: 'Verifica tu correo electrónico para poder subir música en vivo.' },
+      { status: 403 }
+    );
+  }
 
   if (!isR2Configured()) {
     return NextResponse.json({ error: 'Almacenamiento de audio no configurado.' }, { status: 503 });
@@ -414,6 +420,12 @@ export async function DELETE(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return NextResponse.json(
+      { error: 'Verifica tu correo electrónico para poder subir música en vivo.' },
+      { status: 403 }
+    );
+  }
 
   const roomId = req.nextUrl.searchParams.get('roomId') || '';
   const expMs = parseExpMs(req.nextUrl.searchParams.get('expMs'));

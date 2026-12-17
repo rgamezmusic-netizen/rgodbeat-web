@@ -80,6 +80,14 @@ export default async function AccountPage() {
   const customerEmail = customer?.email || user.email || "";
   const existingStemTickets = customerEmail ? await listStemRequestsForCustomer(customerEmail) : [];
 
+  // Fetch unified La Plaza & RG Snake trophies/stats (1 lightweight query)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: roomStats } = await (supabase as any)
+    .from("rg_room_user_stats")
+    .select("rooms_created,rooms_joined,stickers_sent,snake_wins,snake_points")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
   const displayName = customer?.name || user.user_metadata?.full_name || user.email?.split("@")[0] || "Artista";
   const hasPurchases = purchases.length > 0;
 
@@ -151,6 +159,37 @@ export default async function AccountPage() {
           <span className={`text-xs sm:text-sm font-mono font-bold ${hasPurchases ? "text-emerald-400" : "text-amber-400"}`}>
             {hasPurchases ? "ACTIVO (30 DÍAS)" : "INCLUIDO AL COMPRAR UN BEAT"}
           </span>
+        </div>
+
+        {/* La Plaza & Minigames Trophies Strip (Unified Account Stats) */}
+        <div className="p-5 rounded-2xl bg-[#0e0e14] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#c084fc] font-bold">
+                LA PLAZA · TROFEOS
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono text-zinc-400">
+              <span>
+                🏆 <strong className="text-[#fbbf24]">{Number(roomStats?.snake_wins ?? 0)}</strong> ganadas
+              </span>
+              <span>
+                🐍 <strong className="text-white">{Number(roomStats?.snake_points ?? 0)}</strong> pts
+              </span>
+              <span>
+                <strong className="text-white">{Number(roomStats?.rooms_created ?? 0)}</strong> salas creadas
+              </span>
+              <span>
+                <strong className="text-white">{Number(roomStats?.stickers_sent ?? 0)}</strong> stickers
+              </span>
+            </div>
+          </div>
+          <Link
+            href="/rooms"
+            className="px-4 py-2 rounded-full bg-[#a855f7]/20 hover:bg-[#a855f7]/35 border border-[#a855f7]/45 text-xs font-mono font-bold text-[#e9d5ff] transition-colors shrink-0 text-center"
+          >
+            IR A LA PLAZA →
+          </Link>
         </div>
 
         <GiftStatusList />

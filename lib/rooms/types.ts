@@ -78,6 +78,8 @@ export interface RgRoomUserStats {
   rooms_joined: number;
   messages_sent: number;
   stickers_sent: number;
+  snake_wins?: number;
+  snake_points?: number;
 }
 
 export function getRoomUserBadge(stats: RgRoomUserStats): string {

@@ -43,12 +43,14 @@ interface UserRoomStatsRow {
   rooms_joined: number;
   messages_sent: number;
   stickers_sent: number;
+  snake_wins: number;
+  snake_points: number;
 }
 
 async function fetchUserStats(db: UntypedClient, userId: string): Promise<UserRoomStatsRow> {
   const { data } = await db
     .from('rg_room_user_stats')
-    .select('rooms_created,rooms_joined,messages_sent,stickers_sent')
+    .select('rooms_created,rooms_joined,messages_sent,stickers_sent,snake_wins,snake_points')
     .eq('user_id', userId)
     .maybeSingle();
   const row = data as Partial<UserRoomStatsRow> | null;
@@ -57,6 +59,8 @@ async function fetchUserStats(db: UntypedClient, userId: string): Promise<UserRo
     rooms_joined: Number(row?.rooms_joined ?? 0),
     messages_sent: Number(row?.messages_sent ?? 0),
     stickers_sent: Number(row?.stickers_sent ?? 0),
+    snake_wins: Number(row?.snake_wins ?? 0),
+    snake_points: Number(row?.snake_points ?? 0),
   };
 }
 
@@ -193,7 +197,7 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  let body: { roomSize?: number; guestName?: string; mode?: 'create' | 'random' | 'direct'; roomId?: string };
+  let body: { roomSize?: number; guestName?: string; guestAvatar?: string; mode?: 'create' | 'random' | 'direct'; roomId?: string };
   try {
     body = await req.json();
   } catch {
@@ -229,9 +233,10 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    const guest = await createOrUpdateGuestSession(moderatedName.body.slice(0, 32));
+    const guest = await createOrUpdateGuestSession(moderatedName.body.slice(0, 32), body.guestAvatar);
     actorId = guest.guestId;
     artistName = guest.artistName;
+    avatarUrl = guest.avatarUrl || null;
     guestCookieValue = encodeGuestCookie(guest);
   }
 

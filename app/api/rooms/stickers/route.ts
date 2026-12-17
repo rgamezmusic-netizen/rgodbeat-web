@@ -50,6 +50,12 @@ export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return NextResponse.json(
+      { error: 'Verifica tu correo electrónico para poder subir o enviar stickers.' },
+      { status: 403 }
+    );
+  }
 
   const identity = await resolveRoomIdentity(user);
   const limit = identity.isVip ? VIP_SAVED_STICKER_LIMIT : FREE_SAVED_STICKER_LIMIT;
@@ -85,6 +91,12 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return NextResponse.json(
+      { error: 'Verifica tu correo electrónico para poder subir o enviar stickers.' },
+      { status: 403 }
+    );
+  }
 
   if (!checkRoomRateLimit(`sticker:${user.id}`, 12, 60_000)) {
     return NextResponse.json(
@@ -347,6 +359,12 @@ export async function DELETE(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return NextResponse.json(
+      { error: 'Verifica tu correo electrónico para poder subir o enviar stickers.' },
+      { status: 403 }
+    );
+  }
 
   const id = req.nextUrl.searchParams.get('id') || '';
   if (!UUID_RE.test(id)) {

@@ -60,7 +60,8 @@ export async function resolveRoomIdentity(
     .slice(0, 80);
 
   const rawAvatar =
-    (typeof meta.avatar_url === 'string' && meta.avatar_url.startsWith('http')
+    (typeof meta.avatar_url === 'string' &&
+    (meta.avatar_url.startsWith('http') || meta.avatar_url.startsWith('badge:'))
       ? meta.avatar_url
       : null) ||
     (typeof meta.picture === 'string' && meta.picture.startsWith('http')
