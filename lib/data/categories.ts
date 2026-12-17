@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface CategoryItem {
   id: string;
@@ -8,11 +8,11 @@ export interface CategoryItem {
 }
 
 /**
- * Fetch all categories from Supabase
+ * Fetch all categories from Supabase (stateless public read, safe inside unstable_cache)
  */
 export async function getCategories(): Promise<CategoryItem[]> {
   try {
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("categories")
       .select("id, name, slug, description")

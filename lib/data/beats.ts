@@ -139,7 +139,7 @@ function mapBeatRowToBeat(row: BeatQueryRow): Beat {
  */
 export async function getPublishedBeats(): Promise<Beat[]> {
   try {
-    const supabase = await createClient();
+    const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("beats")
       .select(`
