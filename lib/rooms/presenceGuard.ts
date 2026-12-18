@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { deleteFromR2, R2_PUBLIC_BUCKET_NAME } from '@/lib/storage/r2';
 
 // Members who stop sending heartbeats (closed browser/phone away) are evicted after 10 minutes.
 // Active users send a lightweight heartbeat every 45s while the room tab is open.
@@ -85,10 +86,33 @@ export async function pruneStaleRoomMembers(force = false): Promise<number> {
       })
       .eq('id', roomId);
 
-    // Wipe ephemeral chat messages immediately when a room empties out
+    // Wipe ephemeral chat messages & temporary room stickers immediately when a room empties out
     if (activeCount === 0) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: tempStickers } = await (admin as any)
+        .from('rg_room_stickers')
+        .select('storage_provider,storage_key')
+        .eq('room_id', roomId);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (admin as any).from('rg_room_messages').delete().eq('room_id', roomId);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (admin as any).from('rg_room_stickers').delete().eq('room_id', roomId);
+
+      if (Array.isArray(tempStickers) && tempStickers.length > 0) {
+        const supabaseKeys: string[] = [];
+        for (const st of tempStickers as Array<{ storage_provider?: string; storage_key?: string }>) {
+          if (!st?.storage_key) continue;
+          if (st.storage_provider === 'r2_public') {
+            await deleteFromR2(st.storage_key, R2_PUBLIC_BUCKET_NAME);
+          } else {
+            supabaseKeys.push(st.storage_key);
+          }
+        }
+        if (supabaseKeys.length > 0) {
+          await admin.storage.from('rgodbeat-public').remove(supabaseKeys);
+        }
+      }
     }
   }
 
