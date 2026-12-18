@@ -15,10 +15,13 @@ import {
   Lock,
   LockOpen,
   LogOut,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
   Minus,
+  Monitor,
+  MonitorOff,
   Music2,
   Pause,
   Pencil,
@@ -58,6 +61,7 @@ import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/
 import { compressTrackIfNeeded } from '@/lib/rooms/audioCompressor';
 import { extractYouTubeVideoId } from '@/lib/rooms/moderation';
 import { useRoomVoice } from '@/lib/rooms/useRoomVoice';
+import { useRoomScreenShare } from '@/lib/rooms/useRoomScreenShare';
 
 interface RgRoomLiveSample {
   id: string;
@@ -214,14 +218,58 @@ export function RgRoomsClient({
   const [sampleUploadStatus, setSampleUploadStatus] = useState<string | null>(null);
   const [sampleUploadProgress, setSampleUploadProgress] = useState<number>(0);
   const [playingYoutubeMsgId, setPlayingYoutubeMsgId] = useState<string | null>(null);
+  const [roomYoutube, setRoomYoutube] = useState<{
+    videoId: string;
+    sharedBy: string;
+    approvedBy: string;
+  } | null>(null);
+  const [roomYoutubeMinimized, setRoomYoutubeMinimized] = useState(false);
+  const [delegatedHostId, setDelegatedHostId] = useState<string | null>(null);
+  const [showHostTransfer, setShowHostTransfer] = useState(false);
+  const [screenMinimized, setScreenMinimized] = useState(false);
+  const [screenMuted, setScreenMuted] = useState(false);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const hostUserIdRef = useRef<string>('');
+
+  const hostUserId =
+    delegatedHostId && members.some((m) => m.user_id === delegatedHostId)
+      ? delegatedHostId
+      : room?.created_by && members.some((m) => m.user_id === room.created_by)
+      ? room.created_by
+      : members[0]?.user_id || '';
+  const isRoomHost = Boolean(actorId && hostUserId && actorId === hostUserId);
+
+  useEffect(() => {
+    hostUserIdRef.current = hostUserId;
+  }, [hostUserId]);
 
   const voice = useRoomVoice({
     roomId: room?.id ?? null,
     actorId,
     artistName: artistName || 'Artista',
   });
+
+  const screenShare = useRoomScreenShare({
+    roomId: room?.id ?? null,
+    actorId,
+    artistName: artistName || 'Artista',
+    isHost: isRoomHost,
+  });
+
+  // Bind active local or remote screen-share MediaStream to the <video> stage
+  useEffect(() => {
+    const videoEl = screenVideoRef.current;
+    if (!videoEl) return;
+    const stream = screenShare.isSharing ? screenShare.localStream : screenShare.remoteStream;
+    if (videoEl.srcObject !== stream) {
+      videoEl.srcObject = stream;
+    }
+    if (stream) {
+      void videoEl.play().catch(() => {});
+    }
+  }, [screenShare.isSharing, screenShare.localStream, screenShare.remoteStream, screenMinimized]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -403,6 +451,7 @@ export function RgRoomsClient({
           }
           setBeatPlaying(false);
           setPlayingYoutubeMsgId(null);
+          setRoomYoutube(null);
           audio
             .play()
             .then(() => {
@@ -648,6 +697,7 @@ export function RgRoomsClient({
           setSamplePlaying(false);
           setSampleNeedsUnlock(false);
           setPlayingYoutubeMsgId(null);
+          setRoomYoutube(null);
           audio
             .play()
             .then(() => setBeatPlaying(true))
@@ -723,6 +773,63 @@ export function RgRoomsClient({
     setSampleNeedsUnlock(false);
     setPlayingYoutubeMsgId(msgId);
   }, []);
+
+  const handleHostApproveYouTube = useCallback(
+    (videoId: string, sharedBy: string) => {
+      if (!isRoomHost) return;
+      applyBeatPlayback(null, false);
+      applySamplePlayback(null, false);
+      setPlayingYoutubeMsgId(null);
+      const next = {
+        videoId,
+        sharedBy,
+        approvedBy: artistName || 'Host',
+      };
+      setRoomYoutube(next);
+      setRoomYoutubeMinimized(false);
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'yt_sync',
+        payload: {
+          hostId: actorId,
+          videoId,
+          sharedBy,
+          approvedBy: next.approvedBy,
+        },
+      });
+    },
+    [isRoomHost, applyBeatPlayback, applySamplePlayback, artistName, actorId]
+  );
+
+  const handleHostStopYouTube = useCallback(() => {
+    if (!isRoomHost) return;
+    setRoomYoutube(null);
+    setRoomYoutubeMinimized(false);
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'yt_sync',
+      payload: { hostId: actorId, videoId: null },
+    });
+  }, [isRoomHost, actorId]);
+
+  const handleTransferHost = useCallback(
+    (targetMember: RgRoomMember) => {
+      if (!isRoomHost || targetMember.user_id === actorId) return;
+      screenShare.stopSharing();
+      setDelegatedHostId(targetMember.user_id);
+      setShowHostTransfer(false);
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'host_transferred',
+        payload: {
+          fromHostId: actorId,
+          toHostId: targetMember.user_id,
+          toArtistName: targetMember.artist_name,
+        },
+      });
+    },
+    [isRoomHost, actorId, screenShare]
+  );
 
   const handleDraftChange = useCallback(
     (val: string) => {
@@ -924,6 +1031,36 @@ export function RgRoomsClient({
         if (p?.sample) applyBeatPlayback(null, false);
         applySamplePlayback(p?.sample ?? null, Boolean(p?.isPlaying));
       })
+      .on('broadcast', { event: 'yt_sync' }, ({ payload }) => {
+        const p = payload as {
+          hostId?: string;
+          videoId?: string | null;
+          sharedBy?: string;
+          approvedBy?: string;
+        };
+        // Anti-troll guard: ONLY accept yt_sync from the active Room Host
+        if (!p?.hostId || p.hostId !== hostUserIdRef.current || p.hostId === actorId) return;
+        if (p.videoId) {
+          applyBeatPlayback(null, false);
+          applySamplePlayback(null, false);
+          setPlayingYoutubeMsgId(null);
+          setRoomYoutube({
+            videoId: p.videoId,
+            sharedBy: p.sharedBy || '',
+            approvedBy: p.approvedBy || 'Host',
+          });
+          setRoomYoutubeMinimized(false);
+        } else {
+          setRoomYoutube(null);
+        }
+      })
+      .on('broadcast', { event: 'host_transferred' }, ({ payload }) => {
+        const p = payload as { fromHostId?: string; toHostId?: string };
+        if (!p?.fromHostId || !p?.toHostId) return;
+        if (p.fromHostId !== hostUserIdRef.current) return;
+        setDelegatedHostId(p.toHostId);
+        setShowHostTransfer(false);
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           void channel.send({
@@ -1042,7 +1179,11 @@ export function RgRoomsClient({
       applyBeatPlayback(null, false);
       applySamplePlayback(null, false);
       voice.stopLocalMic();
+      screenShare.stopSharing();
+      setDelegatedHostId(null);
+      setShowHostTransfer(false);
       setPlayingYoutubeMsgId(null);
+      setRoomYoutube(null);
       setShowBeatPicker(false);
       setIsEditingName(false);
       setRoom(null);
@@ -1818,6 +1959,19 @@ export function RgRoomsClient({
               {room.has_passcode && (
                 <Lock className="w-3 h-3 text-[#fbbf24] shrink-0" aria-label="Sala privada" />
               )}
+              {isRoomHost && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (members.length > 1) setShowHostTransfer((v) => !v);
+                  }}
+                  title={members.length > 1 ? 'Anfitrión · Clic para delegar' : 'Eres el anfitrión'}
+                  className="p-0.5 rounded-full text-[#fbbf24] hover:bg-[#fbbf24]/15 transition-colors cursor-pointer shrink-0"
+                  aria-label="Anfitrión"
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                </button>
+              )}
               <span className="text-xs font-mono font-extrabold tracking-wider text-white truncate">
                 {displayRoomTitle}
               </span>
@@ -1845,20 +1999,30 @@ export function RgRoomsClient({
             </div>
           )}
 
-          {/* Compact Overlapping Avatar Stack (with Twitch-style badges) */}
+          {/* Compact Overlapping Avatar Stack (with Twitch-style badges; Host can click to delegate) */}
           <div className="hidden xs:flex sm:flex items-center -space-x-1.5 overflow-hidden pl-1">
             {members.slice(0, 6).map((m) => {
-              const isHost = room.created_by === m.user_id;
+              const isHost = hostUserId === m.user_id;
               const badge = resolveAvatarBadge(m.avatar_url);
+              const canDelegateTo = isRoomHost && m.user_id !== actorId;
               return (
                 <div
                   key={m.id}
-                  title={isHost ? `${m.artist_name} · Host` : m.artist_name}
+                  onClick={canDelegateTo ? () => setShowHostTransfer((v) => !v) : undefined}
+                  title={
+                    isHost
+                      ? `${m.artist_name} · 👑 Anfitrión`
+                      : canDelegateTo
+                      ? `${m.artist_name} · Clic para pasar anfitrión`
+                      : m.artist_name
+                  }
                   className={`w-7 h-7 rounded-full ring-2 overflow-hidden flex items-center justify-center shrink-0 ${
                     badge
                       ? `bg-gradient-to-br ${badge.bg} text-sm`
                       : 'bg-[#a855f7]/35 text-[10px] font-bold text-white'
-                  } ${isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'}`}
+                  } ${isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'} ${
+                    canDelegateTo ? 'cursor-pointer hover:ring-[#c084fc]' : ''
+                  }`}
                 >
                   {badge ? (
                     <span>{badge.emoji}</span>
@@ -1888,6 +2052,32 @@ export function RgRoomsClient({
             <Clock className="w-3 h-3" />
             {formatRemaining48h(room.expires_at)}
           </span>
+
+          {isRoomHost && screenShare.canShareScreen && (
+            <button
+              type="button"
+              onClick={() => {
+                if (screenShare.isSharing) {
+                  screenShare.stopSharing();
+                } else {
+                  void screenShare.startSharing();
+                }
+              }}
+              title={screenShare.isSharing ? 'Detener pantalla / DAW' : 'Compartir pantalla / DAW (estéreo)'}
+              aria-label={screenShare.isSharing ? 'Detener pantalla' : 'Compartir pantalla'}
+              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                screenShare.isSharing
+                  ? 'bg-[#a855f7] border-[#c084fc] text-white shadow-[0_0_16px_rgba(168,85,247,0.7)]'
+                  : 'bg-white/[0.04] hover:bg-[#a855f7]/25 border-white/[0.08] hover:border-[#a855f7]/50 text-zinc-300 hover:text-white'
+              }`}
+            >
+              {screenShare.isSharing ? (
+                <MonitorOff className="w-3.5 h-3.5" />
+              ) : (
+                <Monitor className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1985,6 +2175,134 @@ export function RgRoomsClient({
         </div>
       </div>
 
+      {/* Host Delegation Compact Bar (1-tap transfer 👑 to another member in the room) */}
+      {isRoomHost && showHostTransfer && members.length > 1 && (
+        <div className="shrink-0 mt-2 rounded-2xl bg-[#161221]/95 border border-[#fbbf24]/35 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#fbbf24]">
+              <Crown className="w-3 h-3" />
+              <span>Pasar a:</span>
+            </span>
+            {members
+              .filter((m) => m.user_id !== actorId)
+              .map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleTransferHost(m)}
+                  className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-[#fbbf24]/20 border border-white/10 hover:border-[#fbbf24]/60 text-[10px] font-mono text-white transition-colors cursor-pointer"
+                >
+                  {m.artist_name}
+                </button>
+              ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowHostTransfer(false)}
+            className="text-zinc-500 hover:text-white cursor-pointer"
+            aria-label="Cerrar"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Host Screen / DAW Stereo Share Stage (Discord-style, up to 6 viewers, $0 WebRTC) */}
+      {(screenShare.isSharing || screenShare.remoteStream || screenShare.screenError) && (
+        <div className="shrink-0 mt-2 rounded-2xl overflow-hidden bg-black/95 border border-[#a855f7]/45 shadow-xl">
+          <div className="px-3 py-1.5 bg-gradient-to-r from-[#231538] to-[#111018] flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0 text-[10px] font-mono">
+              <span className="w-2 h-2 rounded-full bg-[#c084fc] animate-pulse shrink-0" />
+              <span className="text-white font-bold shrink-0">
+                {screenShare.isSharing ? 'Tu Pantalla' : screenShare.sharerInfo?.artistName || 'Pantalla'}
+              </span>
+              <span className="text-[#fbbf24] shrink-0">HD</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {screenShare.isSharing && screenShare.audioInputs.length > 0 && (
+                <select
+                  value={screenShare.attachedDawDeviceId}
+                  onChange={(e) => void screenShare.attachDawAudioDevice(e.target.value)}
+                  aria-label="Audio DAW estéreo"
+                  className="max-w-[130px] rounded-full bg-black/70 border border-white/15 px-2 py-0.5 text-[10px] font-mono text-zinc-200 focus:outline-none cursor-pointer"
+                >
+                  <option value="">🎛️ Audio DAW...</option>
+                  {screenShare.audioInputs.map((d) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {!screenShare.isSharing && screenShare.remoteStream && (
+                <button
+                  type="button"
+                  onClick={() => setScreenMuted((m) => !m)}
+                  className="p-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-zinc-200 cursor-pointer"
+                  aria-label={screenMuted ? 'Activar sonido' : 'Silenciar'}
+                >
+                  {screenMuted ? <VolumeX className="w-3 h-3 text-red-300" /> : <Volume2 className="w-3 h-3 text-emerald-300" />}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const el = screenVideoRef.current;
+                  if (el && typeof el.requestFullscreen === 'function') {
+                    void el.requestFullscreen().catch(() => {});
+                  }
+                }}
+                className="p-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-zinc-200 cursor-pointer"
+                title="Pantalla completa"
+                aria-label="Pantalla completa"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreenMinimized((v) => !v)}
+                className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10px] font-mono text-zinc-300 cursor-pointer"
+              >
+                {screenMinimized ? 'Ver' : 'Ocultar'}
+              </button>
+
+              {screenShare.isSharing && (
+                <button
+                  type="button"
+                  onClick={screenShare.stopSharing}
+                  aria-label="Detener pantalla"
+                  className="p-1 rounded-full bg-red-500/25 hover:bg-red-500/45 text-red-200 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {screenShare.screenError && (
+            <p className="px-3 py-1.5 text-[10px] font-mono text-amber-300 bg-amber-950/30">
+              {screenShare.screenError}
+            </p>
+          )}
+
+          {!screenMinimized && (screenShare.isSharing || screenShare.remoteStream) && (
+            <div className="w-full aspect-video max-h-[220px] sm:max-h-[260px] bg-black flex items-center justify-center">
+              <video
+                ref={screenVideoRef}
+                autoPlay
+                playsInline
+                muted={screenShare.isSharing || screenMuted}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Live WebRTC Voice Strip (appears when 1+ people have open mic; max 6) */}
       {(voice.activeSpeakers.length > 0 || voice.voiceError) && (
         <div className="shrink-0 mt-2 rounded-2xl bg-emerald-950/35 border border-emerald-400/30 px-3 py-1.5 flex items-center justify-between gap-2">
@@ -2030,6 +2348,52 @@ export function RgRoomsClient({
               {voice.deafened ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Host-Approved Synced YouTube Room Stage */}
+      {roomYoutube && (
+        <div className="shrink-0 mt-2 rounded-2xl overflow-hidden bg-black/90 border border-red-500/35 shadow-lg">
+          <div className="px-3 py-1.5 bg-gradient-to-r from-red-950/60 to-[#14111c] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0 text-[10px] font-mono">
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+              <span className="text-white font-bold shrink-0">YouTube</span>
+              <span className="text-[#fbbf24] truncate">
+                👑 {roomYoutube.approvedBy}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setRoomYoutubeMinimized((v) => !v)}
+                className="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10px] font-mono text-zinc-300 cursor-pointer"
+              >
+                {roomYoutubeMinimized ? 'Ver' : 'Ocultar'}
+              </button>
+              {isRoomHost && (
+                <button
+                  type="button"
+                  onClick={handleHostStopYouTube}
+                  aria-label="Quitar YouTube de la sala"
+                  className="p-1 rounded-full bg-red-500/20 hover:bg-red-500/40 text-red-300 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+          {!roomYoutubeMinimized && (
+            <div className="w-full max-w-md mx-auto aspect-video max-h-[190px] sm:max-h-[210px]">
+              <iframe
+                key={roomYoutube.videoId}
+                src={`https://www.youtube.com/embed/${roomYoutube.videoId}?autoplay=1&rel=0`}
+                title="YouTube en sala"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0 block"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -2406,8 +2770,18 @@ export function RgRoomsClient({
                                 </span>
                               </div>
                               <span className="absolute bottom-2 left-2.5 px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-mono font-bold text-white">
-                                YouTube · Reproducir
+                                YouTube
                               </span>
+                            </button>
+                          )}
+                          {isRoomHost && (
+                            <button
+                              type="button"
+                              onClick={() => handleHostApproveYouTube(ytId, msg.artist_name)}
+                              className="w-full py-1.5 bg-[#fbbf24]/15 hover:bg-[#fbbf24]/25 border-t border-[#fbbf24]/30 text-[10px] font-mono font-extrabold text-[#fbbf24] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Crown className="w-3 h-3" />
+                              <span>Poner en sala</span>
                             </button>
                           )}
                         </div>
