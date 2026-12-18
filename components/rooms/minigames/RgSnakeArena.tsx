@@ -347,6 +347,7 @@ export function RgSnakeArena({
   const [pool, setPool] = useState<MatchPool>('room');
   const [readyPlayers, setReadyPlayers] = useState<PresencePlayer[]>([]);
   const [isReady, setIsReady] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [inviteSent, setInviteSent] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
   const [snapshot, setSnapshot] = useState<ArenaSnapshot>({
@@ -636,9 +637,18 @@ export function RgSnakeArena({
           targetAngleMapRef.current.set(p.userId, p.angle);
         }
       })
+      .on('broadcast', { event: 'snake_countdown' }, ({ payload }) => {
+        const p = payload as { count?: number | null } | null;
+        setCountdown(typeof p?.count === 'number' ? p.count : null);
+      })
       .on('broadcast', { event: 'snake_state' }, ({ payload }) => {
         const incoming = payload as ArenaSnapshot | null;
         if (incoming?.phase) {
+          if (incoming.phase === 'playing') {
+            setCountdown(null);
+            isReadyRef.current = false;
+            setIsReady(false);
+          }
           commitSnapshot(incoming);
         }
       })
@@ -1036,7 +1046,7 @@ export function RgSnakeArena({
     [sortedPlayers, artistName, myId, broadcastSnapshot, stopLoop]
   );
 
-  // Auto-start as soon as 2+ players are in the lobby and everyone tapped "Listo ✓"
+  // Synced 3, 2, 1 countdown when 2+ players are in the lobby and everyone tapped "Listo ✓"
   const allReadyToStart =
     snapshot.phase === 'lobby' &&
     isHost &&
@@ -1045,12 +1055,33 @@ export function RgSnakeArena({
 
   useEffect(() => {
     if (!allReadyToStart) return;
-    const timer = setTimeout(() => {
+
+    const sendCount = (count: number | null) => {
+      setCountdown(count);
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'snake_countdown',
+        payload: { count },
+      });
+    };
+
+    const t0 = setTimeout(() => sendCount(3), 0);
+    const t1 = setTimeout(() => sendCount(2), 1000);
+    const t2 = setTimeout(() => sendCount(1), 2000);
+    const tGo = setTimeout(() => {
+      sendCount(null);
       isReadyRef.current = false;
       setIsReady(false);
       startMatch(false);
-    }, 650);
-    return () => clearTimeout(timer);
+    }, 3000);
+
+    return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(tGo);
+      sendCount(null);
+    };
   }, [allReadyToStart, startMatch]);
 
   // Desktop 8-way Keyboard controls (Arrows + WASD, supports smooth diagonals)
@@ -1623,77 +1654,104 @@ export function RgSnakeArena({
             </div>
           )}
 
-          {/* Minimalist Ready-Up Lobby Overlay */}
+          {/* Minimalist Ready-Up Lobby Overlay + Synced 3, 2, 1 Countdown */}
           {snapshot.phase === 'lobby' && (
-            <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleReady}
-                  className={`px-7 py-3 rounded-full text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer ${
-                    isReady
-                      ? 'bg-emerald-500 hover:bg-emerald-400 text-black shadow-[0_0_24px_rgba(16,185,129,0.45)]'
-                      : 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white shadow-[0_0_24px_rgba(168,85,247,0.45)]'
-                  }`}
-                >
-                  <Check className="w-4 h-4" />
-                  <span>{isReady ? 'Listo ✓' : 'Listo'}</span>
-                </button>
+            <div className="absolute inset-0 bg-black/75 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
+              {countdown !== null ? (
+                <div className="flex flex-col items-center justify-center gap-2">
+                  <div className="text-7xl sm:text-8xl font-black font-mono text-[#fbbf24] drop-shadow-[0_0_32px_rgba(251,191,36,0.75)] animate-pulse">
+                    {countdown}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Visual Ready Roster (shows clearly who is Ready and who isn't) */}
+                  <div className="w-full max-w-[230px] rounded-2xl bg-black/55 border border-white/[0.08] p-2 space-y-1">
+                    {sortedPlayers.map((p, idx) => (
+                      <div
+                        key={p.userId}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-mono ${
+                          p.ready
+                            ? 'bg-emerald-500/15 text-white'
+                            : 'bg-white/[0.03] text-zinc-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: SNAKE_COLORS[idx % SNAKE_COLORS.length] }}
+                          />
+                          <span className="truncate font-bold">{p.name}</span>
+                        </div>
+                        <span
+                          className={`text-[10px] shrink-0 font-bold ${
+                            p.ready ? 'text-emerald-400' : 'text-zinc-600'
+                          }`}
+                        >
+                          {p.ready ? '✓ Ready' : '···'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
 
-                {isHost && sortedPlayers.length >= 2 && (
+                  {/* Single Main Ready Toggle */}
                   <button
                     type="button"
-                    onClick={() => startMatch(false)}
-                    title="Iniciar ahora"
-                    aria-label="Iniciar ahora"
-                    className="w-11 h-11 rounded-full bg-white/[0.1] hover:bg-white/[0.2] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                    onClick={toggleReady}
+                    className={`px-8 py-3 rounded-full text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer ${
+                      isReady
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-black shadow-[0_0_24px_rgba(16,185,129,0.45)]'
+                        : 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white shadow-[0_0_24px_rgba(168,85,247,0.45)]'
+                    }`}
                   >
-                    <Play className="w-4 h-4 fill-current" />
+                    <Check className="w-4 h-4" />
+                    <span>{isReady ? 'Listo ✓' : 'Listo'}</span>
                   </button>
-                )}
-              </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                {pool === 'room' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onBroadcastInviteRef.current?.({
-                        active: true,
-                        hostId: myId,
-                        hostName: (artistName || 'Artista').slice(0, 14),
-                        playerCount: Math.max(1, sortedPlayers.length),
-                      });
-                      setInviteSent(true);
-                      setTimeout(() => setInviteSent(false), 2500);
-                    }}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Users className="w-3 h-3 text-[#c084fc]" />
-                    <span>{inviteSent ? 'Enviado ✓' : 'Invitar'}</span>
-                  </button>
-                )}
-                {pool === 'room' && (
-                  <button
-                    type="button"
-                    onClick={() => setPool('global')}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Globe className="w-3 h-3 text-[#fbbf24]" />
-                    <span>Plaza</span>
-                  </button>
-                )}
-                {isHost && sortedPlayers.length < 2 && (
-                  <button
-                    type="button"
-                    onClick={() => startMatch(true)}
-                    className="px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-zinc-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Play className="w-3 h-3" />
-                    <span>Bots</span>
-                  </button>
-                )}
-              </div>
+                  {/* Minimal 1-Word Utility Pills */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {pool === 'room' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onBroadcastInviteRef.current?.({
+                            active: true,
+                            hostId: myId,
+                            hostName: (artistName || 'Artista').slice(0, 14),
+                            playerCount: Math.max(1, sortedPlayers.length),
+                          });
+                          setInviteSent(true);
+                          setTimeout(() => setInviteSent(false), 2500);
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Users className="w-3 h-3 text-[#c084fc]" />
+                        <span>{inviteSent ? 'Enviado ✓' : 'Invitar'}</span>
+                      </button>
+                    )}
+                    {pool === 'room' && (
+                      <button
+                        type="button"
+                        onClick={() => setPool('global')}
+                        className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Globe className="w-3 h-3 text-[#fbbf24]" />
+                        <span>Plaza</span>
+                      </button>
+                    )}
+                    {isHost && sortedPlayers.length < 2 && (
+                      <button
+                        type="button"
+                        onClick={() => startMatch(true)}
+                        className="px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-zinc-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Play className="w-3 h-3" />
+                        <span>Bots</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 

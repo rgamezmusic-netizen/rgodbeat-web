@@ -2024,290 +2024,294 @@ export function RgRoomsClient({
         ))}
       </div>
 
-      {/* Ultra-Clean Minimal Top Bar (with Twitch-style Badge / Web Profile Icon at the Head of the Chat) */}
-      <div className="shrink-0 rounded-2xl bg-[#121018]/90 backdrop-blur-md border border-white/[0.08] px-3 py-2.5 flex items-center justify-between gap-2 shadow-lg">
-        <div className="flex items-center gap-2 min-w-0">
-          {/* Your Selectable Twitch-Style Badge or Profile Photo */}
-          {(() => {
-            const myBadge = resolveAvatarBadge(myAvatarUrl);
-            return (
-              <button
-                type="button"
-                onClick={() => setShowAvatarPicker(true)}
-                disabled={isUploadingAvatar}
-                title="Elegir icono o foto"
-                className={`relative w-9 h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 ring-2 cursor-pointer group ${
-                  myBadge
-                    ? `bg-gradient-to-br ${myBadge.bg} text-lg`
-                    : 'bg-[#a855f7]/35 text-xs font-bold text-white'
-                } ${isVip ? 'ring-[#fbbf24]' : 'ring-[#a855f7]/60'}`}
-              >
-                {myBadge ? (
-                  <span>{myBadge.emoji}</span>
-                ) : myAvatarUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
-                ) : (
-                  (artistName || 'A').charAt(0).toUpperCase()
-                )}
-                <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                  {isUploadingAvatar ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
-                  )}
-                </span>
-              </button>
-            );
-          })()}
-          {isEditingName ? (
-            <form onSubmit={(e) => void handleSaveRoomName(e)} className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={nameDraft}
-                maxLength={32}
-                autoFocus
-                onChange={(e) => setNameDraft(e.target.value)}
-                placeholder={`ROOM ${members.length} ON`}
-                className="w-32 sm:w-44 rounded-full bg-black/70 border border-[#a855f7] px-2.5 py-1 text-xs font-mono text-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={isSavingName}
-                className="p-1 rounded-full bg-[#a855f7] text-white cursor-pointer"
-                aria-label="Guardar nombre"
-              >
-                <Check className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsEditingName(false)}
-                className="p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer"
-                aria-label="Cancelar"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </form>
-          ) : (
-            <div className="flex items-center gap-1.5 min-w-0">
-              {room.has_passcode && (
-                <Lock className="w-3 h-3 text-[#fbbf24] shrink-0" aria-label="Sala privada" />
-              )}
-              {isRoomHost && (
-                <button
-                  type="button"
-                  onClick={() => setShowHostTransfer((v) => !v)}
-                  title="Panel de Anfitrión (capacidad, sacar o delegar)"
-                  className={`p-1 rounded-full transition-colors cursor-pointer shrink-0 ${
-                    showHostTransfer
-                      ? 'bg-[#fbbf24]/25 text-[#fbbf24]'
-                      : 'text-[#fbbf24] hover:bg-[#fbbf24]/15'
-                  }`}
-                  aria-label="Panel de Anfitrión"
-                >
-                  <Crown className="w-3.5 h-3.5" />
-                </button>
-              )}
-              <span className="text-xs font-mono font-extrabold tracking-wider text-white truncate">
-                {displayRoomTitle}
-              </span>
-              {typeof room.room_number === 'number' && (
-                <span className="text-[11px] font-mono font-bold text-[#c084fc] shrink-0">
-                  #{room.room_number}
-                </span>
-              )}
-              <span className="text-[11px] font-mono font-bold text-[#fbbf24] shrink-0">
-                {members.length}/{room.room_size}
-              </span>
-              {isVip && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNameDraft(room.custom_name || '');
-                    setIsEditingName(true);
-                  }}
-                  title="Renombrar sala (VIP)"
-                  className="p-1 rounded-full text-zinc-500 hover:text-[#fbbf24] transition-colors cursor-pointer shrink-0"
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Compact Overlapping Avatar Stack (with Twitch-style badges; Host can click to delegate) */}
-          <div className="hidden xs:flex sm:flex items-center -space-x-1.5 overflow-hidden pl-1">
-            {members.slice(0, 6).map((m) => {
-              const isHost = hostUserId === m.user_id;
-              const badge = resolveAvatarBadge(m.avatar_url);
-              const canDelegateTo = isRoomHost && m.user_id !== actorId;
+      {/* Clean 2-Row Mobile-First Top Bar: Row 1 = Room Identity & Exit, Row 2 = Audio / Beats / Stream */}
+      <div className="shrink-0 rounded-2xl bg-[#121018]/90 backdrop-blur-md border border-white/[0.08] px-3 py-2.5 space-y-2 shadow-lg">
+        {/* Row 1: Avatar + Room Name + Count + Share/Leave */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {/* Your Selectable Twitch-Style Badge or Profile Photo */}
+            {(() => {
+              const myBadge = resolveAvatarBadge(myAvatarUrl);
               return (
-                <div
-                  key={m.id}
-                  onClick={canDelegateTo ? () => setShowHostTransfer((v) => !v) : undefined}
-                  title={
-                    isHost
-                      ? `${m.artist_name} · 👑 Anfitrión`
-                      : canDelegateTo
-                      ? `${m.artist_name} · Clic para pasar anfitrión`
-                      : m.artist_name
-                  }
-                  className={`w-7 h-7 rounded-full ring-2 overflow-hidden flex items-center justify-center shrink-0 ${
-                    badge
-                      ? `bg-gradient-to-br ${badge.bg} text-sm`
-                      : 'bg-[#a855f7]/35 text-[10px] font-bold text-white'
-                  } ${isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'} ${
-                    canDelegateTo ? 'cursor-pointer hover:ring-[#c084fc]' : ''
-                  }`}
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarPicker(true)}
+                  disabled={isUploadingAvatar}
+                  title="Elegir icono o foto"
+                  className={`relative w-8 h-8 rounded-full overflow-hidden flex items-center justify-center shrink-0 ring-2 cursor-pointer group ${
+                    myBadge
+                      ? `bg-gradient-to-br ${myBadge.bg} text-base`
+                      : 'bg-[#a855f7]/35 text-xs font-bold text-white'
+                  } ${isVip ? 'ring-[#fbbf24]' : 'ring-[#a855f7]/60'}`}
                 >
-                  {badge ? (
-                    <span>{badge.emoji}</span>
-                  ) : m.avatar_url ? (
+                  {myBadge ? (
+                    <span>{myBadge.emoji}</span>
+                  ) : myAvatarUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={m.avatar_url}
-                      alt={m.artist_name}
-                      className="w-full h-full object-cover"
-                    />
+                    <img src={myAvatarUrl} alt={artistName} className="w-full h-full object-cover" />
                   ) : (
-                    m.artist_name.charAt(0).toUpperCase()
+                    (artistName || 'A').charAt(0).toUpperCase()
                   )}
-                </div>
+                  <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    {isUploadingAvatar ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
+                    )}
+                  </span>
+                </button>
               );
-            })}
-            {members.length > 6 && (
-              <span className="w-6 h-6 rounded-full ring-2 ring-[#121018] bg-zinc-800 text-[9px] font-mono text-zinc-300 flex items-center justify-center shrink-0">
-                +{members.length - 6}
-              </span>
+            })()}
+
+            {isEditingName ? (
+              <form onSubmit={(e) => void handleSaveRoomName(e)} className="flex items-center gap-1.5 min-w-0 flex-1">
+                <input
+                  type="text"
+                  value={nameDraft}
+                  maxLength={32}
+                  autoFocus
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder={`ROOM ${members.length} ON`}
+                  className="w-full max-w-[180px] rounded-full bg-black/70 border border-[#a855f7] px-2.5 py-1 text-xs font-mono text-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isSavingName}
+                  className="p-1 rounded-full bg-[#a855f7] text-white cursor-pointer shrink-0"
+                  aria-label="Guardar nombre"
+                >
+                  <Check className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingName(false)}
+                  className="p-1 rounded-full text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                  aria-label="Cancelar"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-1.5 min-w-0">
+                {room.has_passcode && (
+                  <Lock className="w-3 h-3 text-[#fbbf24] shrink-0" aria-label="Sala privada" />
+                )}
+                {isRoomHost && (
+                  <button
+                    type="button"
+                    onClick={() => setShowHostTransfer((v) => !v)}
+                    title="Panel de Anfitrión (capacidad, sacar o delegar)"
+                    className={`p-1 rounded-full transition-colors cursor-pointer shrink-0 ${
+                      showHostTransfer
+                        ? 'bg-[#fbbf24]/25 text-[#fbbf24]'
+                        : 'text-[#fbbf24] hover:bg-[#fbbf24]/15'
+                    }`}
+                    aria-label="Panel de Anfitrión"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <span className="text-xs sm:text-sm font-mono font-extrabold tracking-wide text-white truncate">
+                  {displayRoomTitle}
+                </span>
+                {typeof room.room_number === 'number' && (
+                  <span className="text-[11px] font-mono font-bold text-[#c084fc] shrink-0">
+                    #{room.room_number}
+                  </span>
+                )}
+                <span className="text-[11px] font-mono font-bold text-[#fbbf24] shrink-0">
+                  {members.length}/{room.room_size}
+                </span>
+                {isVip && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameDraft(room.custom_name || '');
+                      setIsEditingName(true);
+                    }}
+                    title="Renombrar sala (VIP)"
+                    className="p-1 rounded-full text-zinc-500 hover:text-[#fbbf24] transition-colors cursor-pointer shrink-0"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyInvite()}
+              title="Copiar enlace de invitación"
+              className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            >
+              {copiedInvite ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isLeaving}
+              onClick={() => void handleLeaveRoom()}
+              title="Salir de la sala"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-red-500/20 border border-white/[0.08] hover:border-red-500/40 text-zinc-300 hover:text-red-300 text-[11px] font-mono transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isLeaving ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <LogOut className="w-3 h-3" />
+              )}
+              <span className="hidden sm:inline">Salir</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-zinc-500 mr-1">
-            <Clock className="w-3 h-3" />
-            {formatRemaining48h(room.expires_at)}
-          </span>
-
-          {isRoomHost && screenShare.canShareScreen && (
+        {/* Row 2: Spacious Live Controls (Mic, Beats, Screen/DAW, OBS) + Member Avatars */}
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (screenShare.isSharing) {
-                  screenShare.stopSharing();
-                } else {
-                  void screenShare.startSharing();
-                }
-              }}
-              title={screenShare.isSharing ? 'Detener pantalla / DAW' : 'Compartir pantalla / DAW (estéreo)'}
-              aria-label={screenShare.isSharing ? 'Detener pantalla' : 'Compartir pantalla'}
-              className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
-                screenShare.isSharing
-                  ? 'bg-[#a855f7] border-[#c084fc] text-white shadow-[0_0_16px_rgba(168,85,247,0.7)]'
-                  : 'bg-white/[0.04] hover:bg-[#a855f7]/25 border-white/[0.08] hover:border-[#a855f7]/50 text-zinc-300 hover:text-white'
+              disabled={voice.isConnecting}
+              onClick={() => void voice.toggleMic()}
+              title={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
+              aria-label={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
+              className={`relative h-8 px-2.5 rounded-full border flex items-center gap-1.5 text-[11px] font-mono transition-all cursor-pointer ${
+                voice.micEnabled
+                  ? voice.isSpeaking
+                    ? 'bg-emerald-400 border-emerald-300 text-black font-bold shadow-[0_0_16px_rgba(52,211,153,0.75)]'
+                    : 'bg-emerald-500/90 border-emerald-400 text-black font-bold shadow-[0_0_10px_rgba(52,211,153,0.4)]'
+                  : 'bg-white/[0.04] hover:bg-emerald-500/20 border-white/[0.08] hover:border-emerald-400/50 text-zinc-300 hover:text-emerald-300'
               }`}
             >
-              {screenShare.isSharing ? (
-                <MonitorOff className="w-3.5 h-3.5" />
+              {voice.isConnecting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : voice.micEnabled ? (
+                <Mic className="w-3.5 h-3.5" />
               ) : (
-                <Monitor className="w-3.5 h-3.5" />
+                <MicOff className="w-3.5 h-3.5" />
+              )}
+              <span>Voz</span>
+              {voice.activeSpeakers.length > 0 && (
+                <span className="min-w-[15px] h-[15px] px-1 rounded-full bg-black/70 text-emerald-300 text-[9px] font-mono font-black flex items-center justify-center">
+                  {voice.activeSpeakers.length}
+                </span>
               )}
             </button>
-          )}
 
-          <button
-            type="button"
-            disabled={voice.isConnecting}
-            onClick={() => void voice.toggleMic()}
-            title={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
-            aria-label={voice.micEnabled ? 'Apagar micrófono' : 'Abrir micrófono en vivo'}
-            className={`relative w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
-              voice.micEnabled
-                ? voice.isSpeaking
-                  ? 'bg-emerald-400 border-emerald-300 text-black shadow-[0_0_18px_rgba(52,211,153,0.85)] scale-105'
-                  : 'bg-emerald-500/90 border-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.45)]'
-                : 'bg-white/[0.04] hover:bg-emerald-500/20 border-white/[0.08] hover:border-emerald-400/50 text-zinc-300 hover:text-emerald-300'
-            }`}
-          >
-            {voice.isConnecting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : voice.micEnabled ? (
-              <Mic className="w-3.5 h-3.5" />
-            ) : (
-              <MicOff className="w-3.5 h-3.5" />
-            )}
-            {voice.activeSpeakers.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-400 text-black text-[9px] font-mono font-black flex items-center justify-center">
-                {voice.activeSpeakers.length}
-              </span>
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowBeatPicker((v) => !v)}
+              title="Beats y Sample en vivo"
+              className={`h-8 px-2.5 rounded-full border flex items-center gap-1.5 text-[11px] font-mono transition-colors cursor-pointer ${
+                activeBeat || activeSample || showBeatPicker
+                  ? 'bg-[#a855f7]/25 border-[#a855f7] text-[#fbbf24] font-bold'
+                  : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300 hover:text-white'
+              }`}
+            >
+              {isUploadingSample ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Music2 className="w-3.5 h-3.5" />
+              )}
+              <span>Beats</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setShowBeatPicker((v) => !v)}
-            title="Beats y Sample en vivo"
-            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
-              activeBeat || activeSample || showBeatPicker
-                ? 'bg-[#a855f7]/25 border-[#a855f7] text-[#fbbf24]'
-                : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300 hover:text-white'
-            }`}
-          >
-            {isUploadingSample ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Music2 className="w-3.5 h-3.5" />
+            {isRoomHost && screenShare.canShareScreen && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (screenShare.isSharing) {
+                    screenShare.stopSharing();
+                  } else {
+                    void screenShare.startSharing();
+                  }
+                }}
+                title={screenShare.isSharing ? 'Detener pantalla / DAW' : 'Compartir pantalla / DAW (estéreo)'}
+                aria-label={screenShare.isSharing ? 'Detener pantalla' : 'Compartir pantalla'}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer ${
+                  screenShare.isSharing
+                    ? 'bg-[#a855f7] border-[#c084fc] text-white shadow-[0_0_16px_rgba(168,85,247,0.7)]'
+                    : 'bg-white/[0.04] hover:bg-[#a855f7]/25 border-white/[0.08] hover:border-[#a855f7]/50 text-zinc-300 hover:text-white'
+                }`}
+              >
+                {screenShare.isSharing ? (
+                  <MonitorOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Monitor className="w-3.5 h-3.5" />
+                )}
+              </button>
             )}
-          </button>
 
-          <button
-            type="button"
-            onClick={() => setShowSnakeGame(true)}
-            title="Minijuego RG Snake"
-            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-[#fbbf24] hover:text-white transition-colors cursor-pointer"
-          >
-            <Gamepad2 className="w-3.5 h-3.5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyObsLink()}
+              title="Copiar link para OBS (fondo transparente)"
+              className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            >
+              {copiedObs ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Tv className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyObsLink()}
-            title="Copiar link para OBS (fondo transparente)"
-            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-[#a855f7]/25 border border-white/[0.08] hover:border-[#a855f7]/50 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
-          >
-            {copiedObs ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Tv className="w-3.5 h-3.5" />
-            )}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center -space-x-1.5 overflow-hidden">
+              {members.slice(0, 5).map((m) => {
+                const isHost = hostUserId === m.user_id;
+                const badge = resolveAvatarBadge(m.avatar_url);
+                const canDelegateTo = isRoomHost && m.user_id !== actorId;
+                return (
+                  <div
+                    key={m.id}
+                    onClick={canDelegateTo ? () => setShowHostTransfer((v) => !v) : undefined}
+                    title={
+                      isHost
+                        ? `${m.artist_name} · 👑 Anfitrión`
+                        : canDelegateTo
+                        ? `${m.artist_name} · Clic para gestionar`
+                        : m.artist_name
+                    }
+                    className={`w-6 h-6 rounded-full ring-2 overflow-hidden flex items-center justify-center shrink-0 ${
+                      badge
+                        ? `bg-gradient-to-br ${badge.bg} text-xs`
+                        : 'bg-[#a855f7]/35 text-[9px] font-bold text-white'
+                    } ${isHost ? 'ring-[#fbbf24]' : 'ring-[#121018]'} ${
+                      canDelegateTo ? 'cursor-pointer hover:ring-[#c084fc]' : ''
+                    }`}
+                  >
+                    {badge ? (
+                      <span>{badge.emoji}</span>
+                    ) : m.avatar_url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={m.avatar_url}
+                        alt={m.artist_name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      m.artist_name.charAt(0).toUpperCase()
+                    )}
+                  </div>
+                );
+              })}
+              {members.length > 5 && (
+                <span className="w-6 h-6 rounded-full ring-2 ring-[#121018] bg-zinc-800 text-[9px] font-mono text-zinc-300 flex items-center justify-center shrink-0">
+                  +{members.length - 5}
+                </span>
+              )}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => void handleCopyInvite()}
-            title="Copiar enlace de invitación"
-            className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
-          >
-            {copiedInvite ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Share2 className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            disabled={isLeaving}
-            onClick={() => void handleLeaveRoom()}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-red-500/20 border border-white/[0.08] hover:border-red-500/40 text-zinc-300 hover:text-red-300 text-[11px] font-mono transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {isLeaving ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <LogOut className="w-3 h-3" />
-            )}
-            <span className="hidden sm:inline">Salir</span>
-          </button>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-zinc-500">
+              <Clock className="w-3 h-3" />
+              {formatRemaining48h(room.expires_at)}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -3179,20 +3183,38 @@ export function RgRoomsClient({
         </p>
       )}
 
-      {/* Sleek Floating Pill Composer */}
+      {/* Sleek Floating Pill Composer + Separate Games Pill */}
       <div className="shrink-0 space-y-1.5 pb-1">
-        <div className="flex items-center justify-center gap-1">
-          {REACTION_EMOJIS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => handleTriggerReaction(emoji)}
-              aria-label={`Reaccionar ${emoji}`}
-              className="w-7 h-7 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-sm transition-transform active:scale-125 cursor-pointer"
-            >
-              {emoji}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-1">
+            {REACTION_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => handleTriggerReaction(emoji)}
+                aria-label={`Reaccionar ${emoji}`}
+                className="w-7 h-7 rounded-full hover:bg-white/[0.08] flex items-center justify-center text-sm transition-transform active:scale-125 cursor-pointer"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowSnakeGame(true)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-mono font-bold transition-all cursor-pointer active:scale-95 ${
+              snakeInvite?.active
+                ? 'bg-[#a855f7]/25 border-[#fbbf24]/70 text-[#fbbf24] shadow-[0_0_16px_rgba(168,85,247,0.45)] animate-pulse'
+                : 'bg-white/[0.04] hover:bg-[#a855f7]/20 border-white/[0.1] hover:border-[#a855f7]/50 text-[#fbbf24]'
+            }`}
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            <span>Snake</span>
+            {snakeInvite?.active && (
+              <span className="text-[10px] text-white">{snakeInvite.playerCount}/6</span>
+            )}
+          </button>
         </div>
 
         <form
