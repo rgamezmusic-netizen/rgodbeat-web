@@ -12,6 +12,7 @@ import {
   Flag,
   Gamepad2,
   Loader2,
+  Lock,
   LogOut,
   MessageSquare,
   Mic,
@@ -156,6 +157,10 @@ export function RgRoomsClient({
   const [isGuest, setIsGuest] = useState<boolean>(initialIsGuest);
   const [signupPromptReason, setSignupPromptReason] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<RgRoomSize>(3);
+  const [usePasscode, setUsePasscode] = useState(false);
+  const [createPasscode, setCreatePasscode] = useState('');
+  const [lockedRoomPrompt, setLockedRoomPrompt] = useState<RgActiveRoomSummary | null>(null);
+  const [joinPasscodeDraft, setJoinPasscodeDraft] = useState('');
   const [isVip, setIsVip] = useState<boolean>(initialIsVip);
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(initialAvatarUrl);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -947,13 +952,26 @@ export function RgRoomsClient({
   ]);
 
   const handleJoinRoom = async (
-    opts?: { mode?: 'create' | 'random' | 'direct'; roomId?: string }
+    opts?: { mode?: 'create' | 'random' | 'direct'; roomId?: string; passcode?: string }
   ) => {
     if (isJoining) return;
     if (isGuest && guestNameInput.trim().length < 2) {
       setError('Escribe tu nombre o alias (mínimo 2 letras).');
       return;
     }
+    const mode = opts?.mode || 'create';
+    const effectivePasscode =
+      mode === 'create'
+        ? usePasscode
+          ? createPasscode.trim()
+          : undefined
+        : opts?.passcode?.trim() || undefined;
+
+    if (mode === 'create' && usePasscode && (!effectivePasscode || effectivePasscode.length < 4)) {
+      setError('Escribe una clave de al menos 4 caracteres.');
+      return;
+    }
+
     setIsJoining(true);
     setError(null);
     try {
@@ -961,9 +979,10 @@ export function RgRoomsClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mode: opts?.mode || 'create',
+          mode,
           roomId: opts?.roomId,
           roomSize: selectedSize,
+          passcode: effectivePasscode,
           guestName: isGuest ? guestNameInput.trim() : undefined,
           guestAvatar: isGuest && myAvatarUrl?.startsWith('badge:') ? myAvatarUrl : undefined,
         }),
@@ -980,6 +999,10 @@ export function RgRoomsClient({
       setRoom(data.room);
       setMembers(data.members || []);
       setMessages((data.messages || []).slice(-40));
+      setUsePasscode(false);
+      setCreatePasscode('');
+      setLockedRoomPrompt(null);
+      setJoinPasscodeDraft('');
       if (data.stats) setStats(data.stats);
       if (typeof data.entitlement?.isVip === 'boolean') {
         setIsVip(data.entitlement.isVip);
@@ -1391,6 +1414,41 @@ export function RgRoomsClient({
           </p>
         )}
 
+        {/* Optional Private Room Passcode Toggle (OFF by default) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setUsePasscode((v) => !v);
+                setCreatePasscode('');
+                setError(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-[11px] font-mono font-bold transition-all cursor-pointer ${
+                usePasscode
+                  ? 'bg-[#fbbf24]/15 border-[#fbbf24]/60 text-[#fbbf24]'
+                  : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Lock className="w-3 h-3" />
+              <span>{usePasscode ? 'Clave activada' : 'Clave (opcional)'}</span>
+            </button>
+          </div>
+          {usePasscode && (
+            <input
+              type="password"
+              value={createPasscode}
+              maxLength={24}
+              onChange={(e) => setCreatePasscode(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleJoinRoom({ mode: 'create' });
+              }}
+              placeholder="Clave privada (4–24 caracteres)..."
+              className="w-full rounded-full bg-white/[0.04] border border-[#fbbf24]/45 focus:border-[#fbbf24] px-5 py-2.5 text-xs text-white text-center placeholder:text-zinc-500 focus:outline-none transition-colors font-mono"
+            />
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -1451,7 +1509,15 @@ export function RgRoomsClient({
                     key={ch.id}
                     type="button"
                     disabled={isJoining || isFull}
-                    onClick={() => void handleJoinRoom({ mode: 'direct', roomId: ch.id })}
+                    onClick={() => {
+                      if (ch.has_passcode) {
+                        setError(null);
+                        setJoinPasscodeDraft('');
+                        setLockedRoomPrompt(ch);
+                        return;
+                      }
+                      void handleJoinRoom({ mode: 'direct', roomId: ch.id });
+                    }}
                     className={`px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition-all ${
                       isFull
                         ? 'bg-white/[0.02] border-white/[0.05] opacity-50 cursor-not-allowed'
@@ -1467,6 +1533,9 @@ export function RgRoomsClient({
                       <span className="text-xs font-mono font-bold text-white truncate">
                         {label}
                       </span>
+                      {ch.has_passcode && (
+                        <Lock className="w-3 h-3 text-[#fbbf24] shrink-0" aria-label="Sala con clave" />
+                      )}
                       <span className="text-[10px] font-mono text-[#c084fc] shrink-0">
                         #{ch.room_number}
                       </span>
@@ -1487,6 +1556,63 @@ export function RgRoomsClient({
             Reglas de Comunidad
           </Link>
         </p>
+
+        {lockedRoomPrompt && (
+          <div
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Clave de sala privada"
+            onClick={() => setLockedRoomPrompt(null)}
+          >
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleJoinRoom({
+                  mode: 'direct',
+                  roomId: lockedRoomPrompt.id,
+                  passcode: joinPasscodeDraft,
+                });
+              }}
+              className="w-full max-w-xs rounded-t-3xl sm:rounded-3xl bg-[#111015]/95 backdrop-blur-xl border border-[#fbbf24]/35 shadow-[0_24px_80px_rgba(0,0,0,0.85)] p-5 text-white space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono font-extrabold uppercase tracking-[0.16em] text-[#fbbf24]">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>{lockedRoomPrompt.custom_name || `Sala #${lockedRoomPrompt.room_number}`}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLockedRoomPrompt(null)}
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <input
+                type="password"
+                autoFocus
+                value={joinPasscodeDraft}
+                maxLength={24}
+                onChange={(e) => setJoinPasscodeDraft(e.target.value)}
+                placeholder="Clave de la sala..."
+                className="w-full rounded-full bg-white/[0.05] border border-white/15 focus:border-[#fbbf24] px-4 py-2.5 text-xs text-white text-center font-mono placeholder:text-zinc-500 focus:outline-none"
+              />
+              {error && (
+                <p className="text-[11px] font-mono text-red-300 text-center">{error}</p>
+              )}
+              <button
+                type="submit"
+                disabled={isJoining || joinPasscodeDraft.trim().length < 4}
+                className="w-full py-2.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white text-xs font-mono font-extrabold uppercase tracking-wider disabled:opacity-40 cursor-pointer"
+              >
+                {isJoining ? 'Entrando...' : 'Entrar'}
+              </button>
+            </form>
+          </div>
+        )}
 
         {showAvatarPicker && (
           <div

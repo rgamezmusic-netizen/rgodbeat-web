@@ -16,6 +16,7 @@ import {
   VIP_SAVED_STICKER_LIMIT,
 } from '@/lib/rooms/types';
 import { getLiveRoomsSummary, pruneStaleRoomMembers } from '@/lib/rooms/presenceGuard';
+import { hashRoomPasscode, verifyRoomPasscode } from '@/lib/rooms/passcode';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,10 +66,34 @@ async function fetchUserStats(db: UntypedClient, userId: string): Promise<UserRo
   };
 }
 
+function sanitizeRoomForClient<T extends Record<string, unknown> | null | undefined>(room: T) {
+  if (!room) return room;
+  const copy = { ...room };
+  const hasPasscode = Boolean(copy.passcode_hash);
+  delete copy.passcode_hash;
+  return { ...copy, has_passcode: hasPasscode };
+}
+
 async function fetchActiveRooms() {
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data } = await (admin as any)
+  const res = await (admin as any)
+    .from('rg_rooms')
+    .select('id,room_number,room_size,custom_name,current_count,status,passcode_hash')
+    .in('status', ['open', 'full'])
+    .gt('current_count', 0)
+    .gt('expires_at', new Date().toISOString())
+    .order('current_count', { ascending: false })
+    .order('last_activity_at', { ascending: false })
+    .limit(12);
+
+  if (!res.error && Array.isArray(res.data)) {
+    return res.data.map((r: Record<string, unknown>) => sanitizeRoomForClient(r));
+  }
+
+  // Graceful fallback if passcode_hash migration hasn't been run yet
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fallback = await (admin as any)
     .from('rg_rooms')
     .select('id,room_number,room_size,custom_name,current_count,status')
     .in('status', ['open', 'full'])
@@ -77,7 +102,7 @@ async function fetchActiveRooms() {
     .order('current_count', { ascending: false })
     .order('last_activity_at', { ascending: false })
     .limit(12);
-  return Array.isArray(data) ? data : [];
+  return Array.isArray(fallback.data) ? fallback.data : [];
 }
 
 /** GET /api/rooms/join — returns active room for registered user OR signed guest cookie + live channels list.
@@ -192,7 +217,7 @@ export async function GET(req: NextRequest) {
       isGuest: !user,
       actorId,
       artistName: identity?.artistName || guest?.artistName || '',
-      room: roomRes.data,
+      room: sanitizeRoomForClient(roomRes.data as Record<string, unknown>),
       members: Array.isArray(membersRes.data) ? membersRes.data : [],
       messages,
       activeRooms,
@@ -210,7 +235,14 @@ export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  let body: { roomSize?: number; guestName?: string; guestAvatar?: string; mode?: 'create' | 'random' | 'direct'; roomId?: string };
+  let body: {
+    roomSize?: number;
+    guestName?: string;
+    guestAvatar?: string;
+    mode?: 'create' | 'random' | 'direct';
+    roomId?: string;
+    passcode?: string;
+  };
   try {
     body = await req.json();
   } catch {
@@ -269,6 +301,28 @@ export async function POST(req: NextRequest) {
     const targetId = mode === 'direct' && typeof body.roomId === 'string' && body.roomId.length >= 32
       ? body.roomId
       : null;
+
+    // Verify optional room passcode when joining a locked room directly
+    if (mode === 'direct' && targetId) {
+      const admin = createAdminClient();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: lockRow } = await (admin as any)
+        .from('rg_rooms')
+        .select('passcode_hash')
+        .eq('id', targetId)
+        .maybeSingle();
+      const storedHash = (lockRow as { passcode_hash?: string | null } | null)?.passcode_hash;
+      if (storedHash) {
+        const provided = typeof body.passcode === 'string' ? body.passcode : '';
+        if (!provided || !verifyRoomPasscode(provided, storedHash)) {
+          return NextResponse.json(
+            { error: provided ? 'Clave incorrecta.' : 'Esta sala requiere clave.', requiresPasscode: true },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     const rpcArgs: Record<string, unknown> = {
       p_room_id: targetId,
       p_artist_name: artistName,
@@ -311,16 +365,67 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rpcArgs: Record<string, unknown> = {
-      p_room_size: rawSize,
-      p_artist_name: artistName,
-      p_artist_slug: artistSlug,
-      p_avatar_url: avatarUrl,
-    };
-    if (!user) rpcArgs.p_actor_id = actorId;
-    const res = await db.rpc('rg_rooms_join_matchmaking', rpcArgs);
-    data = res.data;
-    error = res.error;
+    const rawPasscode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+    if (rawPasscode.length > 0 && (rawPasscode.length < 4 || rawPasscode.length > 24)) {
+      return NextResponse.json(
+        { error: 'La clave debe tener entre 4 y 24 caracteres.' },
+        { status: 400 }
+      );
+    }
+
+    if (rawPasscode.length >= 4) {
+      // Create a dedicated password-protected private room (never merged with public matchmaking)
+      const admin = createAdminClient();
+      const hashed = hashRoomPasscode(rawPasscode);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: createdRoom, error: createErr } = await (admin as any)
+        .from('rg_rooms')
+        .insert({
+          room_size: rawSize,
+          status: 'open',
+          current_count: 0,
+          created_by: user ? user.id : null,
+          creator_name: artistName,
+          passcode_hash: hashed,
+          expires_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        })
+        .select('id')
+        .single();
+
+      if (createErr || !createdRoom?.id) {
+        const missingCol = /passcode_hash|column/i.test(createErr?.message || '');
+        return NextResponse.json(
+          {
+            error: missingCol
+              ? 'Ejecuta el SQL actualizado (20261215000000_rg_rooms_mvp.sql) en Supabase para activar salas con clave.'
+              : 'No se pudo crear la sala privada.',
+          },
+          { status: missingCol ? 503 : 500 }
+        );
+      }
+
+      const rpcArgs: Record<string, unknown> = {
+        p_room_id: createdRoom.id,
+        p_artist_name: artistName,
+        p_artist_slug: artistSlug,
+        p_avatar_url: avatarUrl,
+      };
+      if (!user) rpcArgs.p_actor_id = actorId;
+      const res = await db.rpc('rg_rooms_join_existing', rpcArgs);
+      data = res.data;
+      error = res.error;
+    } else {
+      const rpcArgs: Record<string, unknown> = {
+        p_room_size: rawSize,
+        p_artist_name: artistName,
+        p_artist_slug: artistSlug,
+        p_avatar_url: avatarUrl,
+      };
+      if (!user) rpcArgs.p_actor_id = actorId;
+      const res = await db.rpc('rg_rooms_join_matchmaking', rpcArgs);
+      data = res.data;
+      error = res.error;
+    }
   }
 
   if (error || !data) {
@@ -359,7 +464,7 @@ export async function POST(req: NextRequest) {
       actorId,
       artistName,
       reconnected: Boolean(payload.reconnected),
-      room: payload.room,
+      room: sanitizeRoomForClient(payload.room as Record<string, unknown>),
       members: payload.members || [],
       messages,
       stats,

@@ -54,6 +54,7 @@ export interface RgActiveRoomSummary {
   custom_name: string | null;
   current_count: number;
   status: RgRoomStatus;
+  has_passcode?: boolean;
 }
 
 export interface RgRoom {
@@ -61,6 +62,7 @@ export interface RgRoom {
   room_number?: number;
   room_size: RgRoomSize;
   custom_name?: string | null;
+  has_passcode?: boolean;
   status: RgRoomStatus;
   current_count: number;
   created_by?: string | null;

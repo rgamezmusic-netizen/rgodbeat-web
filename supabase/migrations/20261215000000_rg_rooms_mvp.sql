@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS public.rg_rooms (
   room_number integer NOT NULL DEFAULT nextval('public.rg_rooms_number_seq'),
   room_size smallint NOT NULL CHECK (room_size BETWEEN 2 AND 23),
   custom_name text CHECK (custom_name IS NULL OR char_length(custom_name) BETWEEN 1 AND 32),
+  passcode_hash text,
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'full', 'closed', 'expired')),
   current_count integer NOT NULL DEFAULT 0 CHECK (current_count >= 0 AND current_count <= room_size),
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.rg_rooms (
 -- Idempotent upgrade for existing rg_rooms tables
 ALTER TABLE public.rg_rooms ADD COLUMN IF NOT EXISTS room_number integer;
 ALTER TABLE public.rg_rooms ADD COLUMN IF NOT EXISTS custom_name text;
+ALTER TABLE public.rg_rooms ADD COLUMN IF NOT EXISTS passcode_hash text;
 ALTER TABLE public.rg_rooms ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
 ALTER TABLE public.rg_rooms ADD COLUMN IF NOT EXISTS creator_name text;
 ALTER TABLE public.rg_rooms DROP CONSTRAINT IF EXISTS rg_rooms_room_size_check;
@@ -382,12 +384,13 @@ BEGIN
     AND status IN ('open', 'full')
     AND expires_at <= now();
 
-  -- Find best available open room (fill active rooms with highest occupancy first, oldest tie-break)
+  -- Find best available open public room (never auto-match into password-locked rooms)
   SELECT *
   INTO v_room
   FROM public.rg_rooms
   WHERE room_size = p_room_size
     AND status = 'open'
+    AND passcode_hash IS NULL
     AND current_count < p_room_size
     AND expires_at > now()
   ORDER BY current_count DESC, created_at ASC
@@ -517,6 +520,7 @@ BEGIN
     INTO v_room
     FROM public.rg_rooms
     WHERE status = 'open'
+      AND passcode_hash IS NULL
       AND current_count > 0
       AND current_count < room_size
       AND expires_at > now()
