@@ -93,6 +93,15 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
   const [activeSpeakers, setActiveSpeakers] = useState<VoicePeerInfo[]>([]);
+  const [audioInputs, setAudioInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return window.localStorage.getItem('rg-rooms-mic-device') || '';
+    } catch {
+      return '';
+    }
+  });
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -637,13 +646,15 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
         void bus.ctx.resume().catch(() => {});
       }
 
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        ...(selectedDeviceId ? { deviceId: { ideal: selectedDeviceId } } : {}),
+      };
+
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
+        audio: audioConstraints,
         video: false,
       });
 
@@ -651,6 +662,20 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
       micEnabledRef.current = true;
       setMicEnabled(true);
       startLocalMeter(stream);
+
+      // Populate available microphones now that permission is granted
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const inputs = devices
+          .filter((d) => d.kind === 'audioinput' && d.deviceId)
+          .map((d, idx) => ({
+            deviceId: d.deviceId,
+            label: d.label || `Micrófono ${idx + 1}`,
+          }));
+        setAudioInputs(inputs);
+      } catch {
+        // ignore
+      }
 
       for (const peerId of Array.from(peersRef.current.keys())) {
         closePeer(peerId);
@@ -669,7 +694,55 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
     } finally {
       setIsConnecting(false);
     }
-  }, [activeSpeakers, actorId, artistName, closePeer, ensureMasterBus, startLocalMeter, stopLocalMic]);
+  }, [activeSpeakers, actorId, artistName, closePeer, ensureMasterBus, selectedDeviceId, startLocalMeter, stopLocalMic]);
+
+  const switchMicDevice = useCallback(
+    async (deviceId: string) => {
+      setSelectedDeviceId(deviceId);
+      try {
+        window.localStorage.setItem('rg-rooms-mic-device', deviceId);
+      } catch {
+        // ignore
+      }
+      if (!micEnabledRef.current) return;
+
+      setVoiceError(null);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(deviceId ? { deviceId: { ideal: deviceId } } : {}),
+          },
+          video: false,
+        });
+        const newTrack = stream.getAudioTracks()[0];
+        if (!newTrack) return;
+
+        // Hot-swap outgoing track on all active WebRTC peers without dropping audio
+        for (const pc of peersRef.current.values()) {
+          const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+          if (sender) {
+            await sender.replaceTrack(newTrack).catch(() => {});
+          } else {
+            pc.addTrack(newTrack, stream);
+          }
+        }
+
+        if (localStreamRef.current) {
+          for (const oldTrack of localStreamRef.current.getTracks()) {
+            oldTrack.stop();
+          }
+        }
+        localStreamRef.current = stream;
+        startLocalMeter(stream);
+      } catch {
+        setVoiceError('No se pudo cambiar a ese micrófono.');
+      }
+    },
+    [startLocalMeter]
+  );
 
   const unlockRemoteAudio = useCallback(() => {
     const bus = ensureMasterBus();
@@ -692,6 +765,9 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
     needsAudioUnlock,
     unlockRemoteAudio,
     activeSpeakers,
+    audioInputs,
+    selectedDeviceId,
+    switchMicDevice,
     voiceError,
     toggleMic,
     stopLocalMic,

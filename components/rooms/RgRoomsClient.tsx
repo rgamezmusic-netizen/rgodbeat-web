@@ -2528,6 +2528,21 @@ export function RgRoomsClient({
           )}
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {voice.micEnabled && voice.audioInputs.length > 1 && (
+              <select
+                value={voice.selectedDeviceId}
+                onChange={(e) => void voice.switchMicDevice(e.target.value)}
+                aria-label="Seleccionar micrófono"
+                className="max-w-[130px] rounded-full bg-black/60 border border-emerald-400/35 px-2 py-0.5 text-[10px] font-mono text-emerald-200 focus:outline-none cursor-pointer"
+              >
+                <option value="">🎙️ Predeterminado</option>
+                {voice.audioInputs.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            )}
             {voice.needsAudioUnlock && (
               <button
                 type="button"
