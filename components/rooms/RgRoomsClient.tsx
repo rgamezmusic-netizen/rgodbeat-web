@@ -54,7 +54,11 @@ import {
   type RgUserSticker,
 } from '@/lib/rooms/types';
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
-import { RgSnakeArena, type SnakeBonusAsset } from './minigames/RgSnakeArena';
+import {
+  RgSnakeArena,
+  type SnakeBonusAsset,
+  type SnakeInviteSignal,
+} from './minigames/RgSnakeArena';
 import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/rooms/badges';
 import { compressTrackIfNeeded } from '@/lib/rooms/audioCompressor';
 import { extractYouTubeVideoId } from '@/lib/rooms/moderation';
@@ -180,6 +184,7 @@ export function RgRoomsClient({
   const [error, setError] = useState<string | null>(null);
   const [showStickerModal, setShowStickerModal] = useState(false);
   const [showSnakeGame, setShowSnakeGame] = useState(false);
+  const [snakeInvite, setSnakeInvite] = useState<SnakeInviteSignal | null>(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [savedStickersForAvatar, setSavedStickersForAvatar] = useState<RgUserSticker[]>([]);
   const [reportTarget, setReportTarget] = useState<RgRoomMessage | null>(null);
@@ -1147,6 +1152,19 @@ export function RgRoomsClient({
         const p = payload as { customName?: string | null };
         setRoom((prev) => (prev ? { ...prev, custom_name: p.customName ?? null } : prev));
       })
+      .on('broadcast', { event: 'snake_invite' }, ({ payload }) => {
+        const p = payload as SnakeInviteSignal | null;
+        if (!p?.active) {
+          setSnakeInvite(null);
+          return;
+        }
+        setSnakeInvite({
+          active: true,
+          hostId: p.hostId || '',
+          hostName: p.hostName || 'Artista',
+          playerCount: Math.max(1, Number(p.playerCount || 1)),
+        });
+      })
       .on('broadcast', { event: 'beat_sync' }, ({ payload }) => {
         const p = payload as {
           userId?: string;
@@ -1346,6 +1364,7 @@ export function RgRoomsClient({
       setRoomYoutube(null);
       setShowBeatPicker(false);
       setIsEditingName(false);
+      setSnakeInvite(null);
       setRoom(null);
       setMembers([]);
       setMessages([]);
@@ -2291,6 +2310,34 @@ export function RgRoomsClient({
           </button>
         </div>
       </div>
+
+      {/* Live 1-Tap Snake Invite Banner (appears when someone in the room opens a Snake lobby) */}
+      {snakeInvite?.active && !showSnakeGame && (
+        <div className="shrink-0 mt-2 rounded-full bg-gradient-to-r from-[#a855f7]/20 to-[#fbbf24]/15 border border-[#a855f7]/50 px-3.5 py-1.5 flex items-center justify-between gap-2 shadow-md">
+          <div className="flex items-center gap-2 min-w-0 text-xs font-mono">
+            <span className="shrink-0">🐍</span>
+            <span className="text-white font-bold truncate">{snakeInvite.hostName}</span>
+            <span className="text-[#fbbf24] shrink-0">{snakeInvite.playerCount}/6</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSnakeGame(true)}
+              className="px-3 py-1 rounded-full bg-[#a855f7] hover:bg-[#c084fc] text-white text-[11px] font-mono font-extrabold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              Unirse
+            </button>
+            <button
+              type="button"
+              onClick={() => setSnakeInvite(null)}
+              aria-label="Cerrar invitación"
+              className="w-6 h-6 rounded-full flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Host Control Panel: Live Capacity (+/-) + Member Kick / Pass Host (works on phone & PC) */}
       {isRoomHost && showHostTransfer && (
@@ -3350,6 +3397,13 @@ export function RgRoomsClient({
           artistName={artistName || 'Artista'}
           isGuest={isGuest}
           bonusAssets={snakeBonusAssets}
+          onBroadcastInvite={(signal) => {
+            void channelRef.current?.send({
+              type: 'broadcast',
+              event: 'snake_invite',
+              payload: signal,
+            });
+          }}
           onClose={() => setShowSnakeGame(false)}
         />
       )}

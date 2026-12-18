@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  Check,
   Crown,
   Gamepad2,
   Globe,
@@ -21,12 +22,20 @@ export interface SnakeBonusAsset {
   emoji?: string;
 }
 
+export interface SnakeInviteSignal {
+  active: boolean;
+  hostId: string;
+  hostName: string;
+  playerCount: number;
+}
+
 interface RgSnakeArenaProps {
   roomId: string;
   currentUserId: string;
   artistName: string;
   isGuest?: boolean;
   bonusAssets?: SnakeBonusAsset[];
+  onBroadcastInvite?: (signal: SnakeInviteSignal) => void;
   onClose: () => void;
 }
 
@@ -91,6 +100,7 @@ interface PresencePlayer {
   userId: string;
   name: string;
   joinedAt: number;
+  ready?: boolean;
 }
 
 // 4x roomier Slither-style arena (1100 x 760) — pure Last Snake Standing (no point limit!)
@@ -331,10 +341,13 @@ export function RgSnakeArena({
   artistName,
   isGuest = false,
   bonusAssets = [],
+  onBroadcastInvite,
   onClose,
 }: RgSnakeArenaProps) {
   const [pool, setPool] = useState<MatchPool>('room');
   const [readyPlayers, setReadyPlayers] = useState<PresencePlayer[]>([]);
+  const [isReady, setIsReady] = useState(false);
+  const [inviteSent, setInviteSent] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
   const [snapshot, setSnapshot] = useState<ArenaSnapshot>({
     matchId: '',
@@ -379,9 +392,17 @@ export function RgSnakeArena({
   const recordedMatchIdRef = useRef<string>('');
   const bonusAssetsRef = useRef<SnakeBonusAsset[]>(bonusAssets);
   const bonusImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const peersMapRef = useRef<Map<string, PresencePlayer & { lastSeen: number }>>(new Map());
+  const myJoinedAtRef = useRef<number>(0);
+  const isReadyRef = useRef<boolean>(false);
+  const onBroadcastInviteRef = useRef(onBroadcastInvite);
   const [myId] = useState<string>(
     () => currentUserId || `guest-${Math.random().toString(36).slice(2, 8)}`
   );
+
+  useEffect(() => {
+    onBroadcastInviteRef.current = onBroadcastInvite;
+  }, [onBroadcastInvite]);
 
   // Preload lightweight room figures (beat covers, participant stickers, profile avatars) once
   useEffect(() => {
@@ -434,7 +455,10 @@ export function RgSnakeArena({
     }).catch(() => {});
   }, [isGuest, snapshot.phase, snapshot.matchId, snapshot.snakes, snapshot.winnerId, myId]);
 
-  const sortedPlayers = [...readyPlayers].sort((a, b) => a.userId.localeCompare(b.userId));
+  // True creator (earliest joinedAt) stays Host when friends join!
+  const sortedPlayers = [...readyPlayers].sort(
+    (a, b) => a.joinedAt - b.joinedAt || a.userId.localeCompare(b.userId)
+  );
   const hostId = sortedPlayers[0]?.userId || myId;
   const isHost = hostId === myId;
 
@@ -457,28 +481,155 @@ export function RgSnakeArena({
     [commitSnapshot]
   );
 
+  // Notify room chat when a human lobby is open & waiting for players; clear when match starts or closes
+  useEffect(() => {
+    if (pool !== 'room') return;
+    if (snapshot.phase === 'lobby' && isHost) {
+      onBroadcastInviteRef.current?.({
+        active: true,
+        hostId: myId,
+        hostName: (artistName || 'Artista').slice(0, 14),
+        playerCount: Math.max(1, sortedPlayers.length),
+      });
+    } else if (snapshot.phase === 'playing' && isHost) {
+      onBroadcastInviteRef.current?.({
+        active: false,
+        hostId: myId,
+        hostName: (artistName || 'Artista').slice(0, 14),
+        playerCount: sortedPlayers.length,
+      });
+    }
+  }, [pool, snapshot.phase, isHost, myId, artistName, sortedPlayers.length]);
+
+  // Clear invite banner if host closes the modal
+  useEffect(() => {
+    return () => {
+      onBroadcastInviteRef.current?.({
+        active: false,
+        hostId: myId,
+        hostName: (artistName || 'Artista').slice(0, 14),
+        playerCount: 0,
+      });
+    };
+  }, [myId, artistName]);
+
   // Connect to room-priority channel or global La Plaza channel
+  // Uses BOTH Supabase Presence + direct Broadcast handshake (snake_hello/snake_bye)
+  // so guests & mobile Safari never miss each other in matchmaking!
   useEffect(() => {
     stopLoop();
     const supabase = createClient();
     const channelName = pool === 'room' ? `rg-snake-room:${roomId}` : 'rg-snake-global';
+    const cleanName = (artistName || 'Artista').slice(0, 14);
+    const joinedAt = Date.now();
+    myJoinedAtRef.current = joinedAt;
+
+    const peers = new Map<string, PresencePlayer & { lastSeen: number }>();
+    peers.set(myId, {
+      userId: myId,
+      name: cleanName,
+      joinedAt,
+      ready: isReadyRef.current,
+      lastSeen: joinedAt,
+    });
+    peersMapRef.current = peers;
+
+    const flushPeers = () => {
+      const now = Date.now();
+      for (const [uid, entry] of peers.entries()) {
+        if (uid !== myId && now - entry.lastSeen > 10_000) {
+          peers.delete(uid);
+        }
+      }
+      const list = Array.from(peers.values())
+        .sort((a, b) => a.joinedAt - b.joinedAt || a.userId.localeCompare(b.userId))
+        .slice(0, MAX_PLAYERS)
+        .map(({ userId, name, joinedAt: j, ready }) => ({ userId, name, joinedAt: j, ready }));
+      setReadyPlayers(list);
+    };
 
     const channel = supabase.channel(channelName, {
       config: { presence: { key: myId } },
     });
 
+    const sendHello = (reply = false) => {
+      void channel.send({
+        type: 'broadcast',
+        event: 'snake_hello',
+        payload: {
+          userId: myId,
+          name: cleanName,
+          joinedAt: myJoinedAtRef.current,
+          ready: isReadyRef.current,
+          reply,
+        },
+      });
+    };
+
     const syncPresence = () => {
       const state = channel.presenceState<PresencePlayer>();
-      const players: PresencePlayer[] = [];
+      const now = Date.now();
       for (const entries of Object.values(state)) {
         const first = entries[0];
-        if (first?.userId) players.push(first);
+        if (first?.userId) {
+          const prev = peers.get(first.userId);
+          peers.set(first.userId, {
+            userId: first.userId,
+            name: first.name || prev?.name || 'Artista',
+            joinedAt: prev ? Math.min(prev.joinedAt, first.joinedAt || now) : (first.joinedAt || now),
+            ready: first.userId === myId ? isReadyRef.current : (first.ready ?? prev?.ready ?? false),
+            lastSeen: now,
+          });
+        }
       }
-      setReadyPlayers(players.slice(0, MAX_PLAYERS));
+      flushPeers();
     };
 
     channel
       .on('presence', { event: 'sync' }, syncPresence)
+      .on('presence', { event: 'join' }, syncPresence)
+      .on('presence', { event: 'leave' }, ({ leftPresences }) => {
+        for (const p of leftPresences as unknown as Array<{ userId?: string }>) {
+          if (p?.userId && p.userId !== myId) {
+            peers.delete(p.userId);
+          }
+        }
+        flushPeers();
+      })
+      .on('broadcast', { event: 'snake_hello' }, ({ payload }) => {
+        const p = payload as {
+          userId?: string;
+          name?: string;
+          joinedAt?: number;
+          ready?: boolean;
+          reply?: boolean;
+        } | null;
+        if (!p?.userId || p.userId === myId) return;
+        const now = Date.now();
+        const isNew = !peers.has(p.userId);
+        const prev = peers.get(p.userId);
+        peers.set(p.userId, {
+          userId: p.userId,
+          name: (p.name || prev?.name || 'Artista').slice(0, 14),
+          joinedAt: prev
+            ? Math.min(prev.joinedAt, p.joinedAt || now)
+            : (p.joinedAt || now),
+          ready: typeof p.ready === 'boolean' ? p.ready : (prev?.ready ?? false),
+          lastSeen: now,
+        });
+        flushPeers();
+        // Reply immediately so the joining player sees us in < 100ms
+        if (!p.reply || isNew) {
+          sendHello(true);
+        }
+      })
+      .on('broadcast', { event: 'snake_bye' }, ({ payload }) => {
+        const p = payload as { userId?: string } | null;
+        if (p?.userId && p.userId !== myId) {
+          peers.delete(p.userId);
+          flushPeers();
+        }
+      })
       .on('broadcast', { event: 'snake_angle' }, ({ payload }) => {
         const p = payload as { userId?: string; angle?: number };
         if (p?.userId && typeof p.angle === 'number' && Number.isFinite(p.angle)) {
@@ -493,22 +644,82 @@ export function RgSnakeArena({
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
+          flushPeers();
           await channel.track({
             userId: myId,
-            name: (artistName || 'Artista').slice(0, 14),
-            joinedAt: Date.now(),
+            name: cleanName,
+            joinedAt: myJoinedAtRef.current,
+            ready: isReadyRef.current,
           });
+          sendHello(false);
         }
       });
+
+    // Periodic lobby heartbeat (every 2.5s) to keep peer list 100% synced even if presence drops
+    const heartbeat = setInterval(() => {
+      if (snapshotRef.current.phase !== 'playing') {
+        sendHello(true);
+      }
+      flushPeers();
+    }, 2500);
 
     channelRef.current = channel;
 
     return () => {
+      clearInterval(heartbeat);
       stopLoop();
+      void channel.send({
+        type: 'broadcast',
+        event: 'snake_bye',
+        payload: { userId: myId },
+      });
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };
   }, [pool, roomId, artistName, myId, stopLoop, commitSnapshot]);
+
+  const toggleReady = useCallback(() => {
+    const next = !isReadyRef.current;
+    isReadyRef.current = next;
+    setIsReady(next);
+
+    const cleanName = (artistName || 'Artista').slice(0, 14);
+    const now = Date.now();
+    const peers = peersMapRef.current;
+    peers.set(myId, {
+      userId: myId,
+      name: cleanName,
+      joinedAt: myJoinedAtRef.current || now,
+      ready: next,
+      lastSeen: now,
+    });
+    const list = Array.from(peers.values())
+      .sort((a, b) => a.joinedAt - b.joinedAt || a.userId.localeCompare(b.userId))
+      .slice(0, MAX_PLAYERS)
+      .map(({ userId, name, joinedAt: j, ready }) => ({ userId, name, joinedAt: j, ready }));
+    setReadyPlayers(list);
+
+    const ch = channelRef.current;
+    if (ch) {
+      void ch.track({
+        userId: myId,
+        name: cleanName,
+        joinedAt: myJoinedAtRef.current || now,
+        ready: next,
+      });
+      void ch.send({
+        type: 'broadcast',
+        event: 'snake_hello',
+        payload: {
+          userId: myId,
+          name: cleanName,
+          joinedAt: myJoinedAtRef.current || now,
+          ready: next,
+          reply: true,
+        },
+      });
+    }
+  }, [artistName, myId]);
 
   const sendAngle = useCallback(
     (angle: number) => {
@@ -824,6 +1035,23 @@ export function RgSnakeArena({
     },
     [sortedPlayers, artistName, myId, broadcastSnapshot, stopLoop]
   );
+
+  // Auto-start as soon as 2+ players are in the lobby and everyone tapped "Listo ✓"
+  const allReadyToStart =
+    snapshot.phase === 'lobby' &&
+    isHost &&
+    sortedPlayers.length >= 2 &&
+    sortedPlayers.every((p) => p.ready);
+
+  useEffect(() => {
+    if (!allReadyToStart) return;
+    const timer = setTimeout(() => {
+      isReadyRef.current = false;
+      setIsReady(false);
+      startMatch(false);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [allReadyToStart, startMatch]);
 
   // Desktop 8-way Keyboard controls (Arrows + WASD, supports smooth diagonals)
   useEffect(() => {
@@ -1320,13 +1548,18 @@ export function RgSnakeArena({
               {sortedPlayers.map((p, idx) => (
                 <span
                   key={p.userId}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-white"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition-colors ${
+                    p.ready
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                      : 'bg-white/[0.05] border-white/10 text-white'
+                  }`}
                 >
                   <span
                     className="w-2 h-2 rounded-full"
                     style={{ backgroundColor: SNAKE_COLORS[idx % SNAKE_COLORS.length] }}
                   />
                   <span>{p.name}</span>
+                  {p.ready && <Check className="w-2.5 h-2.5 text-emerald-400" />}
                 </span>
               ))}
             </div>
@@ -1390,39 +1623,75 @@ export function RgSnakeArena({
             </div>
           )}
 
-          {/* Lobby Overlay */}
+          {/* Minimalist Ready-Up Lobby Overlay */}
           {snapshot.phase === 'lobby' && (
-            <div className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {isHost ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => startMatch(readyPlayers.length < 2)}
-                      className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>
-                        {readyPlayers.length >= 2
-                          ? `Iniciar (${readyPlayers.length})`
-                          : 'Jugar (Bots)'}
-                      </span>
-                    </button>
-                    {pool === 'room' && readyPlayers.length < 2 && (
-                      <button
-                        type="button"
-                        onClick={() => setPool('global')}
-                        className="px-4 py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-xs font-mono text-white inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Globe className="w-3.5 h-3.5 text-[#fbbf24]" />
-                        <span>La Plaza</span>
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-xs font-mono text-[#c084fc] animate-pulse">
-                    Esperando a {sortedPlayers[0]?.name || 'Host'}...
-                  </span>
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleReady}
+                  className={`px-7 py-3 rounded-full text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer ${
+                    isReady
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-black shadow-[0_0_24px_rgba(16,185,129,0.45)]'
+                      : 'bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white shadow-[0_0_24px_rgba(168,85,247,0.45)]'
+                  }`}
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isReady ? 'Listo ✓' : 'Listo'}</span>
+                </button>
+
+                {isHost && sortedPlayers.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => startMatch(false)}
+                    title="Iniciar ahora"
+                    aria-label="Iniciar ahora"
+                    className="w-11 h-11 rounded-full bg-white/[0.1] hover:bg-white/[0.2] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {pool === 'room' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBroadcastInviteRef.current?.({
+                        active: true,
+                        hostId: myId,
+                        hostName: (artistName || 'Artista').slice(0, 14),
+                        playerCount: Math.max(1, sortedPlayers.length),
+                      });
+                      setInviteSent(true);
+                      setTimeout(() => setInviteSent(false), 2500);
+                    }}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Users className="w-3 h-3 text-[#c084fc]" />
+                    <span>{inviteSent ? 'Enviado ✓' : 'Invitar'}</span>
+                  </button>
+                )}
+                {pool === 'room' && (
+                  <button
+                    type="button"
+                    onClick={() => setPool('global')}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Globe className="w-3 h-3 text-[#fbbf24]" />
+                    <span>Plaza</span>
+                  </button>
+                )}
+                {isHost && sortedPlayers.length < 2 && (
+                  <button
+                    type="button"
+                    onClick={() => startMatch(true)}
+                    className="px-3.5 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-zinc-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Bots</span>
+                  </button>
                 )}
               </div>
             </div>
@@ -1450,14 +1719,36 @@ export function RgSnakeArena({
                 )
               )}
               {isHost && (
-                <button
-                  type="button"
-                  onClick={() => startMatch(readyPlayers.length < 2)}
-                  className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Revancha</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startMatch(sortedPlayers.length < 2)}
+                    className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] text-white text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Revancha</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      broadcastSnapshot({
+                        matchId: '',
+                        phase: 'lobby',
+                        snakes: [],
+                        foods: [],
+                        powers: [],
+                        bonuses: [],
+                        portalUntil: 0,
+                        winnerId: null,
+                        winnerName: null,
+                        tick: 0,
+                      })
+                    }
+                    className="px-4 py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-xs font-mono text-white cursor-pointer"
+                  >
+                    Sala
+                  </button>
+                </div>
               )}
             </div>
           )}
