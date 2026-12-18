@@ -68,7 +68,7 @@ export function Navbar() {
         .catch(() => {});
     };
     loadLiveCount();
-    const timer = setInterval(loadLiveCount, 45_000);
+    const timer = setInterval(loadLiveCount, 60_000);
     const onVis = () => { if (!document.hidden) loadLiveCount(); };
     document.addEventListener("visibilitychange", onVis);
     return () => {
@@ -76,7 +76,7 @@ export function Navbar() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;

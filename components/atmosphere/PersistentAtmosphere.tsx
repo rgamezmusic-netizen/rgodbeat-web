@@ -25,7 +25,7 @@ const themes: Record<string, AtmosphereTheme> = {
 export function PersistentAtmosphere() {
   const pathname = usePathname();
   const theme = themes[pathname] ?? "beats";
-  const enabled = !/^\/(?:studio|admin|account|park|rg|api|login|reset-password|gifts|checkout|tickets|test-supabase|android)(?:\/|$)/.test(pathname);
+  const enabled = !/^\/(?:studio|rooms|admin|account|park|rg|api|login|reset-password|gifts|checkout|tickets|test-supabase|android)(?:\/|$)/.test(pathname);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

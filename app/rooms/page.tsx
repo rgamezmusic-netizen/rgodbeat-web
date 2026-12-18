@@ -1,4 +1,5 @@
 import React from 'react';
+import { unstable_cache } from 'next/cache';
 import { Navbar } from '@/components/layout';
 import { getCurrentUser } from '@/lib/auth/server';
 import { resolveRoomIdentity } from '@/lib/rooms/serverIdentity';
@@ -9,6 +10,13 @@ import { RgRoomsClient } from '@/components/rooms/RgRoomsClient';
 
 export const dynamic = 'force-dynamic';
 
+// Cache public beats list for 2 minutes so /rooms opens instantaneously
+const getCachedRoomBeats = unstable_cache(
+  async () => getPublishedBeats(),
+  ['rg-rooms-beats-v1'],
+  { revalidate: 120 }
+);
+
 export const metadata = {
   title: 'La Plaza · RG Rooms | RGodBeat',
   description: 'La Plaza de RGodBeat: entra con tu nombre, comparte música y chatea en vivo.',
@@ -18,7 +26,7 @@ export default async function RoomsPage() {
   const [user, guest, publishedBeats] = await Promise.all([
     getCurrentUser(),
     readGuestSession(),
-    getPublishedBeats().catch(() => []),
+    getCachedRoomBeats().catch(() => []),
   ]);
 
   const identity = user ? await resolveRoomIdentity(user) : null;

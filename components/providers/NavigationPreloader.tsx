@@ -9,7 +9,7 @@ import { canPrefetchInBackground, useBackgroundPrefetch } from "@/lib/browser/pr
 const sections = [
   "/ranking/season", "/beats", "/", "/studio", "/the-park", "/services", "/about",
 ];
-const checkIntervalMs = 30_000;
+const checkIntervalMs = 180_000;
 
 export function NavigationPreloader() {
   const router = useRouter();
@@ -85,7 +85,8 @@ export function NavigationPreloader() {
         } });
         schedule();
       } else if (exploring.current) {
-        const feature = (["studio", "cart", "player"] as const).find(name => !codeWarmed.current.has(name));
+        // Keep heavy StudioApp bundle lazy until the user hovers/focuses a /studio link
+        const feature = (["cart", "player"] as const).find(name => !codeWarmed.current.has(name));
         if (feature) {
           warmCode(feature);
           schedule();

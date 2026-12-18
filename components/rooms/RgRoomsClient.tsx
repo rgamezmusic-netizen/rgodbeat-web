@@ -13,6 +13,7 @@ import {
   Gamepad2,
   Loader2,
   Lock,
+  LockOpen,
   LogOut,
   MessageSquare,
   Mic,
@@ -1414,54 +1415,36 @@ export function RgRoomsClient({
           </p>
         )}
 
-        {/* Optional Private Room Passcode Toggle (OFF by default) */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                setUsePasscode((v) => !v);
-                setCreatePasscode('');
-                setError(null);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-[11px] font-mono font-bold transition-all cursor-pointer ${
-                usePasscode
-                  ? 'bg-[#fbbf24]/15 border-[#fbbf24]/60 text-[#fbbf24]'
-                  : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/[0.08] text-zinc-400 hover:text-white'
-              }`}
-            >
-              <Lock className="w-3 h-3" />
-              <span>{usePasscode ? 'Clave activada' : 'Clave (opcional)'}</span>
-            </button>
-          </div>
-          {usePasscode && (
-            <input
-              type="password"
-              value={createPasscode}
-              maxLength={24}
-              onChange={(e) => setCreatePasscode(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleJoinRoom({ mode: 'create' });
-              }}
-              placeholder="Clave privada (4–24 caracteres)..."
-              className="w-full rounded-full bg-white/[0.04] border border-[#fbbf24]/45 focus:border-[#fbbf24] px-5 py-2.5 text-xs text-white text-center placeholder:text-zinc-500 focus:outline-none transition-colors font-mono"
-            />
-          )}
-        </div>
+        {/* Optional Private Room Passcode Input (only shown when padlock icon is toggled ON) */}
+        {usePasscode && (
+          <input
+            type="password"
+            autoFocus
+            value={createPasscode}
+            maxLength={24}
+            onChange={(e) => setCreatePasscode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleJoinRoom({ mode: 'create' });
+            }}
+            placeholder="🔑 ••••"
+            aria-label="Clave de sala privada"
+            className="w-full rounded-full bg-white/[0.04] border border-[#fbbf24]/50 focus:border-[#fbbf24] px-5 py-2.5 text-xs text-white text-center placeholder:text-zinc-500 focus:outline-none transition-colors font-mono"
+          />
+        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={isJoining}
             onClick={() => void handleJoinRoom({ mode: 'random' })}
-            className="w-full py-3.5 px-6 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#a855f7]/45 text-white font-mono text-xs font-extrabold uppercase tracking-[0.16em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
+            className="flex-1 py-3.5 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#a855f7]/45 text-white font-mono text-xs font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
           >
             {isJoining ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
                 <Shuffle className="w-4 h-4 text-[#fbbf24]" />
-                <span>Encontrar Room</span>
+                <span>Random</span>
               </>
             )}
           </button>
@@ -1470,16 +1453,39 @@ export function RgRoomsClient({
             type="button"
             disabled={isJoining}
             onClick={() => void handleJoinRoom({ mode: 'create' })}
-            className="w-full py-3.5 px-6 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-extrabold uppercase tracking-[0.16em] shadow-[0_0_28px_rgba(168,85,247,0.4)] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
+            className="flex-1 py-3.5 px-4 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] hover:from-[#c084fc] hover:to-[#a855f7] text-white font-mono text-xs font-extrabold uppercase tracking-[0.14em] shadow-[0_0_28px_rgba(168,85,247,0.4)] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50"
           >
             {isJoining ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                <MessageSquare className="w-4 h-4" />
-                <span>Abrir Room {selectedSize}</span>
+                {usePasscode ? (
+                  <Lock className="w-4 h-4 text-[#fbbf24]" />
+                ) : (
+                  <MessageSquare className="w-4 h-4" />
+                )}
+                <span>Room {selectedSize}</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setUsePasscode((v) => !v);
+              setCreatePasscode('');
+              setError(null);
+            }}
+            title={usePasscode ? 'Quitar clave' : 'Poner clave a la sala'}
+            aria-label={usePasscode ? 'Quitar clave' : 'Poner clave a la sala'}
+            aria-pressed={usePasscode}
+            className={`shrink-0 w-12 h-12 rounded-full border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+              usePasscode
+                ? 'bg-[#fbbf24]/20 border-[#fbbf24] text-[#fbbf24] shadow-[0_0_18px_rgba(251,191,36,0.35)]'
+                : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/[0.1] text-zinc-400 hover:text-white'
+            }`}
+          >
+            {usePasscode ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
           </button>
         </div>
 
@@ -1809,6 +1815,9 @@ export function RgRoomsClient({
             </form>
           ) : (
             <div className="flex items-center gap-1.5 min-w-0">
+              {room.has_passcode && (
+                <Lock className="w-3 h-3 text-[#fbbf24] shrink-0" aria-label="Sala privada" />
+              )}
               <span className="text-xs font-mono font-extrabold tracking-wider text-white truncate">
                 {displayRoomTitle}
               </span>
