@@ -2515,15 +2515,50 @@ export function RgRoomsClient({
             </span>
           ) : (
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              {voice.micEnabled ? (
+                /* Real-time 5-bar animated voice waveform reacting to micLevel */
+                <div
+                  className="flex items-center gap-[2px] h-4 px-1 shrink-0"
+                  aria-label={voice.isSpeaking ? 'Transmitiendo voz' : 'Micrófono abierto'}
+                >
+                  {[0.55, 0.95, 1, 0.85, 0.5].map((weight, i) => {
+                    const pct = Math.max(18, Math.round(voice.micLevel * weight * 100));
+                    return (
+                      <span
+                        key={i}
+                        style={{ height: `${pct}%` }}
+                        className={`w-[3px] rounded-full transition-all duration-75 ${
+                          voice.isSpeaking
+                            ? 'bg-gradient-to-t from-[#a855f7] to-emerald-400 shadow-[0_0_8px_#34d399]'
+                            : 'bg-emerald-400/35'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              )}
               {voice.activeSpeakers.map((sp) => (
                 <span
                   key={sp.userId}
-                  className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono font-bold text-emerald-200 shrink-0"
+                  className={`px-2 py-0.5 rounded-full border text-[10px] font-mono font-bold shrink-0 transition-colors ${
+                    sp.userId === actorId && voice.isSpeaking
+                      ? 'bg-emerald-400/25 border-emerald-300 text-white'
+                      : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                  }`}
                 >
                   🎙️ {sp.artistName}
                 </span>
               ))}
+              {voice.connectedPeers > 0 && (
+                <span
+                  title="Conexiones de voz activas"
+                  className="text-[9px] font-mono text-emerald-400/80 shrink-0"
+                >
+                  ● {voice.connectedPeers}
+                </span>
+              )}
             </div>
           )}
 

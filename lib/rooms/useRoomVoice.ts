@@ -91,6 +91,8 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
   const [isConnecting, setIsConnecting] = useState(false);
   const [deafened, setDeafened] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [connectedPeers, setConnectedPeers] = useState(0);
   const [needsAudioUnlock, setNeedsAudioUnlock] = useState(false);
   const [activeSpeakers, setActiveSpeakers] = useState<VoicePeerInfo[]>([]);
   const [audioInputs, setAudioInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
@@ -107,6 +109,7 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
   const channelRef = useRef<RealtimeChannel | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const peerRigsRef = useRef<Map<string, PeerAudioRig>>(new Map());
   const masterBusRef = useRef<MasterBus | null>(null);
   const micEnabledRef = useRef(false);
@@ -205,13 +208,25 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
     }
   }, [deafened]);
 
+  const updateConnectedCount = useCallback(() => {
+    let count = 0;
+    for (const pc of peersRef.current.values()) {
+      if (pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        count++;
+      }
+    }
+    setConnectedPeers(count);
+  }, []);
+
   const closePeer = useCallback(
     (peerId: string) => {
+      pendingIceRef.current.delete(peerId);
       const pc = peersRef.current.get(peerId);
       if (pc) {
         try {
           pc.onicecandidate = null;
           pc.ontrack = null;
+          pc.onconnectionstatechange = null;
           pc.close();
         } catch {
           // ignore
@@ -237,8 +252,9 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
       } else {
         rebalancePeerHeadroom();
       }
+      updateConnectedCount();
     },
-    [closeMasterBus, rebalancePeerHeadroom]
+    [closeMasterBus, rebalancePeerHeadroom, updateConnectedCount]
   );
 
   const stopMeter = useCallback(() => {
@@ -251,6 +267,7 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
       meterCtxRef.current = null;
     }
     setIsSpeaking(false);
+    setMicLevel(0);
   }, []);
 
   const stopLocalMic = useCallback(() => {
@@ -295,8 +312,10 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
           }
           const rms = Math.sqrt(sum / data.length);
           const now = performance.now();
-          if (now - lastToggle > 110) {
-            setIsSpeaking(rms > 0.035);
+          if (now - lastToggle > 75) {
+            const normalized = Math.min(1, rms * 5.2);
+            setMicLevel(normalized);
+            setIsSpeaking(rms > 0.025);
             lastToggle = now;
           }
           meterRafRef.current = requestAnimationFrame(loop);
@@ -366,10 +385,15 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
       peerRigsRef.current.set(peerId, { anchorEl, source, hpFilter, panner, gain });
       rebalancePeerHeadroom();
 
-      if (bus.ctx.state === 'suspended') {
+      if (bus.ctx.state !== 'running') {
+        // Safari/iOS silently suspends AudioContext without rejecting resume():
+        // show 1-tap Escuchar immediately and clear it if resume() actually transitions to running.
+        setNeedsAudioUnlock(true);
         bus.ctx
           .resume()
-          .then(() => setNeedsAudioUnlock(false))
+          .then(() => {
+            if (bus.ctx.state === 'running') setNeedsAudioUnlock(false);
+          })
           .catch(() => setNeedsAudioUnlock(true));
       }
     },
@@ -419,14 +443,19 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
       };
 
       pc.onconnectionstatechange = () => {
+        updateConnectedCount();
         if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           closePeer(peerId);
         }
       };
 
+      pc.oniceconnectionstatechange = () => {
+        updateConnectedCount();
+      };
+
       return pc;
     },
-    [actorId, attachRemoteAudio, closePeer]
+    [actorId, attachRemoteAudio, closePeer, updateConnectedCount]
   );
 
   const callPeer = useCallback(
@@ -516,9 +545,12 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
         voiceActive: boolean;
       }>();
       const speakers: VoicePeerInfo[] = [];
+      const presentIds = new Set<string>();
       for (const entries of Object.values(state)) {
         const first = entries[0];
-        if (first?.userId && first.voiceActive) {
+        if (!first?.userId) continue;
+        presentIds.add(first.userId);
+        if (first.voiceActive) {
           speakers.push({
             userId: first.userId,
             artistName: first.artistName || 'Artista',
@@ -529,8 +561,10 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
 
       const speakerIds = new Set(speakers.map((s) => s.userId));
 
+      // CRITICAL: Only close peers who left the room (or if NEITHER side has mic open).
+      // Never close a listener who is connected to hear our open mic!
       for (const peerId of Array.from(peersRef.current.keys())) {
-        if (!speakerIds.has(peerId)) {
+        if (!presentIds.has(peerId) || (!micEnabledRef.current && !speakerIds.has(peerId))) {
           closePeer(peerId);
         }
       }
@@ -560,6 +594,12 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
           if (msg.kind === 'offer' && msg.sdp) {
             const pc = getOrCreatePeer(msg.from);
             await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            // Flush any ICE candidates that arrived before setRemoteDescription completed
+            const queued = pendingIceRef.current.get(msg.from) || [];
+            pendingIceRef.current.delete(msg.from);
+            for (const cand of queued) {
+              await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+            }
             const answer = await pc.createAnswer();
             const tunedAnswer: RTCSessionDescriptionInit = {
               type: answer.type,
@@ -580,11 +620,20 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
             const pc = peersRef.current.get(msg.from);
             if (pc && pc.signalingState === 'have-local-offer') {
               await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+              const queued = pendingIceRef.current.get(msg.from) || [];
+              pendingIceRef.current.delete(msg.from);
+              for (const cand of queued) {
+                await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+              }
             }
           } else if (msg.kind === 'ice' && msg.candidate) {
             const pc = peersRef.current.get(msg.from);
-            if (pc) {
+            if (pc && pc.remoteDescription) {
               await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            } else {
+              const list = pendingIceRef.current.get(msg.from) || [];
+              list.push(msg.candidate);
+              pendingIceRef.current.set(msg.from, list.slice(-30));
             }
           }
         } catch {
@@ -760,6 +809,8 @@ export function useRoomVoice({ roomId, actorId, artistName }: UseRoomVoiceOption
     micEnabled,
     isConnecting,
     isSpeaking,
+    micLevel,
+    connectedPeers,
     deafened,
     setDeafened,
     needsAudioUnlock,
