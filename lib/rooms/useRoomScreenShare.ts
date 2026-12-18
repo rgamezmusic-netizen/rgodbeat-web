@@ -54,9 +54,10 @@ function tuneStereoMusicSdp(sdp: string | undefined): string | undefined {
 
 /**
  * Isolated zero-cost WebRTC Screen + Stereo DAW Audio Share hook (Discord-style, Host-only).
- * - Video capped at 720p @ 15fps to keep CPU/bandwidth super light for up to 6 viewers.
+ * - Video capped at 720p @ 15fps (~950 kbps) for up to 6 viewers.
  * - Audio sent in pure Stereo 48 kHz / 192 kbps (zero echoCancellation/noiseSuppression).
- * - Supports BOTH built-in system/tab audio AND attaching a Mac/Win DAW interface (Apollo/BlackHole).
+ * - Dedicated viewer <audio> element ensures iOS Safari & Android Chrome play DAW audio reliably.
+ * - Live Host signal meter confirms audio is actually arriving from Apollo / BlackHole / DAW.
  */
 export function useRoomScreenShare({
   roomId,
@@ -75,6 +76,9 @@ export function useRoomScreenShare({
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [audioInputs, setAudioInputs] = useState<AudioInputOption[]>([]);
   const [attachedDawDeviceId, setAttachedDawDeviceId] = useState<string>('');
+  const [localSignalActive, setLocalSignalActive] = useState(false);
+  const [viewerAudioBlocked, setViewerAudioBlocked] = useState(false);
+  const [viewerMuted, setViewerMuted] = useState(false);
   const [screenError, setScreenError] = useState<string | null>(null);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -82,12 +86,97 @@ export function useRoomScreenShare({
   const dawAudioTrackRef = useRef<MediaStreamTrack | null>(null);
   const hostPeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const viewerPcRef = useRef<RTCPeerConnection | null>(null);
+  const viewerAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const meterRafRef = useRef<number | null>(null);
+  const meterCtxRef = useRef<AudioContext | null>(null);
   const isSharingRef = useRef(false);
   const isHostRef = useRef(isHost);
+  const viewerMutedRef = useRef(false);
 
   useEffect(() => {
     isHostRef.current = isHost;
   }, [isHost]);
+
+  useEffect(() => {
+    viewerMutedRef.current = viewerMuted;
+    if (viewerAudioElRef.current) {
+      viewerAudioElRef.current.muted = viewerMuted;
+    }
+  }, [viewerMuted]);
+
+  const stopHostMeter = useCallback(() => {
+    if (meterRafRef.current !== null) {
+      cancelAnimationFrame(meterRafRef.current);
+      meterRafRef.current = null;
+    }
+    if (meterCtxRef.current) {
+      void meterCtxRef.current.close().catch(() => {});
+      meterCtxRef.current = null;
+    }
+    setLocalSignalActive(false);
+  }, []);
+
+  const startHostMeter = useCallback(
+    (audioTrack: MediaStreamTrack | null) => {
+      stopHostMeter();
+      if (!audioTrack) return;
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const src = ctx.createMediaStreamSource(new MediaStream([audioTrack]));
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        meterCtxRef.current = ctx;
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        let lastTs = 0;
+        const loop = () => {
+          analyser.getByteTimeDomainData(data);
+          let peak = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = Math.abs((data[i] - 128) / 128);
+            if (v > peak) peak = v;
+          }
+          const now = performance.now();
+          if (now - lastTs > 140) {
+            setLocalSignalActive(peak > 0.015);
+            lastTs = now;
+          }
+          meterRafRef.current = requestAnimationFrame(loop);
+        };
+        meterRafRef.current = requestAnimationFrame(loop);
+      } catch {
+        // optional indicator
+      }
+    },
+    [stopHostMeter]
+  );
+
+  const attachViewerAudioTrack = useCallback((audioTrack: MediaStreamTrack) => {
+    const existing = viewerAudioElRef.current;
+    if (existing) {
+      try {
+        existing.pause();
+        existing.srcObject = null;
+      } catch {
+        // ignore
+      }
+    }
+    const audioEl = document.createElement('audio');
+    audioEl.autoplay = true;
+    audioEl.setAttribute('playsinline', 'true');
+    audioEl.srcObject = new MediaStream([audioTrack]);
+    audioEl.muted = viewerMutedRef.current;
+    viewerAudioElRef.current = audioEl;
+    audioEl
+      .play()
+      .then(() => setViewerAudioBlocked(false))
+      .catch(() => setViewerAudioBlocked(true));
+  }, []);
 
   const closeViewerPc = useCallback(() => {
     if (viewerPcRef.current) {
@@ -100,6 +189,15 @@ export function useRoomScreenShare({
       }
       viewerPcRef.current = null;
     }
+    if (viewerAudioElRef.current) {
+      try {
+        viewerAudioElRef.current.pause();
+        viewerAudioElRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+    }
+    setViewerAudioBlocked(false);
     setRemoteStream(null);
   }, []);
 
@@ -117,6 +215,7 @@ export function useRoomScreenShare({
   }, []);
 
   const stopSharing = useCallback(() => {
+    stopHostMeter();
     isSharingRef.current = false;
     setIsSharing(false);
     setAttachedDawDeviceId('');
@@ -141,9 +240,8 @@ export function useRoomScreenShare({
         sharing: false,
       });
     }
-  }, [actorId, artistName, closeHostPeer]);
+  }, [actorId, artistName, closeHostPeer, stopHostMeter]);
 
-  // If host role is transferred away while sharing, stop sharing cleanly
   useEffect(() => {
     if (!isHost && isSharingRef.current) {
       stopSharing();
@@ -171,7 +269,6 @@ export function useRoomScreenShare({
           pc.addTrack(track, stream);
         }
 
-        // Cap video bitrate (~900 kbps) so 720p@15fps DAW screen stays crystal clear & light
         for (const sender of pc.getSenders()) {
           if (sender.track?.kind === 'video') {
             try {
@@ -182,7 +279,7 @@ export function useRoomScreenShare({
               params.encodings[0].maxBitrate = 950_000;
               await sender.setParameters(params);
             } catch {
-              // optional browser support
+              // optional
             }
           }
         }
@@ -262,7 +359,6 @@ export function useRoomScreenShare({
 
       setSharerInfo(activeSharer);
 
-      // If I am sharing, push stream to connected viewers (max 6)
       if (isSharingRef.current) {
         const presentSet = new Set(viewerIds);
         for (const vid of Array.from(hostPeersRef.current.keys())) {
@@ -326,6 +422,11 @@ export function useRoomScreenShare({
                   }
                 }
               }
+              // Route remote audio track to dedicated <audio> element so iOS/Android always play it cleanly!
+              const audioTrack = incomingStream.getAudioTracks()[0];
+              if (audioTrack) {
+                attachViewerAudioTrack(audioTrack);
+              }
               setRemoteStream(new MediaStream(incomingStream.getTracks()));
             };
 
@@ -388,12 +489,35 @@ export function useRoomScreenShare({
       setSharerInfo(null);
       void supabase.removeChannel(channel);
     };
-  }, [roomId, actorId, artistName, closeHostPeer, closeViewerPc, sendOfferToViewer, stopSharing]);
+  }, [
+    roomId,
+    actorId,
+    artistName,
+    attachViewerAudioTrack,
+    closeHostPeer,
+    closeViewerPc,
+    sendOfferToViewer,
+    stopSharing,
+  ]);
 
-  const loadAudioInputs = useCallback(async () => {
+  const loadAudioInputs = useCallback(async (requestPermissionIfBlank = false) => {
     try {
       if (!navigator.mediaDevices?.enumerateDevices) return;
-      const devices = await navigator.mediaDevices.enumerateDevices();
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter((d) => d.kind === 'audioinput');
+      const hasLabels = inputs.some((d) => Boolean(d.label));
+
+      // Unlock browser device labels (Apollo, BlackHole, Scarlett) when user taps DAW audio selector
+      if (requestPermissionIfBlank && !hasLabels && navigator.mediaDevices.getUserMedia) {
+        try {
+          const temp = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          for (const t of temp.getTracks()) t.stop();
+          devices = await navigator.mediaDevices.enumerateDevices();
+        } catch {
+          // ignore if denied
+        }
+      }
+
       const list = devices
         .filter((d) => d.kind === 'audioinput' && d.deviceId)
         .map((d, i) => ({
@@ -424,7 +548,6 @@ export function useRoomScreenShare({
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
-          channelCount: 2,
         } as MediaTrackConstraints,
       });
 
@@ -435,11 +558,16 @@ export function useRoomScreenShare({
         };
       }
 
+      const capturedAudio = stream.getAudioTracks()[0] ?? null;
+      if (capturedAudio) {
+        startHostMeter(capturedAudio);
+      }
+
       localStreamRef.current = stream;
       isSharingRef.current = true;
       setLocalStream(stream);
       setIsSharing(true);
-      void loadAudioInputs();
+      void loadAudioInputs(true);
 
       if (channelRef.current) {
         await channelRef.current.track({
@@ -450,15 +578,15 @@ export function useRoomScreenShare({
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        return; // user cancelled picker cleanly
+        return;
       }
       setScreenError('No se pudo iniciar la pantalla compartida.');
     }
-  }, [actorId, artistName, canShareScreen, loadAudioInputs, stopSharing]);
+  }, [actorId, artistName, canShareScreen, loadAudioInputs, startHostMeter, stopSharing]);
 
   /**
-   * Optional Mac/Windows DAW Stereo Audio attachment (e.g., Apollo Loopback / BlackHole 2ch)
-   * when sharing an application window like Ableton Live whose audio isn't captured by getDisplayMedia.
+   * Attach Mac/Windows DAW interface (Apollo / BlackHole 2ch / Scarlett) in pure raw Stereo audio.
+   * Uses flexible constraints so multi-channel interfaces like UAD Apollo never fail with OverconstrainedError.
    */
   const attachDawAudioDevice = useCallback(
     async (deviceId: string) => {
@@ -474,24 +602,23 @@ export function useRoomScreenShare({
 
       if (!deviceId) {
         setAttachedDawDeviceId('');
+        stopHostMeter();
         return;
       }
 
       try {
         const audioStream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            deviceId: { exact: deviceId },
+            deviceId: { ideal: deviceId },
             echoCancellation: false,
             noiseSuppression: false,
             autoGainControl: false,
-            channelCount: 2,
           },
           video: false,
         });
         const newTrack = audioStream.getAudioTracks()[0];
         if (!newTrack) return;
 
-        // Replace any existing audio track on the share stream
         for (const oldAudio of stream.getAudioTracks()) {
           stream.removeTrack(oldAudio);
           oldAudio.stop();
@@ -499,9 +626,9 @@ export function useRoomScreenShare({
         stream.addTrack(newTrack);
         dawAudioTrackRef.current = newTrack;
         setAttachedDawDeviceId(deviceId);
-        void loadAudioInputs();
+        startHostMeter(newTrack);
+        void loadAudioInputs(false);
 
-        // Renegotiate seamlessly with connected viewers so they hear the stereo DAW feed
         for (const vid of Array.from(hostPeersRef.current.keys())) {
           void sendOfferToViewer(vid);
         }
@@ -509,8 +636,18 @@ export function useRoomScreenShare({
         setScreenError('No se pudo conectar esa interfaz de audio.');
       }
     },
-    [loadAudioInputs, sendOfferToViewer]
+    [loadAudioInputs, sendOfferToViewer, startHostMeter, stopHostMeter]
   );
+
+  const unlockViewerAudio = useCallback(() => {
+    setViewerMuted(false);
+    setViewerAudioBlocked(false);
+    const el = viewerAudioElRef.current;
+    if (el) {
+      el.muted = false;
+      void el.play().catch(() => {});
+    }
+  }, []);
 
   const hasRemoteAudio = Boolean(remoteStream && remoteStream.getAudioTracks().length > 0);
   const hasLocalAudio = Boolean(localStream && localStream.getAudioTracks().length > 0);
@@ -523,12 +660,17 @@ export function useRoomScreenShare({
     remoteStream,
     hasRemoteAudio,
     hasLocalAudio,
+    localSignalActive,
+    viewerAudioBlocked,
+    viewerMuted,
+    setViewerMuted,
+    unlockViewerAudio,
     audioInputs,
     attachedDawDeviceId,
     screenError,
     startSharing,
     stopSharing,
     attachDawAudioDevice,
-    refreshAudioInputs: loadAudioInputs,
+    refreshAudioInputs: () => loadAudioInputs(true),
   };
 }

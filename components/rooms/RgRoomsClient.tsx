@@ -206,6 +206,7 @@ export function RgRoomsClient({
   const [showBeatPicker, setShowBeatPicker] = useState(false);
   const [activeBeat, setActiveBeat] = useState<RgRoomBeatItem | null>(null);
   const [beatPlaying, setBeatPlaying] = useState(false);
+  const [beatNeedsUnlock, setBeatNeedsUnlock] = useState(false);
   const [beatChangedBy, setBeatChangedBy] = useState<string | null>(null);
   const beatAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -229,8 +230,6 @@ export function RgRoomsClient({
   const [kickingUserId, setKickingUserId] = useState<string | null>(null);
   const [isResizingRoom, setIsResizingRoom] = useState(false);
   const [screenMinimized, setScreenMinimized] = useState(false);
-  const [screenMuted, setScreenMuted] = useState(false);
-  const [screenNeedsAudioUnlock, setScreenNeedsAudioUnlock] = useState(false);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -261,8 +260,11 @@ export function RgRoomsClient({
     isHost: isRoomHost,
   });
 
-  // Bind active local or remote screen-share MediaStream to the <video> stage
-  // with automatic iOS/Android autoplay-with-sound fallback + 1-tap audio unlock
+  const { stopLocalMic } = voice;
+  const { stopSharing: stopScreenSharing } = screenShare;
+
+  // Bind active local or remote screen-share video stream to <video> (always muted here —
+  // remote audio plays reliably via useRoomScreenShare's dedicated <audio> element on iOS/Android!)
   useEffect(() => {
     const videoEl = screenVideoRef.current;
     if (!videoEl) return;
@@ -271,24 +273,9 @@ export function RgRoomsClient({
       videoEl.srcObject = stream;
     }
     if (!stream) return;
-
-    if (screenShare.isSharing || screenMuted) {
-      videoEl.muted = true;
-      void videoEl.play().catch(() => {});
-      return;
-    }
-
-    videoEl.muted = false;
-    videoEl
-      .play()
-      .then(() => setScreenNeedsAudioUnlock(false))
-      .catch(() => {
-        // Mobile Safari/Chrome blocked unmuted autoplay: keep video playing muted and show 1-tap Escuchar button
-        videoEl.muted = true;
-        setScreenNeedsAudioUnlock(true);
-        void videoEl.play().catch(() => {});
-      });
-  }, [screenShare.isSharing, screenShare.localStream, screenShare.remoteStream, screenMinimized, screenMuted]);
+    videoEl.muted = true;
+    void videoEl.play().catch(() => {});
+  }, [screenShare.isSharing, screenShare.localStream, screenShare.remoteStream, screenMinimized]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -700,6 +687,7 @@ export function RgRoomsClient({
         }
         setActiveBeat(null);
         setBeatPlaying(false);
+        setBeatNeedsUnlock(false);
         return;
       }
       setActiveBeat(beat);
@@ -719,11 +707,18 @@ export function RgRoomsClient({
           setRoomYoutube(null);
           audio
             .play()
-            .then(() => setBeatPlaying(true))
-            .catch(() => setBeatPlaying(false));
+            .then(() => {
+              setBeatPlaying(true);
+              setBeatNeedsUnlock(false);
+            })
+            .catch(() => {
+              setBeatPlaying(false);
+              setBeatNeedsUnlock(true);
+            });
         } else {
           audio.pause();
           setBeatPlaying(false);
+          setBeatNeedsUnlock(false);
         }
       } else {
         setBeatPlaying(shouldPlay);
@@ -1159,8 +1154,8 @@ export function RgRoomsClient({
         if (p.targetUserId === actorId) {
           applyBeatPlayback(null, false);
           applySamplePlayback(null, false);
-          voice.stopLocalMic();
-          screenShare.stopSharing();
+          stopLocalMic();
+          stopScreenSharing();
           setRoom(null);
           setMembers([]);
           setMessages([]);
@@ -1201,8 +1196,8 @@ export function RgRoomsClient({
     spawnReaction,
     applyBeatPlayback,
     applySamplePlayback,
-    voice.stopLocalMic,
-    screenShare.stopSharing,
+    stopLocalMic,
+    stopScreenSharing,
   ]);
 
   const handleJoinRoom = async (
@@ -2395,54 +2390,63 @@ export function RgRoomsClient({
 
             <div className="flex items-center gap-1.5 shrink-0">
               {screenShare.isSharing && (
-                <select
-                  value={screenShare.attachedDawDeviceId}
-                  onFocus={() => void screenShare.refreshAudioInputs()}
-                  onChange={(e) => void screenShare.attachDawAudioDevice(e.target.value)}
-                  aria-label="Audio DAW estéreo"
-                  className={`max-w-[140px] rounded-full bg-black/70 border px-2 py-0.5 text-[10px] font-mono focus:outline-none cursor-pointer ${
-                    screenShare.hasLocalAudio
-                      ? 'border-emerald-400/60 text-emerald-300'
-                      : 'border-white/15 text-zinc-200'
-                  }`}
-                >
-                  <option value="">
-                    {screenShare.hasLocalAudio ? '🎛️ Audio ON' : '🎛️ Audio DAW...'}
-                  </option>
-                  {screenShare.audioInputs.map((d) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label}
+                <div className="flex items-center gap-1.5">
+                  {screenShare.hasLocalAudio && (
+                    <span
+                      title={screenShare.localSignalActive ? 'Señal de audio entrando' : 'Sin señal en esta entrada'}
+                      className={`w-2 h-2 rounded-full shrink-0 transition-all ${
+                        screenShare.localSignalActive
+                          ? 'bg-emerald-400 shadow-[0_0_10px_#34d399] scale-125'
+                          : 'bg-zinc-600'
+                      }`}
+                    />
+                  )}
+                  <select
+                    value={screenShare.attachedDawDeviceId}
+                    onMouseDown={() => void screenShare.refreshAudioInputs()}
+                    onFocus={() => void screenShare.refreshAudioInputs()}
+                    onChange={(e) => void screenShare.attachDawAudioDevice(e.target.value)}
+                    aria-label="Audio DAW estéreo"
+                    className={`max-w-[140px] rounded-full bg-black/70 border px-2 py-0.5 text-[10px] font-mono focus:outline-none cursor-pointer ${
+                      screenShare.hasLocalAudio
+                        ? 'border-emerald-400/60 text-emerald-300'
+                        : 'border-white/15 text-zinc-200'
+                    }`}
+                  >
+                    <option value="">
+                      {screenShare.hasLocalAudio ? '🎛️ Audio ON' : '🎛️ Audio DAW...'}
                     </option>
-                  ))}
-                </select>
+                    {screenShare.audioInputs.map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
 
-              {!screenShare.isSharing && screenShare.remoteStream && screenNeedsAudioUnlock && (
+              {!screenShare.isSharing && screenShare.remoteStream && screenShare.viewerAudioBlocked && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const el = screenVideoRef.current;
-                    if (el) {
-                      el.muted = false;
-                      void el.play().catch(() => {});
-                    }
-                    setScreenMuted(false);
-                    setScreenNeedsAudioUnlock(false);
-                  }}
+                  onClick={screenShare.unlockViewerAudio}
                   className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-black text-[10px] font-mono font-extrabold cursor-pointer"
                 >
                   🔊 Escuchar
                 </button>
               )}
 
-              {!screenShare.isSharing && screenShare.remoteStream && !screenNeedsAudioUnlock && (
+              {!screenShare.isSharing && screenShare.remoteStream && !screenShare.viewerAudioBlocked && (
                 <button
                   type="button"
-                  onClick={() => setScreenMuted((m) => !m)}
+                  onClick={() => screenShare.setViewerMuted((m) => !m)}
                   className="p-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-zinc-200 cursor-pointer"
-                  aria-label={screenMuted ? 'Activar sonido' : 'Silenciar'}
+                  aria-label={screenShare.viewerMuted ? 'Activar sonido' : 'Silenciar'}
                 >
-                  {screenMuted ? <VolumeX className="w-3 h-3 text-red-300" /> : <Volume2 className="w-3 h-3 text-emerald-300" />}
+                  {screenShare.viewerMuted ? (
+                    <VolumeX className="w-3 h-3 text-red-300" />
+                  ) : (
+                    <Volume2 className="w-3 h-3 text-emerald-300" />
+                  )}
                 </button>
               )}
 
@@ -2494,7 +2498,7 @@ export function RgRoomsClient({
                 ref={screenVideoRef}
                 autoPlay
                 playsInline
-                muted={screenShare.isSharing || screenMuted}
+                muted
                 className="w-full h-full object-contain"
               />
             </div>
@@ -2624,6 +2628,15 @@ export function RgRoomsClient({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {beatNeedsUnlock && (
+              <button
+                type="button"
+                onClick={() => applyBeatPlayback(activeBeat, true)}
+                className="px-2.5 py-1 rounded-full bg-emerald-400 text-black text-[10px] font-mono font-extrabold cursor-pointer"
+              >
+                🔊 Escuchar
+              </button>
+            )}
             <Link
               href={`/studio?beat=${encodeURIComponent(activeBeat.slug)}`}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#a855f7]/20 hover:bg-[#a855f7]/35 border border-[#a855f7]/45 text-[10px] font-mono font-bold text-[#e9d5ff] transition-colors"
