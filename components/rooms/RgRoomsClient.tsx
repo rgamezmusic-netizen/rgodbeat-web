@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -54,7 +54,7 @@ import {
   type RgUserSticker,
 } from '@/lib/rooms/types';
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
-import { RgSnakeArena } from './minigames/RgSnakeArena';
+import { RgSnakeArena, type SnakeBonusAsset } from './minigames/RgSnakeArena';
 import { RG_AVATAR_BADGES, resolveAvatarBadge, toBadgeAvatarValue } from '@/lib/rooms/badges';
 import { compressTrackIfNeeded } from '@/lib/rooms/audioCompressor';
 import { extractYouTubeVideoId } from '@/lib/rooms/moderation';
@@ -239,6 +239,60 @@ export function RgRoomsClient({
       ? room.created_by
       : members[0]?.user_id || '';
   const isRoomHost = Boolean(actorId && hostUserId && actorId === hostUserId);
+
+  // Lightweight pool of beat covers, participant stickers & profile photos for sporadic Snake collectibles
+  const snakeBonusAssets = useMemo<SnakeBonusAsset[]>(() => {
+    const out: SnakeBonusAsset[] = [];
+    const seen = new Set<string>();
+
+    let beatCount = 0;
+    for (const b of beats) {
+      if (beatCount >= 6) break;
+      if (b.cover && !seen.has(b.cover)) {
+        seen.add(b.cover);
+        out.push({ kind: 'beat', url: b.cover });
+        beatCount++;
+      }
+    }
+
+    let stickerCount = 0;
+    for (const m of messages) {
+      if (stickerCount >= 6) break;
+      if (m.sticker_url && !seen.has(m.sticker_url)) {
+        seen.add(m.sticker_url);
+        out.push({ kind: 'sticker', url: m.sticker_url });
+        stickerCount++;
+      }
+    }
+    for (const s of savedStickersForAvatar) {
+      if (stickerCount >= 6) break;
+      if (s.public_url && !seen.has(s.public_url)) {
+        seen.add(s.public_url);
+        out.push({ kind: 'sticker', url: s.public_url });
+        stickerCount++;
+      }
+    }
+
+    let avatarCount = 0;
+    const rawAvatars: Array<string | null | undefined> = [
+      myAvatarUrl,
+      ...members.map((m) => m.avatar_url),
+    ];
+    for (const raw of rawAvatars) {
+      if (avatarCount >= 6) break;
+      if (!raw || seen.has(raw)) continue;
+      seen.add(raw);
+      const badge = resolveAvatarBadge(raw);
+      if (badge) {
+        out.push({ kind: 'avatar', emoji: badge.emoji });
+      } else {
+        out.push({ kind: 'avatar', url: raw });
+      }
+      avatarCount++;
+    }
+
+    return out;
+  }, [beats, messages, savedStickersForAvatar, members, myAvatarUrl]);
 
   useEffect(() => {
     hostUserIdRef.current = hostUserId;
@@ -3295,6 +3349,7 @@ export function RgRoomsClient({
           currentUserId={actorId}
           artistName={artistName || 'Artista'}
           isGuest={isGuest}
+          bonusAssets={snakeBonusAssets}
           onClose={() => setShowSnakeGame(false)}
         />
       )}

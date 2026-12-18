@@ -15,11 +15,18 @@ import {
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 
+export interface SnakeBonusAsset {
+  kind: 'beat' | 'sticker' | 'avatar';
+  url?: string;
+  emoji?: string;
+}
+
 interface RgSnakeArenaProps {
   roomId: string;
   currentUserId: string;
   artistName: string;
   isGuest?: boolean;
+  bonusAssets?: SnakeBonusAsset[];
   onClose: () => void;
 }
 
@@ -39,6 +46,7 @@ interface SnakeState {
   angle: number;
   alive: boolean;
   score: number;
+  beatPickups?: number;
   targetLen: number;
   isBot?: boolean;
   shield: boolean;
@@ -58,12 +66,20 @@ interface PowerItem {
   kind: PowerKind;
 }
 
+interface BonusItem {
+  x: number;
+  y: number;
+  assetIdx: number;
+  kind: 'beat' | 'sticker' | 'avatar';
+}
+
 interface ArenaSnapshot {
   matchId: string;
   phase: 'lobby' | 'playing' | 'ended';
   snakes: SnakeState[];
   foods: FoodItem[];
   powers: PowerItem[];
+  bonuses?: BonusItem[];
   /** When > now, arena walls are OPEN for everyone to wrap through */
   portalUntil: number;
   winnerId: string | null;
@@ -87,10 +103,12 @@ const SPEED = 6.5; // px per tick
 const MAX_TURN = 0.31; // crisp, responsive curved steering
 const HEAD_RADIUS = 8.5;
 const SEG_RADIUS = 6.8;
-const EAT_RADIUS = 18;
-const MAGNET_RADIUS = 76;
+const EAT_RADIUS = 20;
+const BONUS_EAT_RADIUS = 24;
+const MAGNET_RADIUS = 78;
 const COLLISION_RADIUS = 12.5;
-const FOOD_TARGET = 26;
+const FOOD_TARGET = 56;
+const MAX_TARGET_LEN = 105;
 const PORTAL_DURATION_MS = 10_000; // 10s open walls (+ stays open until crossing tail exits)
 const MAGNET_DURATION_MS = 5000;
 
@@ -105,6 +123,30 @@ const SNAKE_COLORS = [
 
 function r1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+function distSqPointToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const len2 = abx * abx + aby * aby;
+  if (len2 < 0.0001) {
+    const dx = px - ax;
+    const dy = py - ay;
+    return dx * dx + dy * dy;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / len2));
+  const cx = ax + abx * t;
+  const cy = ay + aby * t;
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy;
 }
 
 function normalizeAngle(a: number): number {
@@ -288,6 +330,7 @@ export function RgSnakeArena({
   currentUserId,
   artistName,
   isGuest = false,
+  bonusAssets = [],
   onClose,
 }: RgSnakeArenaProps) {
   const [pool, setPool] = useState<MatchPool>('room');
@@ -299,6 +342,7 @@ export function RgSnakeArena({
     snakes: [],
     foods: [],
     powers: [],
+    bonuses: [],
     portalUntil: 0,
     winnerId: null,
     winnerName: null,
@@ -333,9 +377,25 @@ export function RgSnakeArena({
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const shieldSpawnedRef = useRef<boolean>(false);
   const recordedMatchIdRef = useRef<string>('');
+  const bonusAssetsRef = useRef<SnakeBonusAsset[]>(bonusAssets);
+  const bonusImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const [myId] = useState<string>(
     () => currentUserId || `guest-${Math.random().toString(36).slice(2, 8)}`
   );
+
+  // Preload lightweight room figures (beat covers, participant stickers, profile avatars) once
+  useEffect(() => {
+    bonusAssetsRef.current = bonusAssets;
+    const cache = bonusImagesRef.current;
+    for (const asset of bonusAssets) {
+      if (!asset.url || cache.has(asset.url)) continue;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.src = asset.url;
+      cache.set(asset.url, img);
+    }
+  }, [bonusAssets]);
 
   const commitSnapshot = useCallback((next: ArenaSnapshot) => {
     prevSnapshotRef.current = snapshotRef.current;
@@ -365,7 +425,12 @@ export function RgSnakeArena({
     void fetch('/api/rooms/snake', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ points: mySnake.score, won }),
+      body: JSON.stringify({
+        points: mySnake.score,
+        won,
+        matchId: snapshot.matchId,
+        beatPickups: mySnake.beatPickups ?? 0,
+      }),
     }).catch(() => {});
   }, [isGuest, snapshot.phase, snapshot.matchId, snapshot.snakes, snapshot.winnerId, myId]);
 
@@ -520,6 +585,7 @@ export function RgSnakeArena({
         snakes,
         foods,
         powers: [{ x: firstPortal.x, y: firstPortal.y, kind: 'portal' }],
+        bonuses: [],
         portalUntil: 0,
         winnerId: null,
         winnerName: null,
@@ -539,6 +605,7 @@ export function RgSnakeArena({
         const nextTick = cur.tick + 1;
         const foodsNext = [...cur.foods];
         const powersNext = [...cur.powers];
+        const bonusesNext = [...(cur.bonuses ?? [])];
         let portalUntilNext = cur.portalUntil;
         const wallsOpen = portalUntilNext > now || isAnySnakeCrossingWall(cur.snakes);
 
@@ -557,6 +624,7 @@ export function RgSnakeArena({
           let alive = true;
           let shield = snake.shield;
           let score = snake.score;
+          let beatPickups = snake.beatPickups ?? 0;
           let targetLen = snake.targetLen ?? BABY_LENGTH;
           let magnetUntil = snake.magnetUntil;
           let invulnUntil = snake.invulnUntil ?? 0;
@@ -583,25 +651,39 @@ export function RgSnakeArena({
           }
 
           if (alive && !respawnedByShield) {
+            const wrapped =
+              Math.abs(nx - head.x) > WORLD_W * 0.45 || Math.abs(ny - head.y) > WORLD_H * 0.45;
+            const segAx = wrapped ? nx : head.x;
+            const segAy = wrapped ? ny : head.y;
+
             const eatR = magnetUntil > now ? MAGNET_RADIUS : EAT_RADIUS;
             const eatR2 = eatR * eatR;
             for (let fi = foodsNext.length - 1; fi >= 0; fi--) {
               const f = foodsNext[fi];
-              const dx = f.x - nx;
-              const dy = f.y - ny;
-              if (dx * dx + dy * dy <= eatR2) {
+              if (distSqPointToSegment(f.x, f.y, segAx, segAy, nx, ny) <= eatR2) {
                 const pts = f.gold ? 2 : 1;
                 score += pts;
-                targetLen = Math.min(72, targetLen + pts * 2);
+                targetLen = Math.min(MAX_TARGET_LEN, targetLen + (f.gold ? 3 : 2));
                 foodsNext.splice(fi, 1);
+              }
+            }
+
+            // Sporadic collectible figures (beats, participant stickers, profile photos) => +5 pts & +8 growth!
+            const bonusR = magnetUntil > now ? MAGNET_RADIUS : BONUS_EAT_RADIUS;
+            const bonusR2 = bonusR * bonusR;
+            for (let bi = bonusesNext.length - 1; bi >= 0; bi--) {
+              const b = bonusesNext[bi];
+              if (distSqPointToSegment(b.x, b.y, segAx, segAy, nx, ny) <= bonusR2) {
+                score += 5;
+                if (b.kind === 'beat') beatPickups += 1;
+                targetLen = Math.min(MAX_TARGET_LEN, targetLen + 8);
+                bonusesNext.splice(bi, 1);
               }
             }
 
             for (let pi = powersNext.length - 1; pi >= 0; pi--) {
               const p = powersNext[pi];
-              const dx = p.x - nx;
-              const dy = p.y - ny;
-              if (dx * dx + dy * dy <= 22 * 22) {
+              if (distSqPointToSegment(p.x, p.y, segAx, segAy, nx, ny) <= 23 * 23) {
                 powersNext.splice(pi, 1);
                 if (p.kind === 'portal') portalUntilNext = now + PORTAL_DURATION_MS;
                 if (p.kind === 'shield') shield = true;
@@ -619,6 +701,7 @@ export function RgSnakeArena({
             alive,
             shield,
             score,
+            beatPickups,
             targetLen,
             magnetUntil,
             invulnUntil,
@@ -680,6 +763,32 @@ export function RgSnakeArena({
           powersNext.push({ x: pt.x, y: pt.y, kind });
         }
 
+        // Sporadic collectible figures (beats, participant stickers, avatars) — max 3 on map
+        const availableAssets = bonusAssetsRef.current;
+        if (
+          bonusesNext.length < 3 &&
+          (nextTick === 35 || (nextTick > 35 && nextTick % 85 === 0))
+        ) {
+          const pt = randomWorldPoint(75);
+          if (availableAssets.length > 0) {
+            const assetIdx = Math.floor(Math.random() * availableAssets.length);
+            bonusesNext.push({
+              x: pt.x,
+              y: pt.y,
+              assetIdx,
+              kind: availableAssets[assetIdx].kind,
+            });
+          } else {
+            const fallbackKinds: Array<'beat' | 'sticker' | 'avatar'> = ['beat', 'sticker', 'avatar'];
+            bonusesNext.push({
+              x: pt.x,
+              y: pt.y,
+              assetIdx: 0,
+              kind: fallbackKinds[nextTick % fallbackKinds.length],
+            });
+          }
+        }
+
         // Pure Last Snake Standing — NO point limit!
         const topScorer = [...movedSnakes].sort((a, b) => b.score - a.score)[0];
         const aliveSnakes = movedSnakes.filter((s) => s.alive);
@@ -701,8 +810,9 @@ export function RgSnakeArena({
           matchId: cur.matchId,
           phase,
           snakes: movedSnakes,
-          foods: foodsNext.slice(0, 56),
+          foods: foodsNext.slice(0, 90),
           powers: powersNext,
+          bonuses: bonusesNext,
           portalUntil: portalUntilNext,
           winnerId,
           winnerName,
@@ -922,6 +1032,56 @@ export function RgSnakeArena({
             ctx.textBaseline = 'middle';
             ctx.fillText(p.kind === 'portal' ? '🌀' : p.kind === 'shield' ? '🛡️' : '🧲', p.x, p.y + 1);
             ctx.restore();
+          }
+
+          // Sporadic Collectible Figures (Beats, Participant Stickers, Profile Photos) — +5 growth!
+          const curBonuses = cur.bonuses ?? [];
+          if (curBonuses.length > 0) {
+            const pulse = 1 + Math.sin(now / 240) * 0.07;
+            const r = 15 * pulse;
+            const poolAssets = bonusAssetsRef.current;
+            const imgCache = bonusImagesRef.current;
+
+            for (const b of curBonuses) {
+              const asset =
+                poolAssets.length > 0 ? poolAssets[b.assetIdx % poolAssets.length] : undefined;
+              const ringColor =
+                b.kind === 'beat' ? '#c084fc' : b.kind === 'sticker' ? '#fbbf24' : '#34d399';
+
+              ctx.save();
+              ctx.shadowColor = ringColor;
+              ctx.shadowBlur = 14;
+              ctx.fillStyle = '#15131f';
+              ctx.beginPath();
+              ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.shadowBlur = 0;
+
+              const img = asset?.url ? imgCache.get(asset.url) : undefined;
+              if (img && img.complete && img.naturalWidth > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, r - 1.2, 0, Math.PI * 2);
+                ctx.clip();
+                ctx.drawImage(img, b.x - r, b.y - r, r * 2, r * 2);
+                ctx.restore();
+              } else {
+                ctx.font = '15px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const fallbackEmoji =
+                  asset?.emoji ||
+                  (b.kind === 'beat' ? '🎵' : b.kind === 'sticker' ? '🎨' : '🎧');
+                ctx.fillText(fallbackEmoji, b.x, b.y + 1);
+              }
+
+              ctx.strokeStyle = ringColor;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
           }
 
           // Smooth 60fps interpolated snakes
@@ -1152,7 +1312,7 @@ export function RgSnakeArena({
           </div>
         </div>
 
-        {/* Single-Line Scoreboard + Powers Strip */}
+        {/* Lobby Ready Players + Powers Strip (during play, leaderboard moves to Slither-style corner HUD) */}
         <div className="flex items-center justify-between gap-2 overflow-x-auto [scrollbar-width:none] text-[10px] font-mono shrink-0">
           {snapshot.phase === 'lobby' ? (
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1171,21 +1331,8 @@ export function RgSnakeArena({
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 shrink-0">
-              {leaderboard.slice(0, 6).map((s) => (
-                <span
-                  key={s.id}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
-                    s.alive
-                      ? 'bg-white/[0.04] border-white/10 text-white'
-                      : 'bg-black/40 border-white/5 text-zinc-600 line-through'
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
-                  <span>{s.name}</span>
-                  <strong className="text-[#fbbf24]">{s.score}</strong>
-                </span>
-              ))}
+            <div className="text-zinc-500 shrink-0">
+              {snapshot.snakes.filter((s) => s.alive).length}/{snapshot.snakes.length} 🐍
             </div>
           )}
 
@@ -1211,6 +1358,37 @@ export function RgSnakeArena({
           }`}
         >
           <canvas ref={canvasRef} className="w-full h-full block" />
+
+          {/* Slither.io-style Top-Left Live Ranking (names only, ordered by pellets eaten) */}
+          {snapshot.phase === 'playing' && leaderboard.length > 0 && (
+            <div className="pointer-events-none select-none absolute top-2.5 left-2.5 z-10 rounded-xl bg-black/45 backdrop-blur-[2px] border border-white/[0.08] px-2.5 py-1.5 max-w-[140px]">
+              <ol className="space-y-0.5 text-[10px] font-mono leading-tight">
+                {leaderboard.slice(0, 6).map((s, idx) => (
+                  <li
+                    key={s.id}
+                    className={`flex items-center gap-1.5 truncate ${
+                      !s.alive
+                        ? 'text-zinc-600 line-through'
+                        : idx === 0
+                          ? 'text-[#fbbf24] font-bold'
+                          : s.id === myId
+                            ? 'text-white font-bold'
+                            : 'text-zinc-200'
+                    }`}
+                  >
+                    <span className="w-2.5 shrink-0 text-[9px] text-zinc-500">
+                      {idx === 0 ? '👑' : `${idx + 1}.`}
+                    </span>
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    <span className="truncate">{s.name}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           {/* Lobby Overlay */}
           {snapshot.phase === 'lobby' && (
