@@ -316,12 +316,17 @@ export function useRoomScreenShare({
 
             const incomingStream = new MediaStream();
             pc.ontrack = (ev) => {
-              if (ev.streams[0]) {
-                setRemoteStream(ev.streams[0]);
-              } else {
+              if (ev.track && !incomingStream.getTrackById(ev.track.id)) {
                 incomingStream.addTrack(ev.track);
-                setRemoteStream(new MediaStream(incomingStream.getTracks()));
               }
+              if (ev.streams[0]) {
+                for (const t of ev.streams[0].getTracks()) {
+                  if (!incomingStream.getTrackById(t.id)) {
+                    incomingStream.addTrack(t);
+                  }
+                }
+              }
+              setRemoteStream(new MediaStream(incomingStream.getTracks()));
             };
 
             pc.onconnectionstatechange = () => {
@@ -507,17 +512,23 @@ export function useRoomScreenShare({
     [loadAudioInputs, sendOfferToViewer]
   );
 
+  const hasRemoteAudio = Boolean(remoteStream && remoteStream.getAudioTracks().length > 0);
+  const hasLocalAudio = Boolean(localStream && localStream.getAudioTracks().length > 0);
+
   return {
     canShareScreen,
     isSharing,
     sharerInfo,
     localStream,
     remoteStream,
+    hasRemoteAudio,
+    hasLocalAudio,
     audioInputs,
     attachedDawDeviceId,
     screenError,
     startSharing,
     stopSharing,
     attachDawAudioDevice,
+    refreshAudioInputs: loadAudioInputs,
   };
 }

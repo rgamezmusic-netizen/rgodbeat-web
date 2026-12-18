@@ -488,21 +488,22 @@ export async function POST(req: NextRequest) {
   return response;
 }
 
-/** PATCH /api/rooms/join — VIP Host can rename their active room (up to 32 chars). */
+/** PATCH /api/rooms/join — Host controls: rename (VIP), kick inactive member, or resize room capacity live. */
 export async function PATCH(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
-
-  const identity = await resolveRoomIdentity(user);
-  if (!identity.isVip) {
-    return NextResponse.json(
-      { error: 'Cambiar el nombre de la sala es una función VIP.' },
-      { status: 403 }
-    );
+  const guest = !user ? await readGuestSession() : null;
+  if (!user && !guest) {
+    return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
   }
 
-  let body: { roomId?: string; customName?: string };
+  let body: {
+    action?: 'rename' | 'kick' | 'resize';
+    roomId?: string;
+    customName?: string;
+    targetUserId?: string;
+    roomSize?: number;
+  };
   try {
     body = await req.json();
   } catch {
@@ -512,6 +513,132 @@ export async function PATCH(req: NextRequest) {
   const roomId = typeof body.roomId === 'string' ? body.roomId : '';
   if (roomId.length < 32) {
     return NextResponse.json({ error: 'Sala inválida.' }, { status: 400 });
+  }
+
+  const actorId = user ? user.id : guest!.guestId;
+  const identity = user ? await resolveRoomIdentity(user) : null;
+  const isVip = Boolean(identity?.isVip);
+  const admin = createAdminClient();
+
+  // Verify caller is an active member of this room
+  const [{ data: roomRow }, { data: activeMembers }] = await Promise.all([
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (admin as any)
+      .from('rg_rooms')
+      .select('*')
+      .eq('id', roomId)
+      .maybeSingle(),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (admin as any)
+      .from('rg_room_members')
+      .select('id,user_id,artist_name,artist_slug,avatar_url,role,joined_at')
+      .eq('room_id', roomId)
+      .is('left_at', null)
+      .order('joined_at', { ascending: true }),
+  ]);
+
+  const membersList = Array.isArray(activeMembers) ? activeMembers : [];
+  const callerMember = membersList.find((m: { user_id: string }) => m.user_id === actorId);
+  if (!roomRow || !callerMember) {
+    return NextResponse.json({ error: 'No perteneces a esta sala activa.' }, { status: 403 });
+  }
+
+  const action = body.action || 'rename';
+  const isRoomCreatorOrFirst =
+    (roomRow.created_by && roomRow.created_by === actorId) ||
+    membersList[0]?.user_id === actorId;
+
+  // ==================== ACTION: KICK MEMBER ====================
+  if (action === 'kick') {
+    const targetUserId = typeof body.targetUserId === 'string' ? body.targetUserId : '';
+    if (!targetUserId || targetUserId === actorId) {
+      return NextResponse.json({ error: 'Usuario inválido.' }, { status: 400 });
+    }
+    if (!isRoomCreatorOrFirst && !isVip) {
+      return NextResponse.json({ error: 'Solo el anfitrión puede sacar miembros.' }, { status: 403 });
+    }
+
+    const nowIso = new Date().toISOString();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (admin as any)
+      .from('rg_room_members')
+      .update({ left_at: nowIso })
+      .eq('room_id', roomId)
+      .eq('user_id', targetUserId)
+      .is('left_at', null);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: remainingMembers } = await (admin as any)
+      .from('rg_room_members')
+      .select('id,user_id,artist_name,artist_slug,avatar_url,role,joined_at')
+      .eq('room_id', roomId)
+      .is('left_at', null)
+      .order('joined_at', { ascending: true });
+
+    const nextMembers = Array.isArray(remainingMembers) ? remainingMembers : [];
+    const nextCount = nextMembers.length;
+    const nextStatus =
+      nextCount === 0 ? 'closed' : nextCount >= Number(roomRow.room_size) ? 'full' : 'open';
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: updatedRoom } = await (admin as any)
+      .from('rg_rooms')
+      .update({ current_count: nextCount, status: nextStatus, last_activity_at: nowIso })
+      .eq('id', roomId)
+      .select('*')
+      .single();
+
+    return NextResponse.json(
+      { ok: true, room: sanitizeRoomForClient(updatedRoom), members: nextMembers },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  // ==================== ACTION: RESIZE ROOM CAPACITY LIVE ====================
+  if (action === 'resize') {
+    const maxAllowed = isVip ? MAX_VIP_ROOM_SIZE : 6;
+    const requestedSize = Number(body.roomSize);
+    const minAllowed = Math.max(2, membersList.length);
+    if (!Number.isInteger(requestedSize) || requestedSize < minAllowed || requestedSize > maxAllowed) {
+      return NextResponse.json(
+        {
+          error: isVip
+            ? `Capacidad permitida: entre ${minAllowed} y ${MAX_VIP_ROOM_SIZE}.`
+            : `Gratis hasta 6 personas (con VIP hasta ${MAX_VIP_ROOM_SIZE}).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const nextStatus = membersList.length >= requestedSize ? 'full' : 'open';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: updatedRoom, error: resizeErr } = await (admin as any)
+      .from('rg_rooms')
+      .update({
+        room_size: requestedSize,
+        status: nextStatus,
+        last_activity_at: new Date().toISOString(),
+      })
+      .eq('id', roomId)
+      .select('*')
+      .single();
+
+    if (resizeErr || !updatedRoom) {
+      return NextResponse.json({ error: 'No se pudo cambiar la capacidad.' }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      { ok: true, room: sanitizeRoomForClient(updatedRoom) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  // ==================== ACTION: RENAME ROOM (VIP) ====================
+  if (!user || !isVip) {
+    return NextResponse.json(
+      { error: 'Cambiar el nombre de la sala es una función VIP.' },
+      { status: 403 }
+    );
   }
 
   const rawName = typeof body.customName === 'string' ? body.customName.trim() : '';
@@ -525,20 +652,6 @@ export async function PATCH(req: NextRequest) {
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: membership } = await (supabase as any)
-    .from('rg_room_members')
-    .select('id')
-    .eq('room_id', roomId)
-    .eq('user_id', user.id)
-    .is('left_at', null)
-    .maybeSingle();
-
-  if (!membership) {
-    return NextResponse.json({ error: 'No perteneces a esta sala activa.' }, { status: 403 });
-  }
-
-  const admin = createAdminClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: updated, error } = await (admin as any)
     .from('rg_rooms')
     .update({ custom_name: cleanName, last_activity_at: new Date().toISOString() })
@@ -550,7 +663,10 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'No se pudo actualizar el nombre.' }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, room: updated }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json(
+    { ok: true, room: sanitizeRoomForClient(updated) },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
 
 /** PUT /api/rooms/join — lightweight 45s presence heartbeat so active users stay online while ghosts get pruned after 3m. */

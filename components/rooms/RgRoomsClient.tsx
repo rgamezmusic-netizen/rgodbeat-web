@@ -226,8 +226,11 @@ export function RgRoomsClient({
   const [roomYoutubeMinimized, setRoomYoutubeMinimized] = useState(false);
   const [delegatedHostId, setDelegatedHostId] = useState<string | null>(null);
   const [showHostTransfer, setShowHostTransfer] = useState(false);
+  const [kickingUserId, setKickingUserId] = useState<string | null>(null);
+  const [isResizingRoom, setIsResizingRoom] = useState(false);
   const [screenMinimized, setScreenMinimized] = useState(false);
   const [screenMuted, setScreenMuted] = useState(false);
+  const [screenNeedsAudioUnlock, setScreenNeedsAudioUnlock] = useState(false);
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const sampleInputRef = useRef<HTMLInputElement>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -259,6 +262,7 @@ export function RgRoomsClient({
   });
 
   // Bind active local or remote screen-share MediaStream to the <video> stage
+  // with automatic iOS/Android autoplay-with-sound fallback + 1-tap audio unlock
   useEffect(() => {
     const videoEl = screenVideoRef.current;
     if (!videoEl) return;
@@ -266,10 +270,25 @@ export function RgRoomsClient({
     if (videoEl.srcObject !== stream) {
       videoEl.srcObject = stream;
     }
-    if (stream) {
+    if (!stream) return;
+
+    if (screenShare.isSharing || screenMuted) {
+      videoEl.muted = true;
       void videoEl.play().catch(() => {});
+      return;
     }
-  }, [screenShare.isSharing, screenShare.localStream, screenShare.remoteStream, screenMinimized]);
+
+    videoEl.muted = false;
+    videoEl
+      .play()
+      .then(() => setScreenNeedsAudioUnlock(false))
+      .catch(() => {
+        // Mobile Safari/Chrome blocked unmuted autoplay: keep video playing muted and show 1-tap Escuchar button
+        videoEl.muted = true;
+        setScreenNeedsAudioUnlock(true);
+        void videoEl.play().catch(() => {});
+      });
+  }, [screenShare.isSharing, screenShare.localStream, screenShare.remoteStream, screenMinimized, screenMuted]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -831,6 +850,79 @@ export function RgRoomsClient({
     [isRoomHost, actorId, screenShare]
   );
 
+  const handleKickMember = useCallback(
+    async (targetMember: RgRoomMember) => {
+      if (!room || !isRoomHost || targetMember.user_id === actorId || kickingUserId) return;
+      setKickingUserId(targetMember.user_id);
+      setError(null);
+      try {
+        const res = await fetch('/api/rooms/join', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'kick',
+            roomId: room.id,
+            targetUserId: targetMember.user_id,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'No se pudo sacar al usuario.');
+        }
+        if (data?.room) setRoom(data.room);
+        if (Array.isArray(data?.members)) setMembers(data.members);
+        void channelRef.current?.send({
+          type: 'broadcast',
+          event: 'member_kicked',
+          payload: { hostId: actorId, targetUserId: targetMember.user_id },
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo sacar al usuario.');
+      } finally {
+        setKickingUserId(null);
+      }
+    },
+    [room, isRoomHost, actorId, kickingUserId]
+  );
+
+  const handleResizeRoom = useCallback(
+    async (nextSize: number) => {
+      if (!room || !isRoomHost || isResizingRoom) return;
+      const maxAllowed = isVip ? MAX_VIP_ROOM_SIZE : 6;
+      const minAllowed = Math.max(2, members.length);
+      if (nextSize < minAllowed || nextSize > maxAllowed || nextSize === room.room_size) return;
+
+      setIsResizingRoom(true);
+      setError(null);
+      try {
+        const res = await fetch('/api/rooms/join', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'resize',
+            roomId: room.id,
+            roomSize: nextSize,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'No se pudo cambiar la capacidad.');
+        }
+        if (data?.room) setRoom(data.room);
+        void channelRef.current?.send({
+          type: 'broadcast',
+          event: 'room_resized',
+          payload: { roomSize: nextSize },
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo cambiar la capacidad.');
+      } finally {
+        setIsResizingRoom(false);
+      }
+    },
+    [room, isRoomHost, isResizingRoom, isVip, members.length]
+  );
+
   const handleDraftChange = useCallback(
     (val: string) => {
       setDraft(val);
@@ -1061,6 +1153,28 @@ export function RgRoomsClient({
         setDelegatedHostId(p.toHostId);
         setShowHostTransfer(false);
       })
+      .on('broadcast', { event: 'member_kicked' }, ({ payload }) => {
+        const p = payload as { targetUserId?: string };
+        if (!p?.targetUserId) return;
+        if (p.targetUserId === actorId) {
+          applyBeatPlayback(null, false);
+          applySamplePlayback(null, false);
+          voice.stopLocalMic();
+          screenShare.stopSharing();
+          setRoom(null);
+          setMembers([]);
+          setMessages([]);
+          setError('El anfitrión te sacó de la sala.');
+        } else {
+          setMembers((prev) => prev.filter((m) => m.user_id !== p.targetUserId));
+        }
+      })
+      .on('broadcast', { event: 'room_resized' }, ({ payload }) => {
+        const p = payload as { roomSize?: number };
+        if (typeof p?.roomSize === 'number') {
+          setRoom((prev) => (prev ? { ...prev, room_size: p.roomSize! } : prev));
+        }
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           void channel.send({
@@ -1087,6 +1201,8 @@ export function RgRoomsClient({
     spawnReaction,
     applyBeatPlayback,
     applySamplePlayback,
+    voice.stopLocalMic,
+    screenShare.stopSharing,
   ]);
 
   const handleJoinRoom = async (
@@ -1962,12 +2078,14 @@ export function RgRoomsClient({
               {isRoomHost && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (members.length > 1) setShowHostTransfer((v) => !v);
-                  }}
-                  title={members.length > 1 ? 'Anfitrión · Clic para delegar' : 'Eres el anfitrión'}
-                  className="p-0.5 rounded-full text-[#fbbf24] hover:bg-[#fbbf24]/15 transition-colors cursor-pointer shrink-0"
-                  aria-label="Anfitrión"
+                  onClick={() => setShowHostTransfer((v) => !v)}
+                  title="Panel de Anfitrión (capacidad, sacar o delegar)"
+                  className={`p-1 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    showHostTransfer
+                      ? 'bg-[#fbbf24]/25 text-[#fbbf24]'
+                      : 'text-[#fbbf24] hover:bg-[#fbbf24]/15'
+                  }`}
+                  aria-label="Panel de Anfitrión"
                 >
                   <Crown className="w-3.5 h-3.5" />
                 </button>
@@ -2175,35 +2293,91 @@ export function RgRoomsClient({
         </div>
       </div>
 
-      {/* Host Delegation Compact Bar (1-tap transfer 👑 to another member in the room) */}
-      {isRoomHost && showHostTransfer && members.length > 1 && (
-        <div className="shrink-0 mt-2 rounded-2xl bg-[#161221]/95 border border-[#fbbf24]/35 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#fbbf24]">
-              <Crown className="w-3 h-3" />
-              <span>Pasar a:</span>
-            </span>
-            {members
-              .filter((m) => m.user_id !== actorId)
-              .map((m) => (
+      {/* Host Control Panel: Live Capacity (+/-) + Member Kick / Pass Host (works on phone & PC) */}
+      {isRoomHost && showHostTransfer && (
+        <div className="shrink-0 mt-2 rounded-2xl bg-[#161221]/95 border border-[#fbbf24]/35 p-3 space-y-2.5 shadow-lg">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-black/50 border border-white/10 px-2 py-0.5 text-[11px] font-mono">
+                <Users className="w-3 h-3 text-[#c084fc]" />
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => handleTransferHost(m)}
-                  className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-[#fbbf24]/20 border border-white/10 hover:border-[#fbbf24]/60 text-[10px] font-mono text-white transition-colors cursor-pointer"
+                  disabled={isResizingRoom || room.room_size <= Math.max(2, members.length)}
+                  onClick={() => void handleResizeRoom(room.room_size - 1)}
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                  aria-label="Reducir capacidad"
                 >
-                  {m.artist_name}
+                  <Minus className="w-3 h-3" />
                 </button>
-              ))}
+                <span className="font-bold text-white min-w-[34px] text-center">
+                  {members.length}/{room.room_size}
+                </span>
+                <button
+                  type="button"
+                  disabled={isResizingRoom || room.room_size >= (isVip ? MAX_VIP_ROOM_SIZE : 6)}
+                  onClick={() => void handleResizeRoom(room.room_size + 1)}
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-zinc-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                  aria-label="Aumentar capacidad"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+              {!isVip && room.room_size >= 6 && (
+                <span className="text-[10px] font-mono text-[#fbbf24]/80">VIP · 23</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHostTransfer(false)}
+              className="text-zinc-500 hover:text-white cursor-pointer"
+              aria-label="Cerrar panel"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowHostTransfer(false)}
-            className="text-zinc-500 hover:text-white cursor-pointer"
-            aria-label="Cerrar"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+
+          {members.filter((m) => m.user_id !== actorId).length > 0 && (
+            <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
+              {members
+                .filter((m) => m.user_id !== actorId)
+                .map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.06]"
+                  >
+                    <span className="text-xs font-mono text-white truncate">
+                      {m.artist_name}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTransferHost(m)}
+                        title={`Pasar anfitrión a ${m.artist_name}`}
+                        aria-label={`Pasar anfitrión a ${m.artist_name}`}
+                        className="px-2 py-1 rounded-full bg-[#fbbf24]/15 hover:bg-[#fbbf24]/30 border border-[#fbbf24]/45 text-[#fbbf24] text-[10px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Crown className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={kickingUserId === m.user_id}
+                        onClick={() => void handleKickMember(m)}
+                        title={`Sacar a ${m.artist_name}`}
+                        aria-label={`Sacar a ${m.artist_name}`}
+                        className="px-2 py-1 rounded-full bg-red-500/15 hover:bg-red-500/35 border border-red-500/40 text-red-300 text-[10px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-40"
+                      >
+                        {kickingUserId === m.user_id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <X className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -2220,14 +2394,21 @@ export function RgRoomsClient({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {screenShare.isSharing && screenShare.audioInputs.length > 0 && (
+              {screenShare.isSharing && (
                 <select
                   value={screenShare.attachedDawDeviceId}
+                  onFocus={() => void screenShare.refreshAudioInputs()}
                   onChange={(e) => void screenShare.attachDawAudioDevice(e.target.value)}
                   aria-label="Audio DAW estéreo"
-                  className="max-w-[130px] rounded-full bg-black/70 border border-white/15 px-2 py-0.5 text-[10px] font-mono text-zinc-200 focus:outline-none cursor-pointer"
+                  className={`max-w-[140px] rounded-full bg-black/70 border px-2 py-0.5 text-[10px] font-mono focus:outline-none cursor-pointer ${
+                    screenShare.hasLocalAudio
+                      ? 'border-emerald-400/60 text-emerald-300'
+                      : 'border-white/15 text-zinc-200'
+                  }`}
                 >
-                  <option value="">🎛️ Audio DAW...</option>
+                  <option value="">
+                    {screenShare.hasLocalAudio ? '🎛️ Audio ON' : '🎛️ Audio DAW...'}
+                  </option>
                   {screenShare.audioInputs.map((d) => (
                     <option key={d.deviceId} value={d.deviceId}>
                       {d.label}
@@ -2236,7 +2417,25 @@ export function RgRoomsClient({
                 </select>
               )}
 
-              {!screenShare.isSharing && screenShare.remoteStream && (
+              {!screenShare.isSharing && screenShare.remoteStream && screenNeedsAudioUnlock && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = screenVideoRef.current;
+                    if (el) {
+                      el.muted = false;
+                      void el.play().catch(() => {});
+                    }
+                    setScreenMuted(false);
+                    setScreenNeedsAudioUnlock(false);
+                  }}
+                  className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-black text-[10px] font-mono font-extrabold cursor-pointer"
+                >
+                  🔊 Escuchar
+                </button>
+              )}
+
+              {!screenShare.isSharing && screenShare.remoteStream && !screenNeedsAudioUnlock && (
                 <button
                   type="button"
                   onClick={() => setScreenMuted((m) => !m)}
