@@ -248,6 +248,21 @@ export function useRoomScreenShare({
     }
   }, [isHost, stopSharing]);
 
+  // Safety guard: release screen/DAW tracks & WebRTC connections immediately on tab/browser close
+  useEffect(() => {
+    if (!roomId) return;
+    const handleUnload = () => {
+      stopSharing();
+      closeViewerPc();
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [roomId, stopSharing, closeViewerPc]);
+
   const sendOfferToViewer = useCallback(
     async (viewerId: string) => {
       const stream = localStreamRef.current;

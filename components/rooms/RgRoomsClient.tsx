@@ -44,7 +44,6 @@ import {
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import {
-  getRoomUserBadge,
   MAX_VIP_ROOM_SIZE,
   type RgActiveRoomSummary,
   type RgRoom,
@@ -52,7 +51,6 @@ import {
   type RgRoomMember,
   type RgRoomMessage,
   type RgRoomSize,
-  type RgRoomUserStats,
   type RgUserSticker,
 } from '@/lib/rooms/types';
 import { RgStickerCreatorModal } from './RgStickerCreatorModal';
@@ -174,7 +172,6 @@ export function RgRoomsClient({
   const [activeRooms, setActiveRooms] = useState<RgActiveRoomSummary[]>([]);
   const [members, setMembers] = useState<RgRoomMember[]>([]);
   const [messages, setMessages] = useState<RgRoomMessage[]>([]);
-  const [stats, setStats] = useState<RgRoomUserStats | null>(null);
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
   const [isJoining, setIsJoining] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -984,7 +981,6 @@ export function RgRoomsClient({
           setArtistName(data.artistName);
           setGuestNameInput((prev) => prev || data.artistName);
         }
-        if (data.stats) setStats(data.stats);
         if (Array.isArray(data.activeRooms)) setActiveRooms(data.activeRooms);
         if (typeof data.entitlement?.isVip === 'boolean') {
           setIsVip(data.entitlement.isVip);
@@ -1252,7 +1248,6 @@ export function RgRoomsClient({
       setCreatePasscode('');
       setLockedRoomPrompt(null);
       setJoinPasscodeDraft('');
-      if (data.stats) setStats(data.stats);
       if (typeof data.entitlement?.isVip === 'boolean') {
         setIsVip(data.entitlement.isVip);
       }
@@ -1304,7 +1299,6 @@ export function RgRoomsClient({
       fetch('/api/rooms/join', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (d?.stats) setStats(d.stats);
           if (Array.isArray(d?.activeRooms)) setActiveRooms(d.activeRooms);
         })
         .catch(() => {});
@@ -1510,46 +1504,10 @@ export function RgRoomsClient({
           </div>
         </div>
 
-        <div className="space-y-2 text-center">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.25em] text-[#c084fc]">
-            <Sparkles className="w-3 h-3" />
-            <span>LA PLAZA</span>
-          </span>
+        <div className="text-center">
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
             RG ROOMS
           </h1>
-          <div className="flex items-center justify-center gap-3 text-xs text-zinc-400 pt-0.5">
-            <span title="Beats"><Music2 className="w-3.5 h-3.5 text-[#c084fc]" /></span>
-            <span className="text-zinc-700">·</span>
-            <span title="Chat en vivo"><MessageSquare className="w-3.5 h-3.5 text-emerald-400" /></span>
-            <span className="text-zinc-700">·</span>
-            <span title="Stickers"><Sticker className="w-3.5 h-3.5 text-[#fbbf24]" /></span>
-            <span className="text-zinc-700">·</span>
-            <span title="Minijuegos"><Gamepad2 className="w-3.5 h-3.5 text-sky-400" /></span>
-          </div>
-          {stats && (
-            <div className="pt-2 flex items-center justify-center">
-              <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.07] text-[11px] font-mono">
-                <span className="inline-flex items-center gap-1 text-[#fbbf24] font-bold">
-                  <Crown className="w-3 h-3" />
-                  <span>{getRoomUserBadge(stats)}</span>
-                </span>
-                <span className="text-zinc-700">·</span>
-                <span className="text-zinc-300" title="Salas creadas">
-                  💬 <strong className="text-white">{stats.rooms_created}</strong>
-                </span>
-                <span className="text-zinc-700">·</span>
-                <span className="text-zinc-300" title="Stickers enviados">
-                  🎨 <strong className="text-white">{stats.stickers_sent}</strong>
-                </span>
-                <span className="text-zinc-700">·</span>
-                <span className="text-zinc-300" title="Trofeos y puntos RG Snake">
-                  🏆 <strong className="text-[#fbbf24]">{stats.snake_wins ?? 0}</strong> ·{' '}
-                  🐍 <strong className="text-white">{stats.snake_points ?? 0}</strong>
-                </span>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Frictionless Guest Name Input (no account required to enter & chat) */}
@@ -1593,21 +1551,18 @@ export function RgRoomsClient({
                 <div className="mt-3 text-xs font-mono font-bold tracking-wider uppercase text-[#c084fc]">
                   ROOM {size}
                 </div>
-                <div className="text-[11px] text-zinc-500 mt-0.5">
-                  {size === 3 ? 'Íntima' : 'Grupal'}
-                </div>
               </button>
             );
           })}
         </div>
 
         {/* VIP Custom Size Picker (up to 23 people) */}
-        {isVip ? (
+        {isVip && (
           <div className="rounded-2xl bg-white/[0.025] border border-[#fbbf24]/25 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2">
               <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
               <span className="text-[11px] font-mono font-bold text-[#fbbf24] uppercase tracking-wider">
-                VIP · Hasta {MAX_VIP_ROOM_SIZE}
+                VIP · {MAX_VIP_ROOM_SIZE}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -1647,11 +1602,6 @@ export function RgRoomsClient({
                 </button>
               </div>
             </div>
-          </div>
-        ) : (
-          <div className="rounded-full bg-white/[0.025] border border-white/[0.06] px-4 py-2 flex items-center justify-center gap-2 text-[11px] font-mono text-zinc-400">
-            <Crown className="w-3.5 h-3.5 text-[#fbbf24]" />
-            <span>VIP · 23 👥 · 30 🎨</span>
           </div>
         )}
 
