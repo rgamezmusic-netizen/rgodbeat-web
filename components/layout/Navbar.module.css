@@ -27,6 +27,8 @@
 .liveRooms[aria-current=page] { border-color:#fbbf24aa;background:#261938f5;color:#fff; }
 .liveDot { width:7px;height:7px;border-radius:999px;background:#34d399;box-shadow:0 0 10px #34d399;flex-shrink:0;animation:rgLivePulse 1.8s ease-in-out infinite; }
 .liveLabel { display:none; }
+.liveCount { display:flex;align-items:center;justify-content:center;min-width:19px;min-height:19px;padding:0 5px;border-radius:6px;background:#ffffff10;color:#a1a1aa;font-size:10px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:0; }
+.liveCountOn { background:#34d39926;color:#6ee7b7;border:1px solid #34d39955; }
 @keyframes rgLivePulse { 0%,100% { opacity:1;transform:scale(1); } 50% { opacity:.45;transform:scale(.85); } }
 .mobileMenu { margin:14px auto -14px;padding:10px 24px 24px;max-width:1280px;max-height:calc(100dvh - 100px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;border-top:1px solid #ffffff12; }
 .mobileLinks { display:grid;gap:4px; }

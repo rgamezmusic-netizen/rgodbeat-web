@@ -15,6 +15,7 @@ import {
   MAX_VIP_ROOM_SIZE,
   VIP_SAVED_STICKER_LIMIT,
 } from '@/lib/rooms/types';
+import { getLiveRoomsSummary, pruneStaleRoomMembers } from '@/lib/rooms/presenceGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,8 +80,18 @@ async function fetchActiveRooms() {
   return Array.isArray(data) ? data : [];
 }
 
-/** GET /api/rooms/join — returns active room for registered user OR signed guest cookie + live channels list. */
-export async function GET() {
+/** GET /api/rooms/join — returns active room for registered user OR signed guest cookie + live channels list.
+ *  Pass ?summary=1 for lightweight Navbar live user count (no auth required). */
+export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get('summary') === '1') {
+    const summary = await getLiveRoomsSummary();
+    return NextResponse.json(summary, {
+      headers: { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' },
+    });
+  }
+
+  await pruneStaleRoomMembers();
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -194,6 +205,8 @@ export async function GET() {
 
 /** POST /api/rooms/join — atomic matchmaking for registered users AND frictionless name-only guests. */
 export async function POST(req: NextRequest) {
+  await pruneStaleRoomMembers();
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -433,4 +446,42 @@ export async function PATCH(req: NextRequest) {
   }
 
   return NextResponse.json({ ok: true, room: updated }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+/** PUT /api/rooms/join — lightweight 45s presence heartbeat so active users stay online while ghosts get pruned after 3m. */
+export async function PUT(req: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const guest = !user ? await readGuestSession() : null;
+  if (!user && !guest) {
+    return NextResponse.json({ ok: false }, { status: 401 });
+  }
+
+  let roomId: string | null = null;
+  try {
+    const body = (await req.json()) as { roomId?: string };
+    if (typeof body?.roomId === 'string' && body.roomId.length >= 32) {
+      roomId = body.roomId;
+    }
+  } catch {
+    // optional body
+  }
+
+  const actorId = user ? user.id : guest!.guestId;
+  const admin = createAdminClient();
+  const nowIso = new Date().toISOString();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let query = (admin as any)
+    .from('rg_room_members')
+    .update({ last_seen_at: nowIso })
+    .eq('user_id', actorId)
+    .is('left_at', null);
+
+  if (roomId) {
+    query = query.eq('room_id', roomId);
+  }
+  await query;
+
+  return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }

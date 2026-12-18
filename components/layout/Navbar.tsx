@@ -26,6 +26,7 @@ export function Navbar() {
   const pathname = usePathname();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [liveRoomUsers, setLiveRoomUsers] = useState<number>(0);
   const [currentUser, setCurrentUser] = useState<Awaited<ReturnType<typeof getBrowserUser>>>(null);
   const navRef = useRef<HTMLElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -52,6 +53,30 @@ export function Navbar() {
     }).catch(() => {});
     return () => { mounted = false; subscription.unsubscribe(); };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadLiveCount = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetch("/api/rooms/join?summary=1")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && typeof d?.activeUsers === "number") {
+            setLiveRoomUsers(Math.max(0, d.activeUsers));
+          }
+        })
+        .catch(() => {});
+    };
+    loadLiveCount();
+    const timer = setInterval(loadLiveCount, 45_000);
+    const onVis = () => { if (!document.hidden) loadLiveCount(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -98,7 +123,7 @@ export function Navbar() {
         <Link
           href="/rooms"
           prefetch={false}
-          aria-label="La Plaza — RG Rooms"
+          aria-label={`La Plaza — RG Rooms (${liveRoomUsers} activos)`}
           aria-current={roomsActive ? "page" : undefined}
           className={`${styles.utility} ${styles.liveRooms}`}
           onClick={() => setMobileMenuOpen(false)}
@@ -106,6 +131,12 @@ export function Navbar() {
           <span className={styles.liveDot} aria-hidden="true" />
           <MessageCircle size={16} aria-hidden="true" />
           <span className={styles.liveLabel}>ROOM</span>
+          <span
+            className={`${styles.liveCount} ${liveRoomUsers > 0 ? styles.liveCountOn : ""}`}
+            aria-hidden="true"
+          >
+            {liveRoomUsers}
+          </span>
         </Link>
         <Link href={accountHref} aria-label={accountLabel} className={`${styles.utility} ${styles.account}`}>
           <UserRound size={17} aria-hidden="true" /><span>{currentUser ? "MI CUENTA" : "ACCEDER"}</span>

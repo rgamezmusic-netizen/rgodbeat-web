@@ -240,6 +240,46 @@ export function RgRoomsClient({
     }
   }, [room]);
 
+  // Active presence heartbeat (45s while visible) + instant sendBeacon leave on tab/browser close
+  useEffect(() => {
+    if (!room?.id) {
+      // In lobby: refresh live channels list every 25s while visible so counts stay accurate
+      const refreshLobby = () => {
+        if (document.hidden) return;
+        fetch('/api/rooms/join', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (Array.isArray(d?.activeRooms)) setActiveRooms(d.activeRooms);
+          })
+          .catch(() => {});
+      };
+      const lobbyTimer = setInterval(refreshLobby, 25_000);
+      return () => clearInterval(lobbyTimer);
+    }
+
+    const activeRoomId = room.id;
+    const sendHeartbeat = () => {
+      if (document.hidden) return;
+      void fetch('/api/rooms/join', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: activeRoomId }),
+      }).catch(() => {});
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) sendHeartbeat();
+    };
+
+    sendHeartbeat();
+    const hbTimer = setInterval(sendHeartbeat, 45_000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(hbTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [room?.id]);
+
   useEffect(() => {
     if (!showAvatarPicker || isGuest) return;
     fetch('/api/rooms/stickers', { cache: 'no-store' })
