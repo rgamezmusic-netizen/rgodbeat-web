@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { createStemRequest, isTierEligibleForStems } from "@/lib/stems/tickets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthorizedPurchase, guestPurchaseCookieName } from "@/lib/commerce/authorization";
+import { sendStemRequestAdminAlert } from "@/lib/commerce/receipt-email";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,16 @@ export async function POST(req: NextRequest) {
 
     // Create or retrieve existing ticket
     const ticket = await createStemRequest(purchaseId);
+
+    // Notify rgodbeat@gmail.com immediately (non-blocking, idempotent per ticketId)
+    void sendStemRequestAdminAlert({
+      ticketId: ticket.id,
+      purchaseId,
+      beatTitle: purchase.beats?.title || "Beat",
+      licenseTier: tier,
+      customerEmail: purchase.customers?.email || user?.email || "customer",
+      siteOrigin: req.nextUrl.origin,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

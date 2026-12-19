@@ -7,6 +7,7 @@ import { isWorkspaceRoute } from "@/lib/site-layout";
 import dynamic from "next/dynamic";
 import { PlayerProvider, usePlayerState } from "@/contexts/PlayerContext";
 import { CartProvider, useCart } from "@/contexts/CartContext";
+import { LanguageProvider } from "@/contexts/LanguageContext";
 import { SocialSidebar } from "@/components/layout/SocialSidebar";
 import { FloatingSocialButtons } from "@/components/layout/FloatingSocialButtons";
 import { NavigationPreloader } from "@/components/providers/NavigationPreloader";
@@ -50,20 +51,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, []);
   const workspace = isWorkspaceRoute(usePathname());
   return (
-    <PlayerProvider>
-      <CartProvider>
-        <AtmosphereProvider>
-          <ContactProvider>
-            <RecoveryLinkRedirect />
-            <NavigationPreloader />
-            <PersistentAtmosphere />
-            <div className={workspace ? undefined : "site-content"}>{children}</div>
-            {!workspace && <SocialSidebar />}
-            <FloatingSocialButtons />
-            <DeferredOverlays workspace={workspace} />
-          </ContactProvider>
-        </AtmosphereProvider>
-      </CartProvider>
-    </PlayerProvider>
+    <LanguageProvider>
+      <PlayerProvider>
+        <CartProvider>
+          <AtmosphereProvider>
+            <ContactProvider>
+              <RecoveryLinkRedirect />
+              <NavigationPreloader />
+              <PersistentAtmosphere />
+              <div className={workspace ? undefined : "site-content"}>{children}</div>
+              {!workspace && <SocialSidebar />}
+              <FloatingSocialButtons />
+              <DeferredOverlays workspace={workspace} />
+            </ContactProvider>
+          </AtmosphereProvider>
+        </CartProvider>
+      </PlayerProvider>
+    </LanguageProvider>
   );
 }

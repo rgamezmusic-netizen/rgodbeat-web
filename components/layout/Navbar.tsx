@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu, MessageCircle, ShoppingBag, UserRound, X } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { getBrowserUser } from "@/lib/auth/client";
 import { createClient } from "@/lib/supabase/client";
 import { RG_CHART_PATH } from "@/lib/rg/product/presentation";
@@ -31,6 +32,7 @@ export function Navbar() {
   const navRef = useRef<HTMLElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const { openCart, itemCount } = useCart();
+  const { lang, setLang } = useLanguage();
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -120,6 +122,17 @@ export function Navbar() {
           className={styles.navLink} aria-current={selected(href) ? "page" : undefined}>{label}</Link>)}
       </div>
       <div className={styles.utilities}>
+        <button
+          type="button"
+          data-no-translate="true"
+          onClick={() => setLang(lang === "es" ? "en" : "es")}
+          aria-label={lang === "es" ? "Switch to English" : "Cambiar a Español"}
+          title={lang === "es" ? "Switch to English" : "Cambiar a Español"}
+          className={styles.utility}
+          style={{ paddingInline: "10px", fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em" }}
+        >
+          {lang === "es" ? "EN" : "ES"}
+        </button>
         <Link
           href="/rooms"
           prefetch={false}

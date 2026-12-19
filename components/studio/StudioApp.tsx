@@ -115,6 +115,7 @@ import { verifyStudioAccount, shouldRetryCloud } from '@/lib/studio/accountConne
 import { prefersDeviceWork, rememberDeviceWork } from '@/lib/studio/deviceWorkingMode';
 
 import { appendRecordingCheckpoint } from '@/lib/studio/audio/recordingRecovery';
+import { useAppInstallation } from '@/hooks/useAppInstallation';
 
 // Keep both workspaces and the entry library in the initial bundle to avoid
 // a download waterfall when restoring a project or choosing the first beat.
@@ -126,6 +127,7 @@ const LoopModal = dynamic(() => import('./LoopModal').then(mod => mod.LoopModal)
 const ExportModal = dynamic(() => import('./ExportModal').then(mod => mod.ExportModal));
 const UnlockPassModal = dynamic(() => import('./UnlockPassModal').then(mod => mod.UnlockPassModal));
 const StudioSettingsModal = dynamic(() => import('./StudioSettingsModal').then(mod => mod.StudioSettingsModal));
+const InstallAppModal = dynamic(() => import('./InstallAppModal').then(mod => mod.InstallAppModal));
 const CloudProjectGalleryModal = dynamic(() => import('./CloudProjectGalleryModal').then(mod => mod.CloudProjectGalleryModal));
 const CloudProjectSaveModal = dynamic(() => import('./CloudProjectSaveModal').then(mod => mod.CloudProjectSaveModal));
 
@@ -318,6 +320,8 @@ export default function App() {
   const tracksRef = useRef<VocalTrack[]>(tracks);
   const { lightVisuals, setLightVisuals } = useStudioVisualMode();
   const [showAppSettings, setShowAppSettings] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+  const installation = useAppInstallation();
   const projectMenuTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Include body decoration and installation portals; restore the store on exit.
@@ -3589,6 +3593,7 @@ export default function App() {
         currentBeatTitle={currentBeat?.title}
         currentBeatBpm={currentBeat?.bpm}
         onOpenSettings={() => setShowAppSettings(true)}
+        onOpenInstallModal={!installation.isInstalled ? () => setShowInstallModal(true) : undefined}
         projectMenuTriggerRef={projectMenuTriggerRef}
         accessStatus={accessStatus}
         onOpenUnlockModal={() => {
@@ -4071,6 +4076,13 @@ export default function App() {
         hasExternalInterface={hasExternalInterface}
         isRecording={isRecording}
         onClose={() => setShowAppSettings(false)} />}
+
+      {showInstallModal && (
+        <InstallAppModal
+          isOpen={showInstallModal}
+          onClose={() => setShowInstallModal(false)}
+        />
+      )}
 
     </div>
   );

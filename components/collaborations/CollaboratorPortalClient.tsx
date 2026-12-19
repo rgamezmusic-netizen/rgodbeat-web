@@ -22,12 +22,15 @@ import {
   type SignatureMode,
 } from "@/lib/collaborations/types";
 import { SignaturePad } from "./SignaturePad";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface CollaboratorPortalClientProps {
   token: string;
 }
 
 export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProps) {
+  const { lang, setLang } = useLanguage();
+  const es = lang === "es";
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [collab, setCollab] = useState<CollaboratorPortalView | null>(null);
@@ -201,6 +204,26 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            <div className="inline-flex p-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono">
+              <button
+                type="button"
+                onClick={() => setLang("en")}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                  !es ? "bg-purple-600 text-white font-bold" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang("es")}
+                className={`px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                  es ? "bg-purple-600 text-white font-bold" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                ES
+              </button>
+            </div>
             <span
               className={`px-2.5 py-0.5 rounded-full border text-[10px] font-mono font-bold uppercase ${statusMeta.badgeClass}`}
             >
@@ -215,13 +238,14 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
         {/* Title Hero */}
         <div className="space-y-1.5">
           <div className="text-[11px] font-mono uppercase tracking-[0.18em] text-purple-300">
-            Private Collaboration Portal
+            {es ? "Portal Privado de Colaboración" : "Private Collaboration Portal"}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
             {displayWorkTitle(collab)}
           </h1>
           <p className="text-xs text-zinc-400">
-            Producer: <strong className="text-zinc-200">{collab.rg_stage_name}</strong> ({collab.rg_legal_name})
+            {es ? "Productor:" : "Producer:"}{" "}
+            <strong className="text-zinc-200">{collab.rg_stage_name}</strong> ({collab.rg_legal_name})
           </p>
         </div>
 
@@ -295,31 +319,31 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
         {/* Splits Summary Card */}
         <div className="rounded-2xl bg-[#111018] border border-white/[0.08] p-4 sm:p-5 space-y-3.5">
           <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-            Proposed Split Summary
+            {es ? "Resumen de Splits Propuestos" : "Proposed Split Summary"}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl bg-black/45 border border-amber-500/25 p-3.5 space-y-1">
               <div className="text-[10px] font-mono uppercase text-amber-300 font-bold">
-                Composition / Pub.
+                {es ? "Composición / Pub." : "Composition / Pub."}
               </div>
               <div className="text-xl font-black font-mono text-white">
                 {collab.collab_composition_split}%
               </div>
               <div className="text-[11px] text-zinc-400">
-                You · {collab.rg_stage_name} {collab.rg_composition_split}%
+                {es ? "Tú" : "You"} · {collab.rg_stage_name} {collab.rg_composition_split}%
               </div>
             </div>
 
             <div className="rounded-2xl bg-black/45 border border-purple-500/25 p-3.5 space-y-1">
               <div className="text-[10px] font-mono uppercase text-purple-300 font-bold">
-                Master Ownership
+                {es ? "Master / Fonograma" : "Master Ownership"}
               </div>
               <div className="text-xl font-black font-mono text-white">
                 {collab.collab_master_split}%
               </div>
               <div className="text-[11px] text-zinc-400">
-                You · {collab.rg_stage_name} {collab.rg_master_split}%
+                {es ? "Tú" : "You"} · {collab.rg_stage_name} {collab.rg_master_split}%
               </div>
             </div>
           </div>
@@ -440,9 +464,13 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
             className="rounded-2xl bg-[#111018] border border-white/[0.08] p-4 sm:p-6 space-y-4"
           >
             <div className="space-y-0.5">
-              <h2 className="text-base font-bold text-white">Your Industry Details</h2>
+              <h2 className="text-base font-bold text-white">
+                {es ? "Tus Datos de Industria" : "Your Industry Details"}
+              </h2>
               <p className="text-xs text-zinc-400">
-                Used to prepare the split sheet and register credits accurately.
+                {es
+                  ? "Se usan para preparar el split sheet y registrar créditos correctamente."
+                  : "Used to prepare the split sheet and register credits accurately."}
               </p>
             </div>
 
@@ -577,8 +605,10 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
 
             {/* Explicit Non-Binding Review Disclaimer */}
             <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3 text-[11px] text-zinc-400 leading-relaxed">
-              <strong className="text-zinc-200">Review Only:</strong> Submitting your information does{" "}
-              <strong>not</strong> constitute a signed contract. Both parties will review and sign the final locked version only after approval.
+              <strong className="text-zinc-200">{es ? "Solo Revisión:" : "Review Only:"}</strong>{" "}
+              {es
+                ? "Enviar tus datos NO constituye un contrato firmado. Ambas partes revisarán y firmarán la versión final bloqueada después de la aprobación."
+                : "Submitting your information does not constitute a signed contract. Both parties will review and sign the final locked version only after approval."}
             </div>
 
             <button
@@ -589,8 +619,12 @@ export function CollaboratorPortalClient({ token }: CollaboratorPortalClientProp
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
                 {collab.status === "pending_review"
-                  ? "Update Submitted Details"
-                  : "Submit Details for Review"}
+                  ? es
+                    ? "Actualizar Datos Enviados"
+                    : "Update Submitted Details"
+                  : es
+                    ? "Enviar Datos para Revisión"
+                    : "Submit Details for Review"}
               </span>
             </button>
           </form>

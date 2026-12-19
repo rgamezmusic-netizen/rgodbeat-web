@@ -13,12 +13,16 @@ interface StudioI18nContextValue {
 }
 
 const STORAGE_KEY = 'rgodbeat_studio_lang';
+const GLOBAL_LANG_KEY = 'rg_lang';
+const GLOBAL_LANG_EVENT = 'rg-lang-change';
 
 const listeners = new Set<() => void>();
 
 function getStoredLocale(): StudioLocale {
   if (typeof window === 'undefined') return 'es';
   try {
+    const globalSaved = window.localStorage.getItem(GLOBAL_LANG_KEY);
+    if (globalSaved === 'es' || globalSaved === 'en') return globalSaved;
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'es' || saved === 'en') return saved;
   } catch {
@@ -36,15 +40,24 @@ function getStoredLocale(): StudioLocale {
 function subscribe(callback: () => void) {
   listeners.add(callback);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) callback();
+    if (e.key === STORAGE_KEY || e.key === GLOBAL_LANG_KEY) {
+      cachedLocale = getStoredLocale();
+      callback();
+    }
+  };
+  const onGlobalChange = () => {
+    cachedLocale = getStoredLocale();
+    callback();
   };
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage);
+    window.addEventListener(GLOBAL_LANG_EVENT, onGlobalChange);
   }
   return () => {
     listeners.delete(callback);
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener(GLOBAL_LANG_EVENT, onGlobalChange);
     }
   };
 }
@@ -67,6 +80,10 @@ function updateLocale(next: StudioLocale) {
   cachedLocale = next;
   try {
     window.localStorage.setItem(STORAGE_KEY, next);
+    window.localStorage.setItem(GLOBAL_LANG_KEY, next);
+    document.cookie = `${GLOBAL_LANG_KEY}=${next}; path=/; max-age=31536000; SameSite=Lax`;
+    document.documentElement.lang = next;
+    window.dispatchEvent(new Event(GLOBAL_LANG_EVENT));
   } catch {
     /* ignore */
   }
