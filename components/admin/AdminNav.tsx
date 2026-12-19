@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/admin/stem-requests", label: "Stem Requests", exact: false },
   { href: "/admin/studio-deliveries", label: "Voces Studio", exact: false },
   { href: "/admin/studio-passes", label: "Studio Passes", exact: false },
+  { href: "/admin/collaborations", label: "Collaborations", exact: false },
   { href: "/admin/youtube", label: "YouTube", exact: false },
 ];
 
