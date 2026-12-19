@@ -4,6 +4,11 @@ import { createCommerceAdminClient } from "@/lib/commerce/admin-client";
 import { CheckoutItemPayload } from "@/types/commerce";
 import { LicenseTier } from "@/types";
 import { generateLicenseContract } from "./contracts";
+import {
+  sendBeatPurchaseReceiptAndAlert,
+  type LicenseContractParams,
+  type ReceiptOrderItemInput,
+} from "./receipt-email";
 import { fulfillPaidGiftCheckout } from "./gift-fulfillment";
 import type Stripe from "stripe";
 import { validateMarketUtility, type MarketUtility } from './market-utility';
@@ -255,10 +260,12 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
       authoritativeCart = { items: snapshot.items, totalAmount: snapshot.totalAmountCents / 100, currency: snapshot.currency };
     }
     const verifiedIntent = await supabase.from("commerce_checkout_intents")
-      .update({ state: "fulfilling", attempt_count: Number(intent.attempt_count || 0) + 1,
+      .update({
+        state: "fulfilling", attempt_count: Number(intent.attempt_count || 0) + 1,
         stripe_payment_intent_id: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id || null,
-        verified_paid_at: new Date().toISOString(), payment_amount_cents: session.amount_total, payment_currency: session.currency })
-        .eq("id", resolvedIntent.id).not("state", "in", "(refunded,disputed,needs_review)").select("id").maybeSingle();
+        verified_paid_at: new Date().toISOString(), payment_amount_cents: session.amount_total, payment_currency: session.currency
+      })
+      .eq("id", resolvedIntent.id).not("state", "in", "(refunded,disputed,needs_review)").select("id").maybeSingle();
     if (verifiedIntent.error || !verifiedIntent.data) throw new Error("CHECKOUT_INTENT_PAYMENT_STATE_FAILED");
   }
 
@@ -404,6 +411,7 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
 
   // 5. Create Order Items & Purchases / Entitlements
   const { CONTRACT_VERSIONS } = await import("./contracts");
+  const receiptItems: ReceiptOrderItemInput[] = [];
 
   for (const item of authoritativeCart.items) {
     const contractVersion =
@@ -439,7 +447,7 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
     const licenseId = allocatedLicenseId;
 
     // Generate Legal Contract Agreement from Master Template
-    const contractText = generateLicenseContract({
+    const contractParams: LicenseContractParams = {
       orderId,
       customerName,
       customerEmail,
@@ -451,6 +459,14 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
       currency: "USD",
       licenseId,
       version: contractVersion,
+    };
+    const contractText = generateLicenseContract(contractParams);
+    receiptItems.push({
+      beatTitle: item.beatTitle,
+      licenseTier: item.licenseTier,
+      unitPrice: item.unitPrice,
+      licenseId,
+      contractParams,
     });
 
     // Upsert Purchase Entitlement
@@ -546,6 +562,18 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
     const consumed = await supabase.rpc('rg_consume_wallet_checkout', { p_intent_id: intentId, p_order_id: orderId });
     if (consumed.error) throw new Error('WALLET_CHECKOUT_COMPLETION_FAILED');
   }
+
+  // Send bilingual purchase receipt (with official PDF contract attached) + admin sale alert to rgodbeat@gmail.com
+  void sendBeatPurchaseReceiptAndAlert({
+    orderId,
+    customerName,
+    customerEmail,
+    totalAmount: Number(authoritativeCart.totalAmount) || 0,
+    currency: authoritativeCart.currency || "USD",
+    siteOrigin: process.env.NEXT_PUBLIC_SITE_URL || "https://www.rgodbeat.com",
+    items: receiptItems,
+  }).catch(() => {});
+
   console.log(`[Fulfillment] Successfully fulfilled order ${orderId} for customer ${customerEmail} (Granted 30 days Studio Access)`);
   return { status: "fulfilled", orderId, customerId };
 }

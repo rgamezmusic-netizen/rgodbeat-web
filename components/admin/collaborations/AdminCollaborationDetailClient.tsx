@@ -371,6 +371,16 @@ export function AdminCollaborationDetailClient({
               </>
             )}
 
+            <a
+              href={`/api/admin/collaborations/${collab.id}/pdf?draft=1`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-3.5 py-2 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-mono text-zinc-200 inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-300" />
+              <span>Preview Draft PDF</span>
+            </a>
+
             <button
               type="button"
               onClick={openEditTerms}

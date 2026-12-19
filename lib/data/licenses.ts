@@ -7,37 +7,38 @@ const TIER_METADATA: Record<
   { format: string; features: string[]; recommended?: boolean }
 > = {
   mp3: {
-    format: "MP3 (320 kbps)",
+    format: "MP3 (320 kbps) · Instant PDF",
     features: [
-      "Non-Exclusive",
-      "MP3 320 kbps",
+      "Non-Exclusive commercial release (Spotify, Apple, YouTube)",
+      "Untagged MP3 320 kbps + Official PDF License",
+      "Includes 30 days RGodBeat Studio access",
     ],
   },
   wav: {
-    format: "MP3 320 kbps + WAV 16-bit / 44.1 kHz",
+    format: "MP3 + WAV 24/16-bit · Instant PDF",
     features: [
-      "Non-Exclusive",
-      "MP3 320 kbps",
-      "WAV 16-bit / 44.1 kHz",
+      "Non-Exclusive commercial release (Spotify, Apple, YouTube)",
+      "Untagged MP3 + Master WAV + Official PDF License",
+      "Includes 30 days RGodBeat Studio access",
     ],
     recommended: true,
   },
   unlimited: {
-    format: "MP3 + WAV + Stems on Request",
+    format: "MP3 + WAV + Grouped Stems · Instant PDF",
     features: [
-      "Non-Exclusive",
-      "MP3",
-      "WAV",
-      "Includes access to grouped stems upon request",
+      "Non-Exclusive unlimited commercial release + remix rights",
+      "Untagged MP3 + Master WAV + Official PDF License",
+      "Grouped WAV Stems included upon request",
+      "Includes 30 days RGodBeat Studio access",
     ],
   },
   exclusive: {
-    format: "Exclusive Ownership + Full Masters",
+    format: "Exclusive Rights + Full Stems · Beat Retired",
     features: [
-      "Exclusive",
-      "MP3",
-      "WAV",
-      "Includes access to grouped stems upon request",
+      "Exclusive worldwide commercial rights — beat retired from store",
+      "Untagged MP3 + Master WAV + Official Exclusive PDF",
+      "Grouped WAV Stems included upon request",
+      "Includes 30 days RGodBeat Studio access",
     ],
   },
 };
