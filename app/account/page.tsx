@@ -14,6 +14,7 @@ import { linkVerifiedCommerceCustomer } from "@/lib/commerce/authorization";
 import { getRgWalletSummary } from "@/lib/rg/product/wallet";
 import { RgAccountWallet } from "@/components/rg/RgAccountWallet";
 import { LegalNameForm } from '@/components/account/LegalNameForm';
+import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
 import { getLegalName } from '@/lib/account/legal-name';
 import { getPublicStorageUrl } from '@/lib/storage/public';
 
@@ -146,6 +147,7 @@ export default async function AccountPage() {
         </div>
 
         <LegalNameForm initialName={getLegalName(user) || ''} />
+        <ChangePasswordForm />
         <RgAccountWallet wallet={wallet} />
 
         {/* Studio Pass Compact Status */}
