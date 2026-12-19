@@ -1,4 +1,5 @@
 import "server-only";
+import { isSiteAdmin } from "@/lib/auth/admin";
 
 export function youtubeConfig() {
   const clientId = process.env.YOUTUBE_CLIENT_ID?.trim();
@@ -14,6 +15,9 @@ export function youtubeConfig() {
 }
 
 export function isYouTubeChannelAdmin(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
   const configuredEmail = youtubeConfig().adminEmail;
-  return Boolean(email && configuredEmail && email.toLowerCase() === configuredEmail);
+  if (configuredEmail && normalized === configuredEmail) return true;
+  return isSiteAdmin({ email: normalized });
 }

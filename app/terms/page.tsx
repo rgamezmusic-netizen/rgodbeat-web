@@ -54,7 +54,7 @@ export default function TermsPage() {
 
             <h2 className="text-xl font-bold text-white">6. Contacto y Reportes Legales</h2>
             <p>
-              Para reportes de seguridad, solicitudes de retirada de contenido o consultas legales, comunícate con nosotros a través de: <strong>gamezinmusic@gmail.com</strong>.
+              Para reportes de seguridad, solicitudes de retirada de contenido o consultas legales, comunícate con nosotros a través de: <strong>rgodbeat@gmail.com</strong>.
             </p>
           </section>
         </div>

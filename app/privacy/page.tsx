@@ -53,7 +53,7 @@ export default function PrivacyPage() {
 
             <h2 className="text-xl font-bold text-white">5. Contacto</h2>
             <p>
-              Si tienes preguntas sobre esta política o sobre el tratamiento de tus datos, puedes contactarnos a través del correo oficial de asistencia: <strong>gamezinmusic@gmail.com</strong>.
+              Si tienes preguntas sobre esta política o sobre el tratamiento de tus datos, puedes contactarnos a través del correo oficial de asistencia: <strong>rgodbeat@gmail.com</strong>.
             </p>
           </section>
         </div>
