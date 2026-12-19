@@ -20,7 +20,13 @@ export function RecoveryLinkRedirect() {
         if (result.recovery || result.error) {
           const target = new URL("/reset-password", window.location.origin);
           if (url.searchParams.get("next")) target.searchParams.set("next", url.searchParams.get("next")!);
-          if (result.error) target.searchParams.set("error", "invalid_link");
+          if (result.error) {
+            try { window.sessionStorage.removeItem(RECOVERY_SESSION_MARKER); } catch { /* ignore */ }
+            target.searchParams.set("error", "invalid_link");
+          } else if (result.user) {
+            // Preserve recovery proof across the redirect after resolveAuthRecovery stripped URL tokens.
+            try { window.sessionStorage.setItem(RECOVERY_SESSION_MARKER, "1"); } catch { /* ignore */ }
+          }
           window.location.replace(`${target.pathname}${target.search}`);
         } else if (result.user && url.pathname === "/login") {
           const destination = safeAuthRedirect(url.searchParams.get("redirect"), "/account");

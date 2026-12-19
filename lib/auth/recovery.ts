@@ -7,6 +7,9 @@ import { fetchAuth } from "./request";
 
 export const RECOVERY_INVALID = "El enlace venció o ya se usó. Solicita uno nuevo aquí.";
 export const RECOVERY_SESSION_MARKER = "rgodbeat-password-recovery";
+export function clearRecoverySessionMarker(): void {
+  try { window.sessionStorage.removeItem(RECOVERY_SESSION_MARKER); } catch { /* ignore */ }
+}
 export function recoveryErrorMessage(error: { message: string; code?: string } | null): string {
   if (!error) return RECOVERY_INVALID;
   const value = `${error.code || ""} ${error.message}`.toLowerCase();
@@ -82,6 +85,9 @@ export function resolveAuthRecovery(): Promise<RecoveryResult> {
       }
       const { data, error } = await supabase.auth.getUser();
       if (error || !data.user) return { user: null, recovery: recovered, error: recoveryErrorMessage(error) };
+      if (recovered && typeof window !== "undefined") {
+        try { window.sessionStorage.setItem(RECOVERY_SESSION_MARKER, "1"); } catch { /* ignore */ }
+      }
       return { user: data.user, recovery: recovered, error: null };
     } catch {
       return { user: null, recovery, error: "No pudimos conectar. Comprueba tu conexión y vuelve a abrir el enlace." };
