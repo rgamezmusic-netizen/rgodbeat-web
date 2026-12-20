@@ -15,6 +15,8 @@ import { getRgWalletSummary } from "@/lib/rg/product/wallet";
 import { RgAccountWallet } from "@/components/rg/RgAccountWallet";
 import { LegalNameForm } from '@/components/account/LegalNameForm';
 import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
+import { ProducerProfileCard } from '@/components/account/ProducerProfileCard';
+import { getProducerProfileForUser } from '@/lib/producers/server';
 import { getLegalName } from '@/lib/account/legal-name';
 import { getPublicStorageUrl } from '@/lib/storage/public';
 
@@ -91,6 +93,7 @@ export default async function AccountPage() {
 
   const displayName = customer?.name || user.user_metadata?.full_name || user.email?.split("@")[0] || "Artista";
   const hasPurchases = purchases.length > 0;
+  const producerProfile = await getProducerProfileForUser(user);
 
   return (
     <div className="min-h-screen bg-[#08080a] text-white pt-6 sm:pt-12 pb-20 px-4 sm:px-6 lg:px-8 selection:bg-purple-500/30 selection:text-white">
@@ -147,6 +150,7 @@ export default async function AccountPage() {
         </div>
 
         <LegalNameForm initialName={getLegalName(user) || ''} />
+        <ProducerProfileCard initialProfile={producerProfile} userEmail={user.email || ''} />
         <ChangePasswordForm />
         <RgAccountWallet wallet={wallet} />
 

@@ -1,6 +1,7 @@
 -- ============================================================================
 -- RGODBEAT: Producer Scalability (rg_producers + producer_id)
 -- + Industry Publishing Splits (50/50) + Multi-Collaborator Split Sheets
+-- + Self-Serve Producer Profiles & Commission Model (no subscription needed)
 -- 100% additive & idempotent. Zero destructive operations. Strict RLS enabled.
 -- ============================================================================
 
@@ -10,19 +11,28 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS public.rg_producers (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   slug text UNIQUE NOT NULL,
-  auth_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  auth_user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
   legal_name text NOT NULL DEFAULT '',
   stage_name text NOT NULL DEFAULT 'RGodBeat',
   contact_email text NOT NULL DEFAULT 'rgodbeat@gmail.com',
   pro_affiliation text,
   ipi_cae text,
   publisher_name text,
+  logo_url text,
+  bio text,
   stripe_connect_account_id text,
+  -- Platform commission in basis points (e.g. 1000 = 10%, 0 = 0% for primary owner)
+  platform_fee_bps integer NOT NULL DEFAULT 1000 CHECK (platform_fee_bps >= 0 AND platform_fee_bps <= 5000),
   is_primary boolean NOT NULL DEFAULT false,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ensure columns exist if table was created by an earlier draft
+ALTER TABLE public.rg_producers ADD COLUMN IF NOT EXISTS logo_url text;
+ALTER TABLE public.rg_producers ADD COLUMN IF NOT EXISTS bio text;
+ALTER TABLE public.rg_producers ADD COLUMN IF NOT EXISTS platform_fee_bps integer NOT NULL DEFAULT 1000;
 
 ALTER TABLE public.rg_producers ENABLE ROW LEVEL SECURITY;
 
@@ -44,7 +54,7 @@ END $$;
 
 -- Seed RGodBeat primary producer from existing rg_collab_admin_profile (idempotent)
 INSERT INTO public.rg_producers (
-  slug, legal_name, stage_name, contact_email, pro_affiliation, ipi_cae, publisher_name, is_primary
+  slug, legal_name, stage_name, contact_email, pro_affiliation, ipi_cae, publisher_name, platform_fee_bps, is_primary
 )
 SELECT
   'rgodbeat',
@@ -54,15 +64,29 @@ SELECT
   pro_affiliation,
   ipi_cae,
   publisher_name,
+  0,
   true
 FROM public.rg_collab_admin_profile
 WHERE id = true
 ON CONFLICT (slug) DO NOTHING;
 
 -- Fallback seed if rg_collab_admin_profile had no row
-INSERT INTO public.rg_producers (slug, legal_name, stage_name, contact_email, is_primary)
-VALUES ('rgodbeat', 'Rafael Gamez', 'RGodBeat', 'rgodbeat@gmail.com', true)
+INSERT INTO public.rg_producers (slug, legal_name, stage_name, contact_email, platform_fee_bps, is_primary)
+VALUES ('rgodbeat', 'Rafael Gamez', 'RGodBeat', 'rgodbeat@gmail.com', 0, true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Auto-link rgodbeat@gmail.com auth_user_id to the primary RGodBeat producer row (if present)
+DO $$
+DECLARE
+  owner_uid uuid;
+BEGIN
+  SELECT id INTO owner_uid FROM auth.users WHERE lower(email) = 'rgodbeat@gmail.com' LIMIT 1;
+  IF owner_uid IS NOT NULL THEN
+    UPDATE public.rg_producers
+    SET auth_user_id = owner_uid, platform_fee_bps = 0
+    WHERE slug = 'rgodbeat' AND auth_user_id IS NULL;
+  END IF;
+END $$;
 
 -- 2. Add producer_id to beats, orders, and rg_collaborations
 ALTER TABLE public.beats
