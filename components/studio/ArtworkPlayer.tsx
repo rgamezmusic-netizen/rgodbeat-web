@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Sliders,
   Volume2,
+  VolumeX,
   Sparkles,
   Timer,
   Headphones,
@@ -46,6 +47,9 @@ interface ArtworkPlayerProps {
   onPrevBeat?: () => void;
   beatVolume: number;
   onChangeBeatVolume: (vol: number) => void;
+  isBeatMuted?: boolean;
+  onToggleBeatMute?: () => void;
+  beatPitchSemitones?: number;
   onDetectKeyAndBpm?: () => void;
   isAnalyzingBeat?: boolean;
   onChangeBpm?: (bpm: number) => void;
@@ -95,6 +99,9 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
   onOpenLoadBeat,
   beatVolume,
   onChangeBeatVolume,
+  isBeatMuted = false,
+  onToggleBeatMute,
+  beatPitchSemitones = 0,
   onDetectKeyAndBpm,
   isAnalyzingBeat = false,
   onChangeBpm,
@@ -906,26 +913,50 @@ export const ArtworkPlayer: React.FC<ArtworkPlayerProps> = ({
         )}
       </div>
 
-      {/* 6. Beat Volume Slider (Ableton-style logarithmic dB taper, double-click = 0.0 dB) */}
+      {/* 6. Beat Volume Slider + 1-Tap Mute Beat + Pitch Badge */}
       <div className="w-full flex items-center gap-2 px-3 mt-3 pt-2 border-t border-[#a855f7]/20">
-        <Volume2 className="w-3.5 h-3.5 text-[#c084fc] shrink-0" />
+        <button
+          type="button"
+          onClick={() => onToggleBeatMute?.()}
+          title={isBeatMuted ? 'Activar Beat' : 'Apagar Beat (grabar solo melodía)'}
+          aria-label={isBeatMuted ? 'Activar Beat' : 'Apagar Beat'}
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-mono font-bold shrink-0 cursor-pointer transition-all ${
+            isBeatMuted
+              ? 'bg-red-500/20 border-red-500/50 text-red-300'
+              : 'bg-white/[0.05] border-white/10 text-[#c084fc] hover:bg-white/10'
+          }`}
+        >
+          {isBeatMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          <span>{isBeatMuted ? 'BEAT OFF' : 'BEAT'}</span>
+        </button>
         <input
           type="range"
           min="0"
           max="1"
           step="0.005"
+          disabled={isBeatMuted}
           value={gainToFaderPosition(beatVolume)}
           onChange={(e) => onChangeBeatVolume(faderPositionToGain(parseFloat(e.target.value)))}
           onDoubleClick={() => onChangeBeatVolume(1.0)}
-          className="w-full accent-[#a855f7] cursor-pointer h-1.5 bg-white/15 rounded-lg appearance-none"
+          className={`w-full accent-[#a855f7] cursor-pointer h-1.5 bg-white/15 rounded-lg appearance-none ${isBeatMuted ? 'opacity-35' : ''}`}
           title={`${t.player.beatVolume}: ${formatGainDb(beatVolume)} (doble clic = 0.0 dB)`}
         />
+        {beatPitchSemitones !== 0 && (
+          <button
+            type="button"
+            onClick={onOpenBeatFX}
+            title="Pitch del Beat"
+            className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300 shrink-0 cursor-pointer"
+          >
+            {beatPitchSemitones > 0 ? `+${beatPitchSemitones}` : beatPitchSemitones}st
+          </button>
+        )}
         <span
           onDoubleClick={() => onChangeBeatVolume(1.0)}
           className="text-[10px] font-mono text-white/70 font-bold min-w-[44px] text-right tabular-nums cursor-pointer"
           title="Doble clic para 0.0 dB"
         >
-          {formatGainDb(beatVolume)}
+          {isBeatMuted ? 'MUTE' : formatGainDb(beatVolume)}
         </span>
       </div>
     </div>

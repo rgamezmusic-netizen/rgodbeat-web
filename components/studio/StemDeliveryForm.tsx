@@ -44,12 +44,13 @@ async function uploadChunk(url: string, blob: Blob, onProgress: (loaded: number)
   }
 }
 
-export function StemDeliveryForm({ engine, beat, tracks, disabled, onBusyChange }: {
+export function StemDeliveryForm({ engine, beat, tracks, disabled, onBusyChange, defaultArtistName, beatPitchSemitones = 0 }: {
   engine: AudioEngine | null; beat: BeatData; tracks: VocalTrack[]; disabled: boolean; onBusyChange: (busy: boolean) => void;
+  defaultArtistName?: string; beatPitchSemitones?: number;
 }) {
   const recorded = tracks.filter(track => getTrackClips(track).some(clip => clip.buffer));
   const [selected, setSelected] = useState<string[]>(() => recorded.map(track => track.id));
-  const [artist, setArtist] = useState(''), [title, setTitle] = useState(''), [message, setMessage] = useState('');
+  const [artist, setArtist] = useState(defaultArtistName || ''), [title, setTitle] = useState(''), [message, setMessage] = useState('');
   const [status, setStatus] = useState<{ available: boolean; contactEmail: string; emailNotifications: boolean } | null>(null);
   const [error, setError] = useState(''), [progress, setProgress] = useState(''), [percent, setPercent] = useState(0);
   const [busy, setBusy] = useState(false), [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -98,7 +99,11 @@ export function StemDeliveryForm({ engine, beat, tracks, disabled, onBusyChange 
         }
         draft = { id: crypto.randomUUID(), blobs: stems.map(stem => stem.blob), input: {
           artistName: artist.trim(), title: title.trim(), message: message.trim(),
-          project: { beatTitle: beat.title, bpm: beat.bpm, key: beat.key || 'Sin definir', scale: beat.scale || 'Sin definir', durationSeconds: files[0].durationSeconds }, files } };
+          project: {
+            beatTitle: beat.title, bpm: beat.bpm, key: beat.key || 'Sin definir', scale: beat.scale || 'Sin definir',
+            durationSeconds: files[0].durationSeconds,
+            ...(beatPitchSemitones !== 0 ? { beatPitchSemitones } : {}),
+          }, files } };
         setPrepared(draft);
       }
       setProgress('Registrando la entrega…');
@@ -128,7 +133,7 @@ export function StemDeliveryForm({ engine, beat, tracks, disabled, onBusyChange 
     finally { lock.current = false; setBusy(false); onBusyChange(false); setProgress(''); }
   };
   return <div className="space-y-3 rounded-xl border border-[#a855f7]/30 bg-amber-500/[0.04] p-4">
-    <div><h3 className="flex items-center gap-2 text-base font-bold text-white"><Send className="h-4 w-4 text-[#c084fc]" /> Enviar voces a RGODBEAT</h3></div>
+    <div><h3 className="flex items-center gap-2 text-base font-bold text-white"><Send className="h-4 w-4 text-[#c084fc]" /> Enviar Melodía / Stems a RG Drive</h3></div>
     {receipt ? <div role="status" className="space-y-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
       <p className="flex items-center gap-2 font-semibold"><Check className="h-4 w-4" /> Voces recibidas en la bandeja privada de RGODBEAT.</p>
       <p className="break-all font-mono">Comprobante: {receipt.id}</p>
@@ -140,7 +145,10 @@ export function StemDeliveryForm({ engine, beat, tracks, disabled, onBusyChange 
       </div>
       {status?.contactEmail && <p className="text-xs text-zinc-400">Contacto de la entrega: <span className="text-zinc-200">{status.contactEmail}</span></p>}
       <div className="rounded-lg border border-zinc-800 bg-black/30 p-3 text-xs text-zinc-300">
-        <p className="font-semibold text-purple-200">{beat.bpm} BPM · {beat.key || 'Tono sin definir'} · {beat.scale || 'Escala sin definir'}</p>
+        <p className="font-semibold text-purple-200">
+          {beat.bpm} BPM · {beat.key || 'Tono sin definir'} · {beat.scale || 'Escala sin definir'}
+          {beatPitchSemitones !== 0 ? ` · Pitch ${beatPitchSemitones > 0 ? '+' : ''}${beatPitchSemitones} st` : ''}
+        </p>
       </div>
       <fieldset disabled={!editable} className="space-y-1"><legend className="mb-2 text-xs text-zinc-400">Pistas</legend>
         {recorded.map(track => <label key={track.id} className="flex items-center gap-2 rounded-lg bg-zinc-900/60 px-3 py-2 text-xs text-zinc-200">

@@ -100,6 +100,7 @@ export interface BeatFX {
   lowPass: number;      // 200 to 20000 Hz (default 20000)
   highPass: number;     // 20 to 2000 Hz (default 20)
   volume: number;       // 0 to 1.5 (default 1.0)
+  pitchSemitones?: number; // -6 to +6 semitones (default 0, tempo-preserving)
 }
 
 export interface VocalClip {

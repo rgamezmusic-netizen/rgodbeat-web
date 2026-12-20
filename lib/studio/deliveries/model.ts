@@ -11,7 +11,7 @@ export type DeliveryFile = {
 };
 export type DeliveryInput = {
   artistName: string; title: string; message: string;
-  project: { beatTitle: string; bpm: number; key: string; scale: string; durationSeconds: number };
+  project: { beatTitle: string; bpm: number; key: string; scale: string; durationSeconds: number; beatPitchSemitones?: number };
   files: DeliveryFile[];
 };
 export type StudioDelivery = DeliveryInput & {
@@ -63,9 +63,14 @@ export function parseDeliveryInput(value: unknown): DeliveryInput {
       tuning: { rootKey: text(tuning.rootKey, 20), scaleMode: text(tuning.scaleMode, 50) } };
   });
   if (files.reduce((sum, file) => sum + file.bytes, 0) > MAX_DELIVERY_BYTES) throw new DeliveryError('La entrega supera los 768 MB. Envía menos pistas a la vez.');
+  const rawPitch = project.beatPitchSemitones;
+  const beatPitchSemitones = typeof rawPitch === 'number' && Number.isFinite(rawPitch)
+    ? Math.max(-6, Math.min(6, Math.round(rawPitch)))
+    : 0;
   const result = { artistName: text(input.artistName, 80), title: text(input.title, 120), message: text(input.message, 2000, true),
     project: { beatTitle: text(project.beatTitle, 160), bpm: number(project.bpm, 20, 400),
-      key: text(project.key, 60), scale: text(project.scale, 80), durationSeconds: number(project.durationSeconds, 0.001, 7200) }, files };
+      key: text(project.key, 60), scale: text(project.scale, 80), durationSeconds: number(project.durationSeconds, 0.001, 7200),
+      ...(beatPitchSemitones !== 0 ? { beatPitchSemitones } : {}) }, files };
   if (files.some(file => Math.abs(file.durationSeconds - result.project.durationSeconds) > 1 / file.sampleRate + 0.00001)) {
     throw new DeliveryError('Todas las voces deben tener la misma duración y comenzar en 0:00.');
   }
@@ -89,9 +94,12 @@ export function validateDeliveryWav(header: Uint8Array, file: DeliveryFile): voi
 }
 
 export function deliveryReadme(delivery: StudioDelivery): string {
-  return ['RGODBEAT — ENTREGA DE VOCES RAW', `Entrega: ${delivery.id}`, `Artista: ${delivery.artistName}`,
+  const pitchLabel = delivery.project.beatPitchSemitones
+    ? `${delivery.project.beatPitchSemitones > 0 ? '+' : ''}${delivery.project.beatPitchSemitones} semitonos`
+    : '0 st (Original)';
+  return ['RGODBEAT — ENTREGA DE MELODÍAS / VOCES RAW (RG DRIVE)', `Entrega: ${delivery.id}`, `Artista: ${delivery.artistName}`,
     `Tema: ${delivery.title}`, `Contacto: ${delivery.contactEmail}`, `Beat: ${delivery.project.beatTitle}`,
-    `Tempo del proyecto: ${delivery.project.bpm} BPM`, `Tono del proyecto: ${delivery.project.key}`,
+    `Tempo del proyecto: ${delivery.project.bpm} BPM`, `Pitch del Beat: ${pitchLabel}`, `Tono del proyecto: ${delivery.project.key}`,
     `Escala del proyecto: ${delivery.project.scale}`, `Duración: ${delivery.project.durationSeconds.toFixed(3)} segundos`,
     'Inicio de todas las pistas: 00:00.000. Importar juntas en el mismo punto de la sesión.',
     'Formato: WAV 32-bit float. Frecuencia de muestreo indicada por archivo. Sin efectos de exportación.',

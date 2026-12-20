@@ -34,6 +34,70 @@ export const BeatFXModal: React.FC<BeatFXModalProps> = ({
         </div>
 
         <div className="mt-4 space-y-4">
+          {/* BEAT PITCH / TRANSPOSER (Tempo-Preserving) */}
+          <div className="p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/30">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-bold font-mono uppercase tracking-wider text-[#c084fc]">
+                BEAT PITCH (SAME BPM)
+              </p>
+              <span className="text-[11px] font-mono text-amber-300 font-bold tabular-nums">
+                {(fx.pitchSemitones ?? 0) === 0
+                  ? '0 st (Original)'
+                  : `${(fx.pitchSemitones ?? 0) > 0 ? '+' : ''}${fx.pitchSemitones} st`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeFX({
+                    ...fx,
+                    pitchSemitones: Math.max(-6, (fx.pitchSemitones ?? 0) - 1),
+                  })
+                }
+                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono font-bold text-white cursor-pointer"
+              >
+                -1
+              </button>
+              <input
+                type="range"
+                min="-6"
+                max="6"
+                step="1"
+                value={fx.pitchSemitones ?? 0}
+                onChange={(e) =>
+                  onChangeFX({ ...fx, pitchSemitones: parseInt(e.target.value, 10) })
+                }
+                className="w-full accent-[#a855f7]"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeFX({
+                    ...fx,
+                    pitchSemitones: Math.min(6, (fx.pitchSemitones ?? 0) + 1),
+                  })
+                }
+                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono font-bold text-white cursor-pointer"
+              >
+                +1
+              </button>
+            </div>
+            <div className="flex justify-between items-center text-[9px] font-mono text-zinc-500 mt-1.5">
+              <span>-6 st (Lower)</span>
+              {(fx.pitchSemitones ?? 0) !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChangeFX({ ...fx, pitchSemitones: 0 })}
+                  className="text-purple-300 hover:text-white underline cursor-pointer"
+                >
+                  Reset 0 st
+                </button>
+              )}
+              <span>+6 st (Higher)</span>
+            </div>
+          </div>
+
           {/* LOW PASS FILTER */}
           <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
             <div className="flex items-center justify-between mb-2">

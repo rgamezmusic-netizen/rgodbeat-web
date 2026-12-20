@@ -10,6 +10,7 @@ import {
 import { createReverbImpulse } from './reverbImpulse';
 import { audioBufferToWav, extractWaveformPeaks, WAVEFORM_SAMPLE_COUNT } from './wavEncoder';
 import { processVocalTune } from './pitchCorrection';
+import { pitchShiftAudioBuffer } from './timeStretch';
 import { getProjectDuration, getRenderDuration, getTrackClips } from './clipEditing';
 import type { RecordingCheckpoint } from './recordingRecovery';
 import {
@@ -233,7 +234,10 @@ export class AudioEngine {
     lowPass: 20000,
     highPass: 20,
     volume: 0.80,
+    pitchSemitones: 0,
   };
+
+  private pitchedBeatCache: { beatId: string; semitones: number; buffer: AudioBuffer } | null = null;
 
   // Reverb Impulse Buffers cache
   private reverbImpulses: Map<string, AudioBuffer> = new Map();
@@ -505,6 +509,7 @@ export class AudioEngine {
     const wasPlaying = this.isPlaying;
     this.stop();
     this.beatData = beat;
+    this.pitchedBeatCache = null;
     this.currentPlaybackPosition = 0;
     this.callbacks.onTimeUpdate(0);
     this.updateLoopBounds();
@@ -634,8 +639,28 @@ export class AudioEngine {
     }
   }
 
+  private getEffectiveBeatBuffer(targetCtx?: BaseAudioContext): AudioBuffer | null {
+    if (!this.beatData?.buffer) return null;
+    const semitones = Math.max(-6, Math.min(6, Math.round(this.beatFX.pitchSemitones ?? 0)));
+    if (semitones === 0) return this.beatData.buffer;
+    if (
+      this.pitchedBeatCache &&
+      this.pitchedBeatCache.beatId === this.beatData.id &&
+      this.pitchedBeatCache.semitones === semitones
+    ) {
+      return this.pitchedBeatCache.buffer;
+    }
+    const ctx = targetCtx || this.ctx;
+    if (!ctx) return this.beatData.buffer;
+    const shifted = pitchShiftAudioBuffer(ctx, this.beatData.buffer, semitones);
+    this.pitchedBeatCache = { beatId: this.beatData.id, semitones, buffer: shifted };
+    return shifted;
+  }
+
   public setBeatFX(fx: BeatFX) {
-    this.beatFX = fx;
+    const prevPitch = Math.round(this.beatFX.pitchSemitones ?? 0);
+    const nextPitch = Math.max(-6, Math.min(6, Math.round(fx.pitchSemitones ?? 0)));
+    this.beatFX = { ...fx, pitchSemitones: nextPitch };
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (this.beatHighPassNode) {
@@ -654,6 +679,36 @@ export class AudioEngine {
     }
     if (this.beatGainNode) {
       this.syncBeatVolume(0.05);
+    }
+    // Live-swap beat buffer seamlessly when pitch changes during active playback (never during recording)
+    if (prevPitch !== nextPitch && this.isPlaying && !this.isRecording && this.beatSource && this.beatData?.buffer) {
+      let pos = Math.max(0, this.ctx.currentTime - this.playbackStartCtxTime);
+      if (this.playbackLoop) {
+        const loopDur = this.playbackLoop.end - this.playbackLoop.start;
+        if (loopDur > 0 && pos >= this.playbackLoop.end) {
+          pos = this.playbackLoop.start + ((pos - this.playbackLoop.start) % loopDur);
+        }
+      }
+      const shifted = this.getEffectiveBeatBuffer(this.ctx);
+      if (shifted && pos < shifted.duration) {
+        try {
+          this.beatSource.stop();
+          this.beatSource.disconnect();
+        } catch { /* ignore */ }
+        const nextSource = this.ctx.createBufferSource();
+        nextSource.buffer = shifted;
+        if (this.playbackLoop) {
+          nextSource.loop = true;
+          nextSource.loopStart = this.playbackLoop.start;
+          nextSource.loopEnd = this.playbackLoop.end;
+        }
+        if (this.beatHighPassNode) nextSource.connect(this.beatHighPassNode);
+        else if (this.beatGainNode) nextSource.connect(this.beatGainNode);
+        else if (this.masterGainNode) nextSource.connect(this.masterGainNode);
+        else nextSource.connect(this.ctx.destination);
+        nextSource.start(this.ctx.currentTime, pos);
+        this.beatSource = nextSource;
+      }
     }
   }
 
@@ -1333,7 +1388,7 @@ export class AudioEngine {
     // 1. Start Beat Source (with multi-stage routing fallback)
     if (hasPlayableBeat && startPos < this.beatData!.buffer.duration) {
       this.beatSource = this.ctx.createBufferSource();
-      this.beatSource.buffer = this.beatData!.buffer;
+      this.beatSource.buffer = this.getEffectiveBeatBuffer(this.ctx) || this.beatData!.buffer;
       if (this.playbackLoop) {
         // Repeat on the audio rendering clock, even when screen animation stalls.
         this.beatSource.loop = true;
@@ -2919,7 +2974,7 @@ export class AudioEngine {
     }
 
     const beatSource = offlineCtx.createBufferSource();
-    beatSource.buffer = this.beatData.buffer;
+    beatSource.buffer = this.getEffectiveBeatBuffer(offlineCtx) || this.beatData.buffer;
     beatSource.connect(beatHighPass);
     beatSource.start(0);
 
@@ -3221,7 +3276,7 @@ export class AudioEngine {
     beatGain.connect(masterGain);
 
     const beatSource = offlineCtx.createBufferSource();
-    beatSource.buffer = this.beatData.buffer;
+    beatSource.buffer = this.getEffectiveBeatBuffer(offlineCtx) || this.beatData.buffer;
     beatSource.connect(beatHighPass);
     beatSource.start(0);
 

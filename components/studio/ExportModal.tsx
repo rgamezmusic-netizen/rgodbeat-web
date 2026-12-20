@@ -20,6 +20,7 @@ interface ExportModalProps {
   isDemo?: boolean;
   onOpenUnlockModal?: () => void;
   accountArtistName?: string;
+  beatPitchSemitones?: number;
 }
 
 type YouTubeProgressState = {
@@ -71,6 +72,7 @@ const ExportDialog: React.FC<ExportModalProps> = ({
   isDemo = false,
   onOpenUnlockModal,
   accountArtistName = '',
+  beatPitchSemitones = 0,
 }) => {
   const { t } = useStudioI18n();
   const [isExportingMaster, setIsExportingMaster] = useState(false);
@@ -698,9 +700,9 @@ const ExportDialog: React.FC<ExportModalProps> = ({
                 <summary className="cursor-pointer p-3 text-zinc-400">Elegir una pista de voz</summary>
                 <div className="space-y-1 px-3 pb-3">{recordedTracks.map(track => <button key={track.id} type="button" disabled={isBusy} onClick={() => void handleExportSingleRawStem(track)} className={`${buttonClass} justify-between bg-white/5 text-left hover:bg-white/10`}><span className="min-w-0 truncate">{track.name}</span>{downloadingStemId === `raw-${track.id}` ? <Loader2 size={17} className="shrink-0 animate-spin" /> : <Download size={17} className="shrink-0 text-zinc-400" />}</button>)}</div>
               </details>
-              <button type="button" disabled={isBusy} onClick={() => setView('delivery')} className={`${buttonClass} justify-start border border-[#a855f7]/20 bg-[#a855f7]/5 text-purple-200 hover:bg-[#a855f7]/10`}><Send size={18} /> Enviar voces a RGODBEAT <ArrowRight size={17} className="ml-auto" /></button>
-            </> : <p className="py-2 text-xs text-zinc-500">Graba voces para descargar o enviar tus pistas.</p>}
-          </div> : beat && hasRecordings ? <div><h3 tabIndex={-1} className="sr-only outline-none">Enviar voces a RGODBEAT</h3><StemDeliveryForm key={beat.id} engine={engine} beat={beat} tracks={tracks} disabled={isBusy} onBusyChange={setIsSendingStems} /></div> : null}
+              <button type="button" disabled={isBusy} onClick={() => setView('delivery')} className={`${buttonClass} justify-start border border-[#a855f7]/20 bg-[#a855f7]/5 text-purple-200 hover:bg-[#a855f7]/10`}><Send size={18} /> Enviar Melodía / Stems a RG Drive <ArrowRight size={17} className="ml-auto" /></button>
+            </> : <p className="py-2 text-xs text-zinc-500">Graba voces o melodías para descargar o enviar tus pistas.</p>}
+          </div> : beat && hasRecordings ? <div><h3 tabIndex={-1} className="sr-only outline-none">Enviar Melodía / Stems a RG Drive</h3><StemDeliveryForm key={beat.id} engine={engine} beat={beat} tracks={tracks} disabled={isBusy} onBusyChange={setIsSendingStems} defaultArtistName={accountArtistName} beatPitchSemitones={beatPitchSemitones} /></div> : null}
         </div>
         {!isDemo && view === 'youtube' && !youtubeResult && <footer className="shrink-0 space-y-3 border-t border-white/[0.07] bg-gradient-to-b from-[#16141c] to-[#0c0b0f] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {youtubeLoading && youtubeProgress && <div role="status" aria-live="polite" className="space-y-2 rounded-xl bg-white/5 p-3">

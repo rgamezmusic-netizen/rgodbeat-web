@@ -24,8 +24,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const file = delivery.files.find(file => file.id === type), client = getR2Client();
     if (!file) throw new DeliveryError('Pista no disponible.', 404);
     if (!client) throw new DeliveryError('El almacenamiento no está disponible.', 503);
+    const isPreview = request.nextUrl.searchParams.get('preview') === '1';
     const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: deliveryFileKey(id, file.id),
-      ResponseContentDisposition: `attachment; filename="${file.filename}"`, ResponseContentType: 'audio/wav' }), { expiresIn: 60 });
+      ResponseContentDisposition: isPreview ? `inline; filename="${file.filename}"` : `attachment; filename="${file.filename}"`,
+      ResponseContentType: 'audio/wav' }), { expiresIn: isPreview ? 300 : 60 });
     return new NextResponse(null, { status: 303, headers: { Location: url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
   } catch (error) { return deliveryFailure(error); }
 }

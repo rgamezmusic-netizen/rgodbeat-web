@@ -3755,6 +3755,9 @@ export default function App() {
               onOpenLoadBeat={() => setShowLoadBeatModal(true)}
               beatVolume={beatFX.volume}
               onChangeBeatVolume={(vol) => setBeatFX({ ...beatFX, volume: vol })}
+              isBeatMuted={isBeatMuted}
+              onToggleBeatMute={() => setIsBeatMuted((m) => !m)}
+              beatPitchSemitones={beatFX.pitchSemitones ?? 0}
               onDetectKeyAndBpm={handleDetectCurrentBeat}
               isAnalyzingBeat={isAnalyzingBeat}
               isRecording={isRecording}
@@ -3964,6 +3967,7 @@ export default function App() {
               lowPass: 20000,
               highPass: 20,
               volume: 1.0,
+              pitchSemitones: 0,
             })
           }
         />
@@ -4031,6 +4035,7 @@ export default function App() {
         engine={engine}
         beat={currentBeat}
         tracks={tracks}
+        beatPitchSemitones={beatFX.pitchSemitones ?? 0}
         onShowToast={showToast}
         accountArtistName={accessStatus.isLoggedIn && accessStatus.name !== 'Artista' ? accessStatus.name : ''}
         isDemo={accessStatus.isDemo}

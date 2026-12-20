@@ -170,3 +170,58 @@ export function timeStretchAudioBuffer(
 
   return outBuffer;
 }
+
+/**
+ * Pitch-shifts an AudioBuffer by `semitones` (-6 to +6) WITHOUT changing duration/BPM.
+ * Uses Catmull-Rom cubic resampling + WSOLA time-stretch so the beat grid stays 100% locked.
+ */
+export function pitchShiftAudioBuffer(
+  ctx: BaseAudioContext,
+  source: AudioBuffer,
+  semitones: number
+): AudioBuffer {
+  const clamped = Math.max(-6, Math.min(6, Math.round(semitones)));
+  if (clamped === 0) return source;
+
+  const pitchFactor = Math.pow(2, clamped / 12);
+  const numChannels = source.numberOfChannels;
+  const sampleRate = source.sampleRate;
+  const originalLength = source.length;
+
+  // Step 1: Cubic resample to length = originalLength / pitchFactor (shifts pitch by `clamped` semitones)
+  const resampledLength = Math.max(256, Math.round(originalLength / pitchFactor));
+  const resampled = ctx.createBuffer(numChannels, resampledLength, sampleRate);
+
+  for (let ch = 0; ch < numChannels; ch++) {
+    const src = source.getChannelData(ch);
+    const dst = resampled.getChannelData(ch);
+    const maxIdx = originalLength - 1;
+    for (let i = 0; i < resampledLength; i++) {
+      const pos = i * pitchFactor;
+      const idx = Math.floor(pos);
+      const t = pos - idx;
+      const s0 = src[Math.max(0, idx - 1)];
+      const s1 = src[Math.min(maxIdx, idx)];
+      const s2 = src[Math.min(maxIdx, idx + 1)];
+      const s3 = src[Math.min(maxIdx, idx + 2)];
+      // Catmull-Rom spline interpolation for smooth highs
+      const a0 = -0.5 * s0 + 1.5 * s1 - 1.5 * s2 + 0.5 * s3;
+      const a1 = s0 - 2.5 * s1 + 2.0 * s2 - 0.5 * s3;
+      const a2 = -0.5 * s0 + 0.5 * s2;
+      const a3 = s1;
+      dst[i] = ((a0 * t + a1) * t + a2) * t + a3;
+    }
+  }
+
+  // Step 2: WSOLA time-stretch by pitchFactor to restore exact original duration & BPM
+  const stretched = timeStretchAudioBuffer(ctx, resampled, pitchFactor);
+  if (stretched.length === originalLength) return stretched;
+
+  // Guarantee exact sample-length parity with beat grid
+  const exact = ctx.createBuffer(numChannels, originalLength, sampleRate);
+  const copyLen = Math.min(originalLength, stretched.length);
+  for (let ch = 0; ch < numChannels; ch++) {
+    exact.getChannelData(ch).set(stretched.getChannelData(ch).subarray(0, copyLen));
+  }
+  return exact;
+}
