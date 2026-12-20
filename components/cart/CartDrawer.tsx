@@ -27,6 +27,8 @@ export function CartDrawer() {
   const [completionStatus, setCompletionStatus] = useState<"idle" | "loading" | "ready" | "pending" | "error">("idle");
   const [completedPurchases, setCompletedPurchases] = useState<Array<{ id: string; licenseTier: string; beatTitle: string }>>([]);
   const [recipientMode, setRecipientMode] = useState<"self" | "gift">("self");
+  const [buyerLegalName, setBuyerLegalName] = useState("");
+  const [buyerStageName, setBuyerStageName] = useState("");
   const [recipientKind, setRecipientKind] = useState<"artist" | "email">("email");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [artistQuery, setArtistQuery] = useState("");
@@ -173,13 +175,24 @@ export function CartDrawer() {
   if (!isCartOpen) return null;
 
   const handleCheckout = async () => {
-    setIsLoading(true);
     setErrorMessage(null);
+    if (recipientMode === "self" && buyerLegalName.trim().length < 2) {
+      setErrorMessage("Escribe tu nombre legal completo para emitir tu contrato PDF.");
+      return;
+    }
+    setIsLoading(true);
+
+    const formattedCustomerName = recipientMode === "self"
+      ? (buyerStageName.trim()
+        ? `${buyerLegalName.trim()} (${buyerStageName.trim()})`
+        : buyerLegalName.trim())
+      : undefined;
 
     try {
     const payload = {
         embedded: true,
         paymentMethod,
+        ...(formattedCustomerName ? { customerName: formattedCustomerName } : {}),
         ...(paymentMethod === "rg_market" ? { passId: selectedPassId } : {}),
         recipientMode,
         ...(recipientMode === "gift" ? recipientKind === "email"
@@ -562,6 +575,44 @@ export function CartDrawer() {
                   {giftError && <p role="alert" className="text-xs text-rose-300">{giftError}</p>}
                 </div>}
               </section> : <p className="text-xs text-zinc-500">Esta compra es para ti.</p>}
+
+              {/* Licensee Legal Name for PDF Contract */}
+              {recipientMode === "self" && (
+                <section className="rounded-xl border border-purple-500/20 bg-purple-500/[0.04] p-3.5 space-y-2.5">
+                  <h2 className="text-[11px] font-mono font-bold tracking-wider text-purple-300 uppercase">
+                    DATOS PARA TU CONTRATO PDF
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label className="block space-y-1 text-[11px] text-zinc-300">
+                      <span>Nombre legal completo *</span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        autoComplete="name"
+                        disabled={isLoading}
+                        value={buyerLegalName}
+                        onChange={(e) => setBuyerLegalName(e.target.value)}
+                        placeholder="Ej: Carlos Mendoza"
+                        className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-400"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-[11px] text-zinc-400">
+                      <span>Nombre artístico (opcional)</span>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        disabled={isLoading}
+                        value={buyerStageName}
+                        onChange={(e) => setBuyerStageName(e.target.value)}
+                        placeholder="Ej: Lil C"
+                        className="w-full rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-400"
+                      />
+                    </label>
+                  </div>
+                </section>
+              )}
 
               {/* Electronic Acceptance Disclosure */}
               <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] text-[10px] text-zinc-400 font-mono leading-relaxed">

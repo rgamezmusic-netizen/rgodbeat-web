@@ -34,8 +34,22 @@ export interface LinkedBeatPreview {
   preview_audio_url: string | null;
 }
 
+export interface CoCollaboratorEntry {
+  legal_name: string;
+  stage_name?: string | null;
+  role?: string | null;
+  email?: string | null;
+  pro?: string | null;
+  ipi_cae?: string | null;
+  publisher?: string | null;
+  composition_split: number;
+  master_split: number;
+}
+
 export interface RgCollaboration {
   id: string;
+  producer_id?: string | null;
+  co_collaborators?: CoCollaboratorEntry[];
   status: CollabStatus;
   agreement_version: number;
   linked_beat_id: string | null;

@@ -112,6 +112,11 @@ export interface ContractVariables {
   CONTRACT_VERSION: string;
   GOVERNING_LAW: string;
   JURISDICTION: string;
+  PRODUCER_PRO: string;
+  PRODUCER_IPI: string;
+  PRODUCER_PUBLISHER: string;
+  PUBLISHING_SPLIT_PRODUCER: string;
+  PUBLISHING_SPLIT_LICENSEE: string;
 }
 
 /**
@@ -192,6 +197,12 @@ export interface GenerateContractParams {
   version?: ContractVersion | string;
   governingLaw?: string;
   jurisdiction?: string;
+  licensorName?: string;
+  producerEmail?: string;
+  producerPro?: string;
+  producerIpi?: string;
+  producerPublisher?: string;
+  publishingSplitProducer?: number;
 }
 
 /**
@@ -215,6 +226,11 @@ export function generateLicenseContract({
   version,
   governingLaw = DEFAULT_GOVERNING_LAW,
   jurisdiction = DEFAULT_JURISDICTION,
+  licensorName = LICENSOR_CONTRACT_NAME,
+  producerPro = "BMI (On File)",
+  producerIpi = "On file upon PRO registration",
+  producerPublisher = "RGodBeat Publishing",
+  publishingSplitProducer = 50,
 }: GenerateContractParams): string {
   const cleanTier = licenseTier.toLowerCase();
   const config = TIER_CONTRACT_CONFIGS[cleanTier] || TIER_CONTRACT_CONFIGS.wav;
@@ -230,8 +246,11 @@ export function generateLicenseContract({
     day: "numeric",
   });
 
+  const producerSplit = Math.min(100, Math.max(0, Math.round(publishingSplitProducer)));
+  const licenseeSplit = 100 - producerSplit;
+
   const variables: ContractVariables = {
-    LICENSOR_NAME: LICENSOR_CONTRACT_NAME,
+    LICENSOR_NAME: licensorName,
     LICENSE_ID: effectiveLicenseId,
     ORDER_ID: orderId,
     CUSTOMER_NAME: customerName || "Customer",
@@ -245,6 +264,11 @@ export function generateLicenseContract({
     CONTRACT_VERSION: effectiveVersion,
     GOVERNING_LAW: governingLaw,
     JURISDICTION: jurisdiction,
+    PRODUCER_PRO: producerPro,
+    PRODUCER_IPI: producerIpi,
+    PRODUCER_PUBLISHER: producerPublisher,
+    PUBLISHING_SPLIT_PRODUCER: `${producerSplit}%`,
+    PUBLISHING_SPLIT_LICENSEE: `${licenseeSplit}%`,
   };
 
   const rawTemplate = getMasterTemplate(effectiveVersion, isExclusive);
@@ -593,21 +617,29 @@ export async function generateContractPdfBuffer(contractParams: GenerateContract
     color: rgb(0.1, 0.1, 0.15),
   });
 
+  const producerSplit = Math.min(100, Math.max(0, Math.round(contractParams.publishingSplitProducer ?? 50)));
+  const licenseeSplit = 100 - producerSplit;
+  const proLine = [
+    contractParams.producerPro ? `PRO: ${contractParams.producerPro}` : null,
+    contractParams.producerIpi ? `IPI/CAE: ${contractParams.producerIpi}` : null,
+    contractParams.producerPublisher ? `Publisher: ${contractParams.producerPublisher}` : null,
+  ].filter(Boolean).join(" | ");
+
   const highlights = isExclusive
     ? [
-        `• Exclusive Commercial Rights: Perpetual, worldwide exclusive license to release and monetize on all platforms.`,
-        `• Store Retirement: RGODBEAT ceases offering this Beat for any new licensing transactions (Section 5).`,
+        `• Master Ownership: 100% of the New Song master sound recording belongs to the Licensee worldwide.`,
+        `• Composition / Publishing Split: ${producerSplit}% Producer / ${licenseeSplit}% Licensee (Section 10). ${proLine ? `(${proLine})` : ""}`,
+        `• Store Retirement: RGODBEAT permanently ceases offering this Beat for any new licenses (Section 5).`,
         `• Deliverables: ${metadata.deliverables}.`,
-        `• Remix & Modification Rights: Full rights to edit, transform, rearrange, and remix for the New Song (Section 8).`,
+        `• Remix & Content ID: Full modification rights (Sec. 8); New Song may be registered in Content ID (Sec. 11).`,
         `• Pre-Existing Licenses: Valid Non-Exclusive licenses issued prior to this purchase remain valid (Section 6).`,
-        `• Content ID: Authorized New Song may be registered; original beat alone may not be registered (Section 11).`,
       ]
     : [
-        `• Non-Exclusive Commercial Rights: Perpetual, worldwide license to release and monetize on Spotify, Apple Music, YouTube, etc.`,
-        `• Deliverables: ${metadata.deliverables}. ${cleanTier === "unlimited" ? "Includes right to request grouped stems." : "No stem access included."}`,
-        `• Remix Rights: ${cleanTier === "unlimited" ? "Unlimited tier includes additional remix rights (Section 7)." : "MP3 and WAV do not include additional remix rights."}`,
+        `• Non-Exclusive Commercial Rights: Perpetual, worldwide license to release and monetize on all DSPs.`,
+        `• Composition / Publishing Split: ${producerSplit}% Producer / ${licenseeSplit}% Licensee (Section 9). ${proLine ? `(${proLine})` : ""}`,
+        `• Deliverables: ${metadata.deliverables}. ${cleanTier === "unlimited" ? "Includes grouped stems on request." : "No stem access included."}`,
         `• Content ID Restriction: Licensee may NOT register original beat with YouTube/Meta Content ID (Section 10).`,
-        `• Future Exclusive Sales: A future Exclusive sale will NEVER revoke or invalidate this prior Non-Exclusive license (Section 12).`,
+        `• Future Exclusive Sales: A future Exclusive sale will NEVER revoke or invalidate this prior license (Section 12).`,
       ];
 
   let hY = highlightsY + 74;

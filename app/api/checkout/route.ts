@@ -45,7 +45,8 @@ export async function POST(req: NextRequest) {
 
     const user = await getCurrentUser();
     const payerEmail = user?.email || customerEmail || undefined;
-    const payerName = user?.user_metadata?.full_name || customerName || payerEmail?.split("@")[0] || "";
+    const cleanCustomerName = typeof customerName === "string" ? customerName.trim().slice(0, 140) : "";
+    const payerName = cleanCustomerName || user?.user_metadata?.full_name || payerEmail?.split("@")[0] || "";
     const admin = createCommerceAdminClient();
     let recipientKind: "artist" | "email" | null = null;
     let recipientArtistId: string | null = null;

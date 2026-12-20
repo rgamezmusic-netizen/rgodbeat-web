@@ -4,6 +4,7 @@ import { createCommerceAdminClient } from "@/lib/commerce/admin-client";
 import { CheckoutItemPayload } from "@/types/commerce";
 import { LicenseTier } from "@/types";
 import { generateLicenseContract } from "./contracts";
+import { resolveProducerContractProfile } from "./producer-profile";
 import {
   sendBeatPurchaseReceiptAndAlert,
   type LicenseContractParams,
@@ -446,7 +447,8 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
     if (licenseIdError || typeof allocatedLicenseId !== "string") throw new Error("LICENSE_ID_ALLOCATION_FAILED");
     const licenseId = allocatedLicenseId;
 
-    // Generate Legal Contract Agreement from Master Template
+    // Generate Legal Contract Agreement from Master Template with Producer Legal Profile (PRO / IPI / 50-50)
+    const producerProfile = await resolveProducerContractProfile(supabase);
     const contractParams: LicenseContractParams = {
       orderId,
       customerName,
@@ -459,6 +461,12 @@ export async function fulfillStripeCheckoutSession(session: Stripe.Checkout.Sess
       currency: "USD",
       licenseId,
       version: contractVersion,
+      licensorName: producerProfile.licensorName,
+      producerEmail: producerProfile.producerEmail,
+      producerPro: producerProfile.producerPro,
+      producerIpi: producerProfile.producerIpi,
+      producerPublisher: producerProfile.producerPublisher,
+      publishingSplitProducer: 50,
     };
     const contractText = generateLicenseContract(contractParams);
     receiptItems.push({

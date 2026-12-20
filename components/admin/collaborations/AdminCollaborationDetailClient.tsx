@@ -59,6 +59,7 @@ export function AdminCollaborationDetailClient({
   } | null>(null);
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [copiedRegSheet, setCopiedRegSheet] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
 
@@ -283,6 +284,51 @@ export function AdminCollaborationDetailClient({
     }
   };
 
+  const handleCopyRegistrationSheet = async () => {
+    if (!collab) return;
+    const lines = [
+      `=== REGISTRY SPLIT SHEET (BMI / ASCAP / SYMPHONIC / MLC) ===`,
+      `Work Title: ${displayWorkTitle(collab)}`,
+      `Agreement Version: v${collab.agreement_version} (${collab.status.toUpperCase()})`,
+      collab.linked_beat ? `Reference Beat: ${collab.linked_beat.title}${collab.linked_beat.bpm ? ` (${collab.linked_beat.bpm} BPM)` : ""}` : null,
+      ``,
+      `1) PRODUCER (${collab.rg_stage_name || "RGodBeat"})`,
+      `   Legal Name: ${collab.rg_legal_name || "Pending"}`,
+      `   Email: ${collab.rg_contact_email}`,
+      `   PRO: ${collab.rg_pro || "Pending"} | IPI/CAE: ${collab.rg_ipi_cae || "Pending"}`,
+      `   Publisher: ${collab.rg_publisher || "Self-Published"}`,
+      `   Publishing/Composition Split: ${collab.rg_composition_split}%`,
+      `   Master Split: ${collab.rg_master_split}%`,
+      ``,
+      `2) COLLABORATOR (${collab.collab_stage_name || "Pending"})`,
+      `   Legal Name: ${collab.collab_legal_name || "Pending"}`,
+      `   Email: ${collab.collab_email || collab.collab_invited_email || "Pending"}`,
+      `   PRO: ${collab.collab_pro || "None / Pending"} | IPI/CAE: ${collab.collab_ipi_cae || "None / Pending"}`,
+      `   Publisher: ${collab.collab_publisher || "Self-Published"}`,
+      `   Publishing/Composition Split: ${collab.collab_composition_split}%`,
+      `   Master Split: ${collab.collab_master_split}%`,
+    ];
+    if (Array.isArray(collab.co_collaborators) && collab.co_collaborators.length > 0) {
+      collab.co_collaborators.forEach((co, idx) => {
+        lines.push(
+          ``,
+          `${idx + 3}) CO-COLLABORATOR (${co.stage_name || co.role || "Co-Writer"})`,
+          `   Legal Name: ${co.legal_name}`,
+          `   PRO: ${co.pro || "None"} | IPI/CAE: ${co.ipi_cae || "None"}`,
+          `   Publisher: ${co.publisher || "Self-Published"}`,
+          `   Publishing Split: ${co.composition_split}% | Master Split: ${co.master_split}%`
+        );
+      });
+    }
+    try {
+      await navigator.clipboard.writeText(lines.filter((l) => l !== null).join("\n"));
+      setCopiedRegSheet(true);
+      setTimeout(() => setCopiedRegSheet(false), 2500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-16 flex items-center justify-center gap-2 text-sm font-mono text-zinc-400">
@@ -341,8 +387,27 @@ export function AdminCollaborationDetailClient({
         </div>
 
         {/* Primary Action Bar */}
-        {!isLocked && collab.status !== "cancelled" && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyRegistrationSheet()}
+            className="px-3.5 py-2 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-purple-200 text-xs font-mono font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {copiedRegSheet ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Copiado para BMI/Symphonic</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copiar datos BMI / Symphonic</span>
+              </>
+            )}
+          </button>
+
+          {!isLocked && collab.status !== "cancelled" && (
+            <>
             {collab.status === "pending_review" && (
               <>
                 <button
@@ -412,8 +477,9 @@ export function AdminCollaborationDetailClient({
               <Ban className="w-3.5 h-3.5" />
               <span>Cancel</span>
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Feedback Notices */}
