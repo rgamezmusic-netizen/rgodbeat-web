@@ -151,6 +151,25 @@ export default async function AccountPage() {
 
         <LegalNameForm initialName={getLegalName(user) || ''} />
         <ProducerProfileCard initialProfile={producerProfile} userEmail={user.email || ''} />
+
+        {/* RG Transfer — Account-Gated Stems Delivery */}
+        <div className="px-5 py-4 rounded-2xl bg-gradient-to-r from-amber-950/25 via-[#0e0e14] to-[#0e0e14] border border-amber-400/25 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-amber-400 font-bold">
+              RG TRANSFER · ENVÍO DE STEMS
+            </span>
+            <p className="text-xs text-zinc-300">
+              Sube stems ZIP/WAV (hasta 2 GB), manda tu link privado y se borra automático al descargarse.
+            </p>
+          </div>
+          <Link
+            href="/account/transfers"
+            className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-mono font-extrabold uppercase text-black transition-colors shrink-0"
+          >
+            ENVIAR STEMS →
+          </Link>
+        </div>
+
         <ChangePasswordForm />
         <RgAccountWallet wallet={wallet} />
 
