@@ -37,10 +37,19 @@ export async function GET() {
     rows = data || [];
   }
 
+  // Fetch published beats so producer can optionally attach a beat preview to the collaboration
+  const { data: beatsData } = await db
+    .from("beats")
+    .select("id, title, bpm, musical_key")
+    .eq("published", true)
+    .order("created_at", { ascending: false })
+    .limit(60);
+
   return NextResponse.json(
     {
       producer: auth.producer,
       collaborations: rows,
+      beats: beatsData || [],
       emailConfigured: isCollabEmailConfigured(),
     },
     { headers: { "Cache-Control": "no-store" } }
@@ -98,6 +107,27 @@ export async function POST(req: NextRequest) {
   const customTerms = typeof body.custom_terms === "string" ? body.custom_terms.trim().slice(0, 2000) : null;
   const isPreexisting = Boolean(body.is_preexisting_material);
   const sendEmail = Boolean(body.send_email) && Boolean(invitedEmail);
+  const linkedBeatId =
+    typeof body.linked_beat_id === "string" && /^[0-9a-f-]{36}$/i.test(body.linked_beat_id.trim())
+      ? body.linked_beat_id.trim()
+      : null;
+
+  const coCollaborators = Array.isArray(body.co_collaborators)
+    ? body.co_collaborators
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+        .slice(0, 8)
+        .map((item) => ({
+          legal_name: typeof item.legal_name === "string" ? item.legal_name.trim().slice(0, 120) : "",
+          stage_name: typeof item.stage_name === "string" ? item.stage_name.trim().slice(0, 80) || null : null,
+          role: typeof item.role === "string" ? item.role.trim().slice(0, 40) || null : null,
+          pro: typeof item.pro === "string" ? item.pro.trim().slice(0, 60) || null : null,
+          ipi_cae: typeof item.ipi_cae === "string" ? item.ipi_cae.trim().slice(0, 60) || null : null,
+          publisher: typeof item.publisher === "string" ? item.publisher.trim().slice(0, 100) || null : null,
+          composition_split: Math.max(0, Math.min(100, Number(item.composition_split) || 0)),
+          master_split: Math.max(0, Math.min(100, Number(item.master_split) || 0)),
+        }))
+        .filter((co) => co.legal_name.length >= 2)
+    : [];
 
   const { rawToken, tokenHash, expiresAt } = generateInviteToken();
 
@@ -105,6 +135,7 @@ export async function POST(req: NextRequest) {
   const insertPayload: Record<string, unknown> = {
     status: "invited",
     agreement_version: 1,
+    linked_beat_id: linkedBeatId,
     working_title: titleIsTbd ? null : workingTitle,
     title_is_tbd: titleIsTbd,
     is_preexisting_material: isPreexisting,
@@ -128,6 +159,9 @@ export async function POST(req: NextRequest) {
   if (auth.producer.id !== "primary-fallback") {
     insertPayload.producer_id = auth.producer.id;
   }
+  if (coCollaborators.length > 0) {
+    insertPayload.co_collaborators = coCollaborators;
+  }
 
   let { data: created, error } = await db
     .from("rg_collaborations")
@@ -135,9 +169,10 @@ export async function POST(req: NextRequest) {
     .select("*")
     .single();
 
-  // Graceful fallback if producer_id column hasn't been added yet via SQL migration
-  if (error && insertPayload.producer_id) {
+  // Graceful fallback if producer_id / co_collaborators columns haven't been added yet
+  if (error && (insertPayload.producer_id || insertPayload.co_collaborators)) {
     delete insertPayload.producer_id;
+    delete insertPayload.co_collaborators;
     const retry = await db.from("rg_collaborations").insert(insertPayload).select("*").single();
     created = retry.data;
     error = retry.error;

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateLicenseContract } from "./contracts";
+import { resolveProducerContractProfile } from "./producer-profile";
 import { encryptTransactionalSecret, enqueueTransactionalEmail, processQueuedGiftEmailImmediately } from "./email";
 import type { AuthoritativeCartResult } from "./fulfillment";
 import type { MarketUtility } from "./market-utility";
@@ -185,11 +186,18 @@ export async function fulfillPaidGiftCheckout(input: GiftFulfillmentInput) {
         const allocated = await supabase.rpc("rg_allocate_commerce_license_id", { p_tier: item.licenseTier });
         if (allocated.error || typeof allocated.data !== "string") throw new Error("LICENSE_ID_ALLOCATION_FAILED");
         const version = item.licenseTier === "exclusive" ? "EX-v1.0" : "NE-v1.0";
+        const producerProfile = await resolveProducerContractProfile(supabase);
         const contract = generateLicenseContract({
           orderId, customerName: recipientName, customerEmail: recipientEmail,
           purchaserName: payer.name, isGift: true, beatTitle: item.beatTitle, beatId: item.beatId,
           licenseTier: item.licenseTier, amountPaid: item.unitPrice, currency: "USD",
           licenseId: allocated.data, version,
+          licensorName: producerProfile.licensorName,
+          producerEmail: producerProfile.producerEmail,
+          producerPro: producerProfile.producerPro,
+          producerIpi: producerProfile.producerIpi,
+          producerPublisher: producerProfile.producerPublisher,
+          publishingSplitProducer: 50,
         });
         const { data: purchase, error } = await supabase.from("purchases").upsert({
           order_id: orderId, order_item_id: orderItem.id, customer_id: recipientCustomerId,

@@ -228,13 +228,26 @@ export async function generateSignedCollaborationPdf(input: {
       'MASTER OWNERSHIP',
       `${collab.rg_stage_name}: ${collab.rg_master_split}%  |  ${collab.collab_stage_name || 'Collaborator'}: ${collab.collab_master_split}%  (Total: 100%)`,
     ],
+    ...(Array.isArray(collab.co_collaborators) && collab.co_collaborators.length > 0
+      ? [
+          [
+            'CO-COLLABORATORS',
+            collab.co_collaborators
+              .map(
+                (co) =>
+                  `${co.legal_name}${co.stage_name ? ` (${co.stage_name})` : ''} — Pub ${co.composition_split}% / Master ${co.master_split}%${co.pro ? ` | PRO: ${co.pro}` : ''}${co.ipi_cae ? ` | IPI: ${co.ipi_cae}` : ''}`
+              )
+              .join(' ; '),
+          ] as [string, string],
+        ]
+      : []),
     [
       'PRE-EXISTING MATERIAL',
       collab.is_preexisting_material
         ? `YES - Instrumental is pre-existing material created by ${collab.rg_stage_name}.`
         : 'NO - Created specifically for this collaboration.',
     ],
-    ['STEM DELIVERY', 'Delivered manually via email after execution (no cloud stem archive).'],
+    ['STEM DELIVERY', 'Delivered via RG Transfer or email upon execution (no permanent cloud stem archive).'],
     ['DATE OF EXECUTION', execDate],
     ['GOVERNING LAW', 'State of Texas, USA (U.S. ESIGN Act & UETA Compliant)'],
   ];

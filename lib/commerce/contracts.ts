@@ -162,9 +162,10 @@ DATE OF EXECUTION: {{PURCHASE_DATE}}
 2. BEAT IDENTIFICATION: "{{BEAT_NAME}}" (Beat ID: {{BEAT_ID}}).
 3. LICENSE TIER: {{LICENSE_TIER}} ({{PURCHASE_PRICE}} Paid in Full).
 4. PURCHASED DELIVERABLES: {{DELIVERABLES}}.
-5. GRANT: ${actualIsExclusive ? "Exclusive, worldwide, perpetual license." : "Non-exclusive, worldwide, perpetual license."}
-6. CONTENT ID RESTRICTION: ${actualIsExclusive ? "Original Beat may not be registered as standalone." : "No YouTube/Meta Content ID or audio-fingerprinting registration permitted."}
-7. GOVERNING LAW & JURISDICTION: {{GOVERNING_LAW}}, Courts of {{JURISDICTION}}.
+5. GRANT: ${actualIsExclusive ? "Exclusive, worldwide, perpetual license. Licensee owns 100% of the New Song Master recording." : "Non-exclusive, worldwide, perpetual license."}
+6. COMPOSITION & PUBLISHING: {{PUBLISHING_SPLIT_PRODUCER}} Licensor ({{LICENSOR_NAME}}) / {{PUBLISHING_SPLIT_LICENSEE}} Licensee (Writer & Publisher Share). PRO: {{PRODUCER_PRO}} | IPI/CAE: {{PRODUCER_IPI}} | Publisher: {{PRODUCER_PUBLISHER}}.
+7. CONTENT ID RESTRICTION: ${actualIsExclusive ? "Original Beat may not be registered as standalone." : "No YouTube/Meta Content ID or audio-fingerprinting registration permitted."}
+8. GOVERNING LAW & JURISDICTION: {{GOVERNING_LAW}}, Courts of {{JURISDICTION}}.
 
 ================================================================================
 Licensor: {{LICENSOR_NAME}} • rgodbeat@gmail.com • Electronically Executed

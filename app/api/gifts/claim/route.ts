@@ -3,6 +3,7 @@ import { createCommerceAdminClient } from "@/lib/commerce/admin-client";
 import { getCurrentUser } from "@/lib/auth/server";
 import { hasVerifiedEmail, guestPurchaseTokenHash, linkVerifiedCommerceCustomer } from "@/lib/commerce/authorization";
 import { generateLicenseContract } from "@/lib/commerce/contracts";
+import { resolveProducerContractProfile } from "@/lib/commerce/producer-profile";
 import { getLegalName } from '@/lib/account/legal-name';
 
 export const dynamic = "force-dynamic";
@@ -112,12 +113,19 @@ export async function POST(request: NextRequest) {
   if (allocated.error || typeof allocated.data !== "string") return NextResponse.json({ error: "No pudimos preparar la licencia." }, { status: 503 });
   const recipientName = getLegalName(user) || (typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : user.email.split("@")[0]);
   const contractVersion = license.slug === "exclusive" ? "EX-v1.0" : "NE-v1.0";
+  const producerProfile = await resolveProducerContractProfile(admin);
   const contract = generateLicenseContract({
     orderId: gift.order_id, customerName: recipientName, customerEmail: user.email,
     purchaserName: orderCustomer?.name || "RGODBEAT Customer", isGift: true,
     beatTitle: beat.title, beatId: line.beat_id, licenseTier: license.slug,
     amountPaid: Number(line.unit_price), currency: order.currency || "USD",
     licenseId: allocated.data, version: contractVersion,
+    licensorName: producerProfile.licensorName,
+    producerEmail: producerProfile.producerEmail,
+    producerPro: producerProfile.producerPro,
+    producerIpi: producerProfile.producerIpi,
+    producerPublisher: producerProfile.producerPublisher,
+    publishingSplitProducer: 50,
   });
   const { data: result, error: claimError } = await admin.rpc("rg_claim_beat_gift", {
     p_token_hash: claimHash, p_user_id: user.id, p_customer_id: customerId,
