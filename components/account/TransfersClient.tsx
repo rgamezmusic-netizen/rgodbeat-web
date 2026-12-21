@@ -22,7 +22,42 @@ interface TransferRow {
 }
 
 const fmtBytes = (bytes: number) =>
-  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  bytes >= 1_000_000_000
+    ? `${(bytes / 1_000_000_000).toFixed(2)} GB`
+    : bytes >= 1_000_000
+      ? `${(bytes / 1_000_000).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+function putChunkWithProgress(
+  url: string,
+  blob: Blob,
+  onLoaded: (loadedBytes: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.timeout = 120_000;
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) onLoaded(ev.loaded);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onLoaded(blob.size);
+        resolve();
+        return;
+      }
+      let msg = 'Se interrumpió la subida. Inténtalo de nuevo.';
+      try {
+        msg = JSON.parse(xhr.responseText).error || msg;
+      } catch { /* ignore */ }
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error('Error de red durante la subida.'));
+    xhr.ontimeout = () => reject(new Error('La subida tardó demasiado.'));
+    xhr.send(blob);
+  });
+}
 
 export function TransfersClient() {
   const { lang } = useLanguage();
@@ -36,6 +71,9 @@ export function TransfersClient() {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [uploadedBytes, setUploadedBytes] = useState(0);
+  const [speedMbps, setSpeedMbps] = useState(0);
+  const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
   const [statusLabel, setStatusLabel] = useState('');
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const [readyLink, setReadyLink] = useState<string | null>(null);
@@ -93,8 +131,10 @@ export function TransfersClient() {
       const transferId: string = initData.transfer.id;
       const chunkBytes: number = initData.chunkBytes || 3 * 1024 * 1024;
       const totalChunks = Math.max(1, Math.ceil(file.size / chunkBytes));
+      const startedAt = Date.now();
+      let completedBytes = 0;
 
-      // 2. Upload chunks sequentially with real progress
+      // 2. Upload chunks sequentially with smooth live byte-by-byte progress, speed & ETA
       for (let i = 0; i < totalChunks; i++) {
         const start = i * chunkBytes;
         const end = Math.min(file.size, start + chunkBytes);
@@ -105,20 +145,27 @@ export function TransfersClient() {
             : `Subiendo parte ${i + 1} de ${totalChunks}…`
         );
 
-        const putRes = await fetch(`/api/account/transfers/${transferId}/chunk?index=${i}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: slice,
-        });
-        if (!putRes.ok) {
-          const errData = await putRes.json().catch(() => ({}));
-          throw new Error(errData.error || 'Se interrumpió la subida. Inténtalo de nuevo.');
-        }
-        setProgress(Math.min(92, Math.round(((i + 1) / totalChunks) * 90)));
+        await putChunkWithProgress(
+          `/api/account/transfers/${transferId}/chunk?index=${i}`,
+          slice,
+          (chunkLoaded) => {
+            const totalNow = Math.min(file.size, completedBytes + chunkLoaded);
+            setUploadedBytes(totalNow);
+            const pct = Math.min(96, Math.max(1, Math.round((totalNow / file.size) * 96)));
+            setProgress(pct);
+            const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+            const bytesPerSec = totalNow / elapsedSec;
+            setSpeedMbps(bytesPerSec / 1_000_000);
+            const remaining = Math.max(0, file.size - totalNow);
+            setEtaSeconds(bytesPerSec > 0 ? Math.ceil(remaining / bytesPerSec) : null);
+          }
+        );
+        completedBytes += slice.size;
       }
 
       // 3. Finalize multipart assembly in R2
-      setStatusLabel(isEn ? 'Finalizing private link…' : 'Finalizando enlace privado…');
+      setStatusLabel(isEn ? 'Finalizing private link…' : 'Generando enlace privado…');
+      setProgress(98);
       const finRes = await fetch(`/api/account/transfers/${transferId}/chunk`, { method: 'POST' });
       const finData = await finRes.json();
       if (!finRes.ok) {
@@ -126,6 +173,8 @@ export function TransfersClient() {
       }
 
       setProgress(100);
+      setUploadedBytes(file.size);
+      setEtaSeconds(0);
       setReadyLink(initData.transferUrl);
       setTitle('');
       setNote('');
@@ -235,14 +284,29 @@ export function TransfersClient() {
           />
         </label>
 
-        {uploading && (
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs font-mono text-amber-300">
-              <span>{statusLabel}</span>
-              <span>{progress}%</span>
+        {uploading && file && (
+          <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-500/10 via-black/60 to-purple-950/30 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-mono font-bold text-amber-300 uppercase tracking-wider flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>{statusLabel}</span>
+                </p>
+                <p className="text-[11px] font-mono text-zinc-400 mt-0.5 truncate">
+                  {fmtBytes(uploadedBytes)} / {fmtBytes(file.size)}
+                  {speedMbps > 0 ? ` · ${speedMbps.toFixed(1)} MB/s` : ''}
+                  {etaSeconds !== null && etaSeconds > 0 ? ` · ~${etaSeconds}s` : ''}
+                </p>
+              </div>
+              <span className="text-2xl sm:text-3xl font-black font-mono text-white tabular-nums">
+                {progress}%
+              </span>
             </div>
-            <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-              <div className="h-full bg-amber-400 transition-all duration-200" style={{ width: `${progress}%` }} />
+            <div className="h-3 rounded-full bg-white/10 overflow-hidden p-0.5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-purple-400 to-emerald-400 transition-all duration-150 shadow-[0_0_12px_rgba(251,191,36,0.5)]"
+                style={{ width: `${progress}%` }}
+              />
             </div>
           </div>
         )}

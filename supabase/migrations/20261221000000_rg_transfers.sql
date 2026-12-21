@@ -1,8 +1,8 @@
 -- ============================================================================
 -- RG TRANSFER: Account-Gated Stems / File Delivery (WeTransfer Replacement)
--- Stores ONLY lightweight metadata in Postgres; files live temporarily in R2
--- and are auto-deleted after download confirmation or expiry (zero bloat).
--- 100% additive & idempotent. Strict service_role RLS.
+-- Supports up to 2 GB via incremental R2 Multipart + 1-time download + auto-purge.
+-- 100% additive & idempotent (safe to re-run if an earlier version was applied).
+-- Strict service_role RLS.
 -- ============================================================================
 
 BEGIN;
@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS public.rg_transfers (
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Safely upgrade existing table if an earlier draft was already executed
+ALTER TABLE public.rg_transfers ADD COLUMN IF NOT EXISTS r2_upload_id text;
+ALTER TABLE public.rg_transfers ADD COLUMN IF NOT EXISTS r2_parts jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+-- Ensure file_size constraint allows up to 2 GB (2,147,483,648 bytes)
+ALTER TABLE public.rg_transfers DROP CONSTRAINT IF EXISTS rg_transfers_file_size_check;
+ALTER TABLE public.rg_transfers
+  ADD CONSTRAINT rg_transfers_file_size_check CHECK (file_size > 0 AND file_size <= 2147483648);
 
 CREATE INDEX IF NOT EXISTS idx_rg_transfers_owner ON public.rg_transfers(owner_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_rg_transfers_token_hash ON public.rg_transfers(token_hash);

@@ -118,10 +118,13 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error || !created) {
-    return NextResponse.json(
-      { error: "No se pudo iniciar el envío. Verifica que la migración rg_transfers esté aplicada en Supabase." },
-      { status: 500 }
-    );
+    console.error("[RG Transfer] Insert failed:", error);
+    const code = (error as { code?: string } | null)?.code;
+    const msg =
+      code === "42703" || code === "23514"
+        ? "Actualiza la tabla rg_transfers corriendo de nuevo el SQL 20261221000000_rg_transfers.sql en Supabase (columnas de 2 GB)."
+        : `No se pudo iniciar el envío (${code || "DB"}). Verifica que el SQL 20261221000000_rg_transfers.sql esté aplicado en Supabase.`;
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 
   const origin = (req.nextUrl.origin || process.env.NEXT_PUBLIC_SITE_URL || "https://www.rgodbeat.com").replace(/\/+$/, "");
