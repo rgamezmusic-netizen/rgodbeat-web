@@ -48,6 +48,8 @@ CREATE INDEX IF NOT EXISTS idx_rg_transfers_token_hash ON public.rg_transfers(to
 CREATE INDEX IF NOT EXISTS idx_rg_transfers_cleanup ON public.rg_transfers(status, expires_at, auto_delete_at);
 
 ALTER TABLE public.rg_transfers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.rg_transfers FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.rg_transfers TO service_role;
 
 DO $$
 BEGIN

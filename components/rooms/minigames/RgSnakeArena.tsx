@@ -117,10 +117,95 @@ const EAT_RADIUS = 20;
 const BONUS_EAT_RADIUS = 24;
 const MAGNET_RADIUS = 78;
 const COLLISION_RADIUS = 12.5;
-const FOOD_TARGET = 56;
-const MAX_TARGET_LEN = 105;
+const FOOD_TARGET = 58;
+const MAX_TARGET_LEN = 260;
+const BOOST_MIN_LEN = 16;
+const BOOST_SPEED_MULT = 1.48;
 const PORTAL_DURATION_MS = 10_000; // 10s open walls (+ stays open until crossing tail exits)
 const MAGNET_DURATION_MS = 5000;
+
+interface FxParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface FxPopup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+// Lightweight synthesized arcade sound effects (0 KB external assets)
+let sfxAudioCtx: AudioContext | null = null;
+function playSnakeSfx(kind: 'eat' | 'gold' | 'bonus' | 'power' | 'crash' | 'shield', muted: boolean) {
+  if (muted || typeof window === 'undefined') return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sfxAudioCtx) sfxAudioCtx = new AudioCtx();
+    if (sfxAudioCtx.state === 'suspended') void sfxAudioCtx.resume();
+    const ctx = sfxAudioCtx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (kind === 'eat') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    } else if (kind === 'gold') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(990, now + 0.09);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === 'bonus' || kind === 'power') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(kind === 'bonus' ? 587 : 440, now);
+      osc.frequency.setValueAtTime(kind === 'bonus' ? 880 : 660, now + 0.06);
+      osc.frequency.setValueAtTime(kind === 'bonus' ? 1174 : 880, now + 0.12);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    } else if (kind === 'shield') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.15);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.24);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.start(now);
+      osc.stop(now + 0.27);
+    }
+  } catch {
+    /* ignore audio context restrictions */
+  }
+}
 
 const SNAKE_COLORS = [
   '#a855f7', // RG Purple
@@ -385,6 +470,20 @@ export function RgSnakeArena({
     viewH: 400,
   });
   const targetAngleMapRef = useRef<Map<string, number>>(new Map());
+  const boostMapRef = useRef<Map<string, boolean>>(new Map());
+  const [boosting, setBoosting] = useState(false);
+  const [sfxMuted, setSfxMuted] = useState(false);
+  const sfxMutedRef = useRef(false);
+  const particlesRef = useRef<FxParticle[]>([]);
+  const popupsRef = useRef<FxPopup[]>([]);
+  const shakeRef = useRef<number>(0);
+  const lastMyStatsRef = useRef<{ score: number; alive: boolean; shield: boolean; magnet: boolean; portal: number }>({
+    score: 0,
+    alive: true,
+    shield: false,
+    magnet: false,
+    portal: 0,
+  });
   const lastSentAngleRef = useRef<{ angle: number; ts: number }>({ angle: 0, ts: 0 });
   const padOriginRef = useRef<{ x: number; y: number; localX: number; localY: number } | null>(null);
   const pressedKeysRef = useRef<Set<string>>(new Set());
@@ -404,6 +503,25 @@ export function RgSnakeArena({
   useEffect(() => {
     onBroadcastInviteRef.current = onBroadcastInvite;
   }, [onBroadcastInvite]);
+
+  useEffect(() => {
+    sfxMutedRef.current = sfxMuted;
+  }, [sfxMuted]);
+
+  const setMyBoost = useCallback(
+    (active: boolean) => {
+      boostMapRef.current.set(myId, active);
+      setBoosting(active);
+      if (channelRef.current) {
+        void channelRef.current.send({
+          type: 'broadcast',
+          event: 'snake_boost',
+          payload: { userId: myId, boost: active },
+        });
+      }
+    },
+    [myId]
+  );
 
   // Preload lightweight room figures (beat covers, participant stickers, profile avatars) once
   useEffect(() => {
@@ -596,6 +714,12 @@ export function RgSnakeArena({
           }
         }
         flushPeers();
+      })
+      .on('broadcast', { event: 'snake_boost' }, ({ payload }) => {
+        const p = payload as { userId?: string; boost?: boolean } | null;
+        if (p?.userId && typeof p.boost === 'boolean') {
+          boostMapRef.current.set(p.userId, p.boost);
+        }
       })
       .on('broadcast', { event: 'snake_hello' }, ({ payload }) => {
         const p = payload as {
@@ -837,21 +961,33 @@ export function RgSnakeArena({
             ? stepBotTargetAngle(snake, foodsNext, cur.snakes, wallsOpen)
             : (targetAngleMapRef.current.get(snake.id) ?? snake.angle);
 
+          let targetLen = snake.targetLen ?? BABY_LENGTH;
+          const wantsBoost = !snake.isBot && Boolean(boostMapRef.current.get(snake.id)) && targetLen > BOOST_MIN_LEN;
+          const stepSpeed = wantsBoost ? SPEED * BOOST_SPEED_MULT : SPEED;
+
           const nextAngle = steerAngle(snake.angle, desiredAngle, MAX_TURN);
           const head = snake.body[0];
-          let nx = head.x + Math.cos(nextAngle) * SPEED;
-          let ny = head.y + Math.sin(nextAngle) * SPEED;
+          let nx = head.x + Math.cos(nextAngle) * stepSpeed;
+          let ny = head.y + Math.sin(nextAngle) * stepSpeed;
 
           let alive = true;
           let shield = snake.shield;
           let score = snake.score;
           let beatPickups = snake.beatPickups ?? 0;
-          let targetLen = snake.targetLen ?? BABY_LENGTH;
           let magnetUntil = snake.magnetUntil;
           let invulnUntil = snake.invulnUntil ?? 0;
           let finalAngle = nextAngle;
           let body = snake.body;
           let respawnedByShield = false;
+
+          // Boosting sheds a glowing pellet from the tail every 5 ticks (costs 1 segment)
+          if (wantsBoost && nextTick % 5 === 0 && targetLen > BOOST_MIN_LEN) {
+            targetLen = Math.max(BOOST_MIN_LEN, targetLen - 1);
+            const tail = snake.body[snake.body.length - 1];
+            if (tail && foodsNext.length < 110) {
+              foodsNext.push({ x: r1(tail.x), y: r1(tail.y), gold: false });
+            }
+          }
 
           if (nx < 8 || nx > WORLD_W - 8 || ny < 8 || ny > WORLD_H - 8) {
             if (wallsOpen) {
@@ -868,6 +1004,9 @@ export function RgSnakeArena({
               respawnedByShield = true;
             } else {
               alive = false;
+              for (let i = 0; i < snake.body.length; i += 3) {
+                foodsNext.push({ x: snake.body[i].x, y: snake.body[i].y, gold: true });
+              }
             }
           }
 
@@ -1112,6 +1251,11 @@ export function RgSnakeArena({
       if (snapshotRef.current.phase !== 'playing') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) setMyBoost(true);
+        return;
+      }
       const dir = mapKey(e.key);
       if (!dir) return;
       e.preventDefault();
@@ -1120,6 +1264,10 @@ export function RgSnakeArena({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setMyBoost(false);
+        return;
+      }
       const dir = mapKey(e.key);
       if (!dir) return;
       pressedKeysRef.current.delete(dir);
@@ -1132,7 +1280,7 @@ export function RgSnakeArena({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [sendAngle]);
+  }, [sendAngle, setMyBoost]);
 
   // Butter-smooth 60fps interpolated Canvas 2D renderer with scrolling camera + minimap
   useEffect(() => {
@@ -1229,6 +1377,87 @@ export function RgSnakeArena({
           cameraRef.current.x = camX;
           cameraRef.current.y = camY;
 
+          // Spawn client-side particles, floating popups, screen shake & arcade SFX on state deltas
+          const mineNow = cur.snakes.find((s) => s.id === myId);
+          if (cur.phase === 'playing' && mineNow && mineNow.body[0]) {
+            const st = lastMyStatsRef.current;
+            const headPt = mineNow.body[0];
+            if (mineNow.score > st.score) {
+              const delta = mineNow.score - st.score;
+              const isBig = delta >= 5;
+              const isGold = delta === 2;
+              popupsRef.current.push({
+                x: headPt.x,
+                y: headPt.y - 16,
+                text: isBig ? `+${delta}!` : `+${delta}`,
+                color: isBig ? '#34d399' : isGold ? '#fbbf24' : '#e9d5ff',
+                life: 36,
+                maxLife: 36,
+              });
+              const pCount = isBig ? 14 : isGold ? 6 : 4;
+              for (let k = 0; k < pCount; k++) {
+                const ang = (Math.PI * 2 * k) / pCount + Math.random() * 0.4;
+                const spd = (isBig ? 3.2 : 1.8) + Math.random() * 1.6;
+                particlesRef.current.push({
+                  x: headPt.x,
+                  y: headPt.y,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * spd,
+                  r: isBig ? 3.2 : 2.2,
+                  color: isBig ? '#34d399' : isGold ? '#fbbf24' : mineNow.color,
+                  life: 24,
+                  maxLife: 24,
+                });
+              }
+              if (isBig) shakeRef.current = Math.max(shakeRef.current, 4);
+              playSnakeSfx(isBig ? 'bonus' : isGold ? 'gold' : 'eat', sfxMutedRef.current);
+            }
+            if (mineNow.shield && !st.shield) {
+              popupsRef.current.push({ x: headPt.x, y: headPt.y - 22, text: '🛡️ ESCUDO', color: '#34d399', life: 48, maxLife: 48 });
+              playSnakeSfx('power', sfxMutedRef.current);
+            } else if (!mineNow.shield && st.shield && mineNow.alive) {
+              popupsRef.current.push({ x: headPt.x, y: headPt.y - 22, text: '🛡️ SALVADO!', color: '#34d399', life: 50, maxLife: 50 });
+              shakeRef.current = 8;
+              playSnakeSfx('shield', sfxMutedRef.current);
+            }
+            const magnetOn = mineNow.magnetUntil > now;
+            if (magnetOn && !st.magnet) {
+              popupsRef.current.push({ x: headPt.x, y: headPt.y - 22, text: '🧲 IMÁN', color: '#c084fc', life: 48, maxLife: 48 });
+              playSnakeSfx('power', sfxMutedRef.current);
+            }
+            if (cur.portalUntil > now && cur.portalUntil !== st.portal) {
+              popupsRef.current.push({ x: headPt.x, y: headPt.y - 26, text: '🌀 PAREDES ABIERTAS', color: '#38bdf8', life: 54, maxLife: 54 });
+              playSnakeSfx('power', sfxMutedRef.current);
+            }
+            if (!mineNow.alive && st.alive) {
+              shakeRef.current = 12;
+              for (let k = 0; k < 22; k++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 1.5 + Math.random() * 4.2;
+                particlesRef.current.push({
+                  x: headPt.x,
+                  y: headPt.y,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * spd,
+                  r: 3.4,
+                  color: k % 2 === 0 ? '#fbbf24' : mineNow.color,
+                  life: 38,
+                  maxLife: 38,
+                });
+              }
+              playSnakeSfx('crash', sfxMutedRef.current);
+            }
+            lastMyStatsRef.current = {
+              score: mineNow.score,
+              alive: mineNow.alive,
+              shield: mineNow.shield,
+              magnet: magnetOn,
+              portal: cur.portalUntil,
+            };
+          } else if (cur.phase !== 'playing') {
+            lastMyStatsRef.current = { score: 0, alive: true, shield: false, magnet: false, portal: 0 };
+          }
+
           ctx.save();
           ctx.scale(dpr, dpr);
 
@@ -1236,10 +1465,19 @@ export function RgSnakeArena({
           ctx.fillStyle = '#050508';
           ctx.fillRect(0, 0, cssW, cssH);
 
-          // Transform into scrolling world coordinates
+          // Transform into scrolling world coordinates (with subtle screen shake)
+          let shakeX = 0;
+          let shakeY = 0;
+          if (shakeRef.current > 0.2) {
+            shakeX = (Math.random() - 0.5) * shakeRef.current * 2;
+            shakeY = (Math.random() - 0.5) * shakeRef.current * 2;
+            shakeRef.current *= 0.84;
+          } else {
+            shakeRef.current = 0;
+          }
           ctx.save();
           ctx.scale(zoom, zoom);
-          ctx.translate(halfW - camX, halfH - camY);
+          ctx.translate(halfW - camX + shakeX, halfH - camY + shakeY);
 
           // Arena floor
           ctx.fillStyle = '#0a0a10';
@@ -1343,10 +1581,17 @@ export function RgSnakeArena({
             }
           }
 
-          // Smooth 60fps interpolated snakes
+          // Identify current #1 leader for the floating crown
+          const leaderSnake = [...interpSnakes]
+            .filter((s) => s.alive)
+            .sort((a, b) => b.score - a.score)[0];
+
+          // Smooth 60fps interpolated snakes (with dynamic thickness scaling as they grow!)
           for (const s of interpSnakes) {
             if (!s.alive) continue;
             const head = s.body[0];
+            const sizeBoost = Math.min(3.4, Math.max(0, (s.body.length - BABY_LENGTH) * 0.018));
+            const isBoosting = !s.isBot && Boolean(boostMapRef.current.get(s.id)) && s.body.length > BOOST_MIN_LEN;
 
             if (head && s.magnetUntil > now) {
               ctx.save();
@@ -1363,14 +1608,14 @@ export function RgSnakeArena({
               const seg = s.body[i];
               const isHead = i === 0;
               const taper = isHead
-                ? HEAD_RADIUS
-                : Math.max(4.0, SEG_RADIUS - (i / s.body.length) * 2.0);
+                ? HEAD_RADIUS + sizeBoost * 0.9
+                : Math.max(4.2, SEG_RADIUS + sizeBoost - (i / s.body.length) * (2.2 + sizeBoost * 0.45));
               ctx.save();
               ctx.fillStyle = s.color;
-              ctx.globalAlpha = isHead ? 1 : Math.max(0.5, 0.94 - (i / s.body.length) * 0.34);
-              if (isHead) {
-                ctx.shadowColor = s.color;
-                ctx.shadowBlur = 16;
+              ctx.globalAlpha = isHead ? 1 : Math.max(0.55, 0.96 - (i / s.body.length) * 0.32);
+              if (isHead || isBoosting) {
+                ctx.shadowColor = isBoosting ? '#fbbf24' : s.color;
+                ctx.shadowBlur = isBoosting ? 20 : 16;
               }
               ctx.beginPath();
               ctx.arc(seg.x, seg.y, taper, 0, Math.PI * 2);
@@ -1384,21 +1629,70 @@ export function RgSnakeArena({
             }
 
             if (head) {
-              const perpX = -Math.sin(s.angle) * 3.5;
-              const perpY = Math.cos(s.angle) * 3.5;
-              const fwdX = Math.cos(s.angle) * 3.4;
-              const fwdY = Math.sin(s.angle) * 3.4;
+              const perpX = -Math.sin(s.angle) * (3.5 + sizeBoost * 0.35);
+              const perpY = Math.cos(s.angle) * (3.5 + sizeBoost * 0.35);
+              const fwdX = Math.cos(s.angle) * (3.4 + sizeBoost * 0.3);
+              const fwdY = Math.sin(s.angle) * (3.4 + sizeBoost * 0.3);
               ctx.fillStyle = '#ffffff';
               ctx.beginPath();
-              ctx.arc(head.x + fwdX + perpX, head.y + fwdY + perpY, 2.1, 0, Math.PI * 2);
-              ctx.arc(head.x + fwdX - perpX, head.y + fwdY - perpY, 2.1, 0, Math.PI * 2);
+              ctx.arc(head.x + fwdX + perpX, head.y + fwdY + perpY, 2.2, 0, Math.PI * 2);
+              ctx.arc(head.x + fwdX - perpX, head.y + fwdY - perpY, 2.2, 0, Math.PI * 2);
               ctx.fill();
+              if (leaderSnake && leaderSnake.id === s.id && s.score > 0) {
+                ctx.font = '13px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('👑', head.x, Math.max(12, head.y - (24 + sizeBoost)));
+              }
 
               ctx.font = 'bold 11px monospace';
               ctx.textAlign = 'center';
               ctx.fillStyle = '#ffffff';
               ctx.fillText(s.name, head.x, Math.max(14, head.y - 14));
             }
+          }
+
+          // Update & draw burst particles
+          const parts = particlesRef.current;
+          for (let i = parts.length - 1; i >= 0; i--) {
+            const p = parts[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.92;
+            p.vy *= 0.92;
+            p.life -= 1;
+            if (p.life <= 0) {
+              parts.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Update & draw floating score/powerup popups
+          const pops = popupsRef.current;
+          for (let i = pops.length - 1; i >= 0; i--) {
+            const pop = pops[i];
+            pop.y -= 0.7;
+            pop.life -= 1;
+            if (pop.life <= 0) {
+              pops.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = pop.color;
+            ctx.shadowColor = '#000000';
+            ctx.shadowBlur = 6;
+            ctx.fillText(pop.text, pop.x, pop.y);
+            ctx.restore();
           }
 
           ctx.restore();
@@ -1654,6 +1948,18 @@ export function RgSnakeArena({
             </div>
           )}
 
+          {/* Sound toggle */}
+          {snapshot.phase === 'playing' && (
+            <button
+              type="button"
+              onClick={() => setSfxMuted((m) => !m)}
+              title={sfxMuted ? 'Activar sonido' : 'Silenciar sonido'}
+              className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full bg-black/50 border border-white/15 text-[11px] font-mono text-zinc-200 hover:bg-black/75 cursor-pointer"
+            >
+              {sfxMuted ? '🔇' : '🔊'}
+            </button>
+          )}
+
           {/* Minimalist Ready-Up Lobby Overlay + Synced 3, 2, 1 Countdown */}
           {snapshot.phase === 'lobby' && (
             <div className="absolute inset-0 bg-black/75 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 p-4 text-center">
@@ -1812,15 +2118,15 @@ export function RgSnakeArena({
           )}
         </div>
 
-        {/* Mobile Wide Floating-Origin Steering Pad (compact & responsive below the tall arena) */}
-        <div className="sm:hidden shrink-0 select-none">
+        {/* Mobile Wide Floating-Origin Steering Pad + Turbo Boost Button */}
+        <div className="sm:hidden shrink-0 select-none flex items-stretch gap-2">
           <div
             ref={padRef}
             onTouchStart={handlePadTouchStart}
             onTouchMove={handlePadTouchMove}
             onTouchEnd={handlePadTouchEnd}
             onTouchCancel={handlePadTouchEnd}
-            className="relative w-full h-28 rounded-2xl bg-gradient-to-b from-[#171324] to-[#0d0c13] border border-[#a855f7]/35 shadow-[inset_0_0_28px_rgba(168,85,247,0.14)] touch-none overflow-hidden flex items-center justify-center"
+            className="relative flex-1 h-28 rounded-2xl bg-gradient-to-b from-[#171324] to-[#0d0c13] border border-[#a855f7]/35 shadow-[inset_0_0_28px_rgba(168,85,247,0.14)] touch-none overflow-hidden flex items-center justify-center"
           >
             {!padVisual.active && (
               <div className="text-center pointer-events-none px-4">
@@ -1849,10 +2155,33 @@ export function RgSnakeArena({
               </>
             )}
           </div>
+          <button
+            type="button"
+            onTouchStart={(e) => {
+              e.preventDefault();
+              setMyBoost(true);
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              setMyBoost(false);
+            }}
+            onTouchCancel={() => setMyBoost(false)}
+            onMouseDown={() => setMyBoost(true)}
+            onMouseUp={() => setMyBoost(false)}
+            onMouseLeave={() => setMyBoost(false)}
+            className={`w-20 h-28 rounded-2xl border font-mono font-black text-xs flex flex-col items-center justify-center gap-1 touch-none transition-all ${
+              boosting
+                ? 'bg-amber-400 text-black border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.7)] scale-95'
+                : 'bg-[#171324] text-amber-300 border-amber-400/35'
+            }`}
+          >
+            <span className="text-xl">⚡</span>
+            <span>TURBO</span>
+          </button>
         </div>
 
         <div className="hidden sm:block text-center text-[10px] font-mono text-zinc-500 shrink-0">
-          Mouse · Flechas · WASD
+          Mouse · Flechas · WASD · Espacio (⚡ Turbo)
         </div>
       </div>
     </div>

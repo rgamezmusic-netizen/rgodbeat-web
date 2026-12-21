@@ -181,7 +181,10 @@ export async function processTransferChunk(
 /**
  * Completes the R2 Multipart Upload in a single fast API call (~150ms even for 2 GB).
  */
-export async function finalizeTransferUpload(transfer: RgTransferRecord): Promise<void> {
+export async function finalizeTransferUpload(
+  transfer: RgTransferRecord,
+  clientParts?: RgTransferPart[]
+): Promise<void> {
   const totalChunks = Math.max(1, Math.ceil(transfer.file_size / TRANSFER_CHUNK_BYTES));
   if (totalChunks === 1) return; // Already written directly in processTransferChunk
 
@@ -189,9 +192,10 @@ export async function finalizeTransferUpload(transfer: RgTransferRecord): Promis
   if (!client) throw new Error("Cloudflare R2 no está configurado.");
   if (!transfer.r2_upload_id) throw new Error("Falta identificador multiparte.");
 
-  const parts = Array.isArray(transfer.r2_parts)
-    ? [...transfer.r2_parts].sort((a, b) => a.PartNumber - b.PartNumber)
-    : [];
+  const rawParts = Array.isArray(clientParts) && clientParts.length > 0
+    ? clientParts
+    : (Array.isArray(transfer.r2_parts) ? transfer.r2_parts : []);
+  const parts = [...rawParts].sort((a, b) => a.PartNumber - b.PartNumber);
 
   const expectedParts = Math.ceil(totalChunks / 2);
   if (parts.length !== expectedParts) {

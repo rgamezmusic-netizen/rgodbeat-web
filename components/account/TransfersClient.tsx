@@ -32,7 +32,7 @@ function putChunkWithProgress(
   url: string,
   blob: Blob,
   onLoaded: (loadedBytes: number) => void
-): Promise<void> {
+): Promise<{ PartNumber: number; ETag: string } | null> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
@@ -44,7 +44,12 @@ function putChunkWithProgress(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         onLoaded(blob.size);
-        resolve();
+        try {
+          const parsed = JSON.parse(xhr.responseText);
+          resolve(parsed.part || null);
+        } catch {
+          resolve(null);
+        }
         return;
       }
       let msg = 'Se interrumpió la subida. Inténtalo de nuevo.';
@@ -131,42 +136,69 @@ export function TransfersClient() {
       const transferId: string = initData.transfer.id;
       const chunkBytes: number = initData.chunkBytes || 3 * 1024 * 1024;
       const totalChunks = Math.max(1, Math.ceil(file.size / chunkBytes));
+      const totalPairs = Math.ceil(totalChunks / 2);
       const startedAt = Date.now();
-      let completedBytes = 0;
+      const loadedPerChunk = new Array<number>(totalChunks).fill(0);
+      const collectedParts: Array<{ PartNumber: number; ETag: string }> = [];
+      let completedChunks = 0;
 
-      // 2. Upload chunks sequentially with smooth live byte-by-byte progress, speed & ETA
-      for (let i = 0; i < totalChunks; i++) {
-        const start = i * chunkBytes;
-        const end = Math.min(file.size, start + chunkBytes);
-        const slice = file.slice(start, end);
+      const updateProgress = () => {
+        const totalNow = Math.min(file.size, loadedPerChunk.reduce((sum, v) => sum + v, 0));
+        setUploadedBytes(totalNow);
+        const pct = Math.min(96, Math.max(1, Math.round((totalNow / file.size) * 96)));
+        setProgress(pct);
+        const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+        const bytesPerSec = totalNow / elapsedSec;
+        setSpeedMbps(bytesPerSec / 1_000_000);
+        const remaining = Math.max(0, file.size - totalNow);
+        setEtaSeconds(bytesPerSec > 0 ? Math.ceil(remaining / bytesPerSec) : null);
         setStatusLabel(
           isEn
-            ? `Uploading part ${i + 1} of ${totalChunks}…`
-            : `Subiendo parte ${i + 1} de ${totalChunks}…`
+            ? `Fast upload (${completedChunks}/${totalChunks})…`
+            : `Subida acelerada (${completedChunks}/${totalChunks})…`
         );
+      };
 
-        await putChunkWithProgress(
-          `/api/account/transfers/${transferId}/chunk?index=${i}`,
-          slice,
-          (chunkLoaded) => {
-            const totalNow = Math.min(file.size, completedBytes + chunkLoaded);
-            setUploadedBytes(totalNow);
-            const pct = Math.min(96, Math.max(1, Math.round((totalNow / file.size) * 96)));
-            setProgress(pct);
-            const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
-            const bytesPerSec = totalNow / elapsedSec;
-            setSpeedMbps(bytesPerSec / 1_000_000);
-            const remaining = Math.max(0, file.size - totalNow);
-            setEtaSeconds(bytesPerSec > 0 ? Math.ceil(remaining / bytesPerSec) : null);
+      // 2. Run 4 parallel pair-workers (each worker sends even->odd sequentially so R2 6MB merges never race)
+      let nextPair = 0;
+      const concurrency = Math.min(4, totalPairs);
+      const runWorker = async () => {
+        while (true) {
+          const pairIdx = nextPair++;
+          if (pairIdx >= totalPairs) return;
+          const evenIdx = pairIdx * 2;
+          const oddIdx = evenIdx + 1;
+          const indices = oddIdx < totalChunks ? [evenIdx, oddIdx] : [evenIdx];
+
+          for (const idx of indices) {
+            const start = idx * chunkBytes;
+            const end = Math.min(file.size, start + chunkBytes);
+            const slice = file.slice(start, end);
+            const part = await putChunkWithProgress(
+              `/api/account/transfers/${transferId}/chunk?index=${idx}`,
+              slice,
+              (loaded) => {
+                loadedPerChunk[idx] = loaded;
+                updateProgress();
+              }
+            );
+            completedChunks++;
+            updateProgress();
+            if (part) collectedParts.push(part);
           }
-        );
-        completedBytes += slice.size;
-      }
+        }
+      };
 
-      // 3. Finalize multipart assembly in R2
+      await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+
+      // 3. Finalize multipart assembly in R2 (1 single fast API call)
       setStatusLabel(isEn ? 'Finalizing private link…' : 'Generando enlace privado…');
       setProgress(98);
-      const finRes = await fetch(`/api/account/transfers/${transferId}/chunk`, { method: 'POST' });
+      const finRes = await fetch(`/api/account/transfers/${transferId}/chunk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parts: collectedParts }),
+      });
       const finData = await finRes.json();
       if (!finRes.ok) {
         throw new Error(finData.error || 'No se pudo finalizar el archivo.');

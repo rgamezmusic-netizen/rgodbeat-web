@@ -39,12 +39,10 @@ export async function PUT(
   try {
     const transfer = row as RgTransferRecord;
     const part = await processTransferChunk(transfer, index, bytes);
-    if (part) {
-      const existing: RgTransferPart[] = Array.isArray(transfer.r2_parts) ? transfer.r2_parts : [];
-      const updated = [...existing.filter((p) => p.PartNumber !== part.PartNumber), part];
-      await db.from("rg_transfers").update({ r2_parts: updated }).eq("id", id);
-    }
-    return NextResponse.json({ ok: true, index }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      { ok: true, index, part: part || null },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Error subiendo fragmento." },
@@ -54,7 +52,7 @@ export async function PUT(
 }
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const user = await getCurrentUser();
@@ -76,9 +74,26 @@ export async function POST(
     return NextResponse.json({ error: "Este envío ya no se puede finalizar." }, { status: 409 });
   }
 
+  let clientParts: RgTransferPart[] | undefined;
   try {
-    await finalizeTransferUpload(transfer);
-    await db.from("rg_transfers").update({ status: "ready" }).eq("id", id);
+    const body = (await req.json()) as { parts?: unknown };
+    if (Array.isArray(body?.parts)) {
+      clientParts = body.parts
+        .filter(
+          (p): p is RgTransferPart =>
+            Boolean(p && typeof p === "object" && Number.isInteger((p as RgTransferPart).PartNumber) && typeof (p as RgTransferPart).ETag === "string")
+        );
+    }
+  } catch {
+    /* empty body allowed for single-chunk uploads */
+  }
+
+  try {
+    await finalizeTransferUpload(transfer, clientParts);
+    await db
+      .from("rg_transfers")
+      .update({ status: "ready", ...(clientParts ? { r2_parts: clientParts } : {}) })
+      .eq("id", id);
     return NextResponse.json({ ok: true, status: "ready" }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return NextResponse.json(

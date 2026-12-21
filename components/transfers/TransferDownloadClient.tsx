@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Download, FileArchive, Loader2, Lock, Trash2 } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -19,9 +19,21 @@ interface TransferPublicInfo {
 }
 
 const fmtBytes = (bytes: number) =>
-  bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  bytes >= 1_000_000_000
+    ? `${(bytes / 1_000_000_000).toFixed(2)} GB`
+    : bytes >= 1_000_000
+      ? `${(bytes / 1_000_000).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-export function TransferDownloadClient({ token }: { token: string }) {
+export function TransferDownloadClient({
+  token,
+  embedded = false,
+  autoStart = false,
+}: {
+  token: string;
+  embedded?: boolean;
+  autoStart?: boolean;
+}) {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
   const [loading, setLoading] = useState(true);
@@ -33,8 +45,13 @@ export function TransferDownloadClient({ token }: { token: string }) {
 
   const [downloading, setDownloading] = useState(false);
   const [downloadStarted, setDownloadStarted] = useState(false);
+  const [dlProgress, setDlProgress] = useState<number | null>(null);
+  const [dlLoadedBytes, setDlLoadedBytes] = useState(0);
+  const [dlSpeedMbps, setDlSpeedMbps] = useState(0);
+  const [dlNativeFallback, setDlNativeFallback] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmedDeleted, setConfirmedDeleted] = useState(false);
+  const autoStartedRef = useRef(false);
 
   const loadInfo = useCallback(async () => {
     try {
@@ -60,9 +77,12 @@ export function TransferDownloadClient({ token }: { token: string }) {
     return () => window.clearTimeout(t);
   }, [loadInfo]);
 
-  async function handleDownload() {
+  const handleDownload = useCallback(async () => {
+    if (!transfer) return;
     setDownloading(true);
     setError(null);
+    setDlProgress(null);
+    setDlNativeFallback(false);
     try {
       const res = await fetch(`/api/transfers/${encodeURIComponent(token)}/download`, { cache: 'no-store' });
       const data = await res.json();
@@ -71,14 +91,75 @@ export function TransferDownloadClient({ token }: { token: string }) {
       }
       setDownloadStarted(true);
       setCanConfirmDelete(true);
-      // Trigger direct R2 file download
-      window.location.href = data.downloadUrl;
+
+      const downloadUrl: string = data.downloadUrl;
+      // For files <= 600 MB, attempt streamed download with live % bar + automatic purge on 100%.
+      // If R2 CORS is not enabled or file is huge, seamlessly fall back to full-speed native browser download.
+      if (transfer.file_size <= 600 * 1024 * 1024 && typeof ReadableStream !== 'undefined') {
+        try {
+          const startedAt = Date.now();
+          const fileRes = await fetch(downloadUrl, { mode: 'cors' });
+          if (!fileRes.ok || !fileRes.body) throw new Error('fallback');
+
+          const total = Number(fileRes.headers.get('content-length')) || transfer.file_size;
+          const reader = fileRes.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let received = 0;
+          setDlProgress(1);
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              received += value.byteLength;
+              setDlLoadedBytes(received);
+              setDlProgress(Math.min(99, Math.max(1, Math.round((received / total) * 100))));
+              const elapsed = Math.max(0.2, (Date.now() - startedAt) / 1000);
+              setDlSpeedMbps(received / elapsed / 1_000_000);
+            }
+          }
+
+          setDlProgress(100);
+          const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = transfer.filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+
+          // Automatically purge from R2 now that 100% of bytes were received!
+          await fetch(`/api/transfers/${encodeURIComponent(token)}/confirm`, { method: 'POST' }).catch(() => {});
+          setConfirmedDeleted(true);
+          return;
+        } catch {
+          // Seamless fallback to full-speed native Cloudflare R2 browser download
+          setDlNativeFallback(true);
+          window.location.href = downloadUrl;
+          return;
+        }
+      }
+
+      setDlNativeFallback(true);
+      window.location.href = downloadUrl;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error iniciando descarga.');
     } finally {
       setDownloading(false);
     }
-  }
+  }, [token, transfer]);
+
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current || loading || !viewerSignedIn || !transfer) return;
+    if (transfer.status === 'ready') {
+      autoStartedRef.current = true;
+      const t = window.setTimeout(() => void handleDownload(), 250);
+      return () => window.clearTimeout(t);
+    }
+  }, [autoStart, loading, viewerSignedIn, transfer, handleDownload]);
 
   async function handleConfirmComplete() {
     setConfirming(true);
@@ -95,9 +176,14 @@ export function TransferDownloadClient({ token }: { token: string }) {
 
   const redirectPath = encodeURIComponent(`/transfer/${token}`);
 
-  return (
-    <main className="min-h-screen bg-[#08080a] text-white flex items-center justify-center px-4 py-16">
-      <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#101016] p-6 sm:p-8 shadow-2xl space-y-6">
+  const card = (
+    <section
+      className={
+        embedded
+          ? "w-full rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-950/25 via-[#101016] to-purple-950/25 p-5 sm:p-6 shadow-2xl space-y-5"
+          : "w-full max-w-md rounded-3xl border border-white/10 bg-[#101016] p-6 sm:p-8 shadow-2xl space-y-6"
+      }
+    >
         <div className="space-y-1 text-center">
           <p className="text-[11px] font-mono uppercase tracking-[0.24em] text-amber-400 font-bold">
             RGODBEAT • RG TRANSFER
@@ -203,7 +289,44 @@ export function TransferDownloadClient({ token }: { token: string }) {
                   </span>
                 </button>
 
-                {(downloadStarted || canConfirmDelete) && (
+                {dlProgress !== null && (
+                  <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-500/10 via-black/60 to-purple-950/30 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-mono font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>{isEn ? 'Downloading from RGodBeat Cloud…' : 'Descargando desde RGodBeat Cloud…'}</span>
+                        </p>
+                        <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
+                          {fmtBytes(dlLoadedBytes)} / {fmtBytes(transfer.file_size)}
+                          {dlSpeedMbps > 0 ? ` · ${dlSpeedMbps.toFixed(1)} MB/s` : ''}
+                        </p>
+                      </div>
+                      <span className="text-2xl font-black font-mono text-white tabular-nums">{dlProgress}%</span>
+                    </div>
+                    <div className="h-3 rounded-full bg-white/10 overflow-hidden p-0.5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 via-purple-400 to-emerald-400 transition-all duration-150"
+                        style={{ width: `${dlProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {dlNativeFallback && dlProgress === null && (
+                  <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-center space-y-1">
+                    <p className="text-xs font-mono font-bold text-amber-300">
+                      ⚡ {isEn ? 'Direct full-speed download started!' : '¡Descarga directa a máxima velocidad iniciada!'}
+                    </p>
+                    <p className="text-[11px] text-zinc-300">
+                      {isEn
+                        ? 'Check your browser downloads bar for progress.'
+                        : 'Revisa la barra de descargas de tu navegador.'}
+                    </p>
+                  </div>
+                )}
+
+                {(downloadStarted || canConfirmDelete) && dlProgress === null && (
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 space-y-2.5 text-center">
                     <p className="text-xs text-emerald-200">
                       {isEn
@@ -228,6 +351,13 @@ export function TransferDownloadClient({ token }: { token: string }) {
           </>
         )}
       </section>
+  );
+
+  if (embedded) return card;
+
+  return (
+    <main className="min-h-screen bg-[#08080a] text-white flex items-center justify-center px-4 py-16">
+      {card}
     </main>
   );
 }

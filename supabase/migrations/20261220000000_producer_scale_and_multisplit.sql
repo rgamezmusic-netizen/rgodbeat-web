@@ -35,6 +35,8 @@ ALTER TABLE public.rg_producers ADD COLUMN IF NOT EXISTS bio text;
 ALTER TABLE public.rg_producers ADD COLUMN IF NOT EXISTS platform_fee_bps integer NOT NULL DEFAULT 1000;
 
 ALTER TABLE public.rg_producers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.rg_producers FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.rg_producers TO service_role;
 
 -- Strict service_role-only policy (matching RG Collaborations security model)
 DO $$

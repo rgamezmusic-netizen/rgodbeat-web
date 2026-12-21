@@ -16,17 +16,27 @@ import { RgAccountWallet } from "@/components/rg/RgAccountWallet";
 import { LegalNameForm } from '@/components/account/LegalNameForm';
 import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
 import { ProducerProfileCard } from '@/components/account/ProducerProfileCard';
+import { TransferDownloadClient } from '@/components/transfers/TransferDownloadClient';
 import { getProducerProfileForUser } from '@/lib/producers/server';
 import { getLegalName } from '@/lib/account/legal-name';
 import { getPublicStorageUrl } from '@/lib/storage/public';
 
 export const dynamic = "force-dynamic";
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ transfer?: string }>;
+}) {
+  const query = await searchParams;
+  const transferToken = typeof query.transfer === "string" && query.transfer.trim().length >= 16
+    ? query.transfer.trim()
+    : null;
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login?redirect=/account");
+    const target = transferToken ? `/account?transfer=${encodeURIComponent(transferToken)}` : "/account";
+    redirect(`/login?mode=signup&redirect=${encodeURIComponent(target)}`);
   }
 
   let wallet: Awaited<ReturnType<typeof getRgWalletSummary>> | null = null;
@@ -111,6 +121,11 @@ export default async function AccountPage() {
             <span>STUDIO APP 🎙️ →</span>
           </Link>
         </div>
+
+        {/* Incoming RG Transfer Auto-Download Card (when arriving from /transfer/[token]) */}
+        {transferToken && (
+          <TransferDownloadClient token={transferToken} embedded autoStart />
+        )}
 
         {/* Top Header Card */}
         <div className="p-6 sm:p-8 rounded-2xl bg-[#0e0e14] border border-white/[0.08] shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative overflow-hidden">
