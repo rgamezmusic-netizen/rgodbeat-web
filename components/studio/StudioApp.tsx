@@ -951,8 +951,17 @@ export default function App() {
     showToastRef.current = showToast;
   }, [showToast]);
 
+  const monitorConfirmedRef = useRef(false);
+
   const handleToggleMonitoring = useCallback(() => {
     const next = !monitoringEnabled;
+    if (next && isMobileDevice && !hasExternalInterface && !monitorConfirmedRef.current) {
+      const ok = typeof window === 'undefined'
+        ? true
+        : window.confirm('Usa audífonos antes de activar el monitoreo en vivo para evitar acople (pitido) con el altavoz del teléfono. ¿Activar monitoreo?');
+      if (!ok) return;
+      monitorConfirmedRef.current = true;
+    }
     setMonitoringEnabled(next);
     if (engine) {
       engine.setMonitoringEnabled(next);
@@ -978,7 +987,7 @@ export default function App() {
     } else {
       showToast('Monitoreo en vivo DESACTIVADO.', 'info');
     }
-  }, [monitoringEnabled, bluetoothSyncEnabled, engine, showToast]);
+  }, [monitoringEnabled, bluetoothSyncEnabled, isMobileDevice, hasExternalInterface, engine, showToast]);
 
   const handleTogglePhoneMic = useCallback(() => {
     const next = !preferPhoneMic;
@@ -1831,7 +1840,9 @@ export default function App() {
     let syncing = false;
     let disposed = false;
     const sync = async () => {
-      if (syncing || disposed || !navigator.onLine || !accessStatusRef.current.isLoggedIn
+      // Defer heavy cloud WAV encoding/upload while actively recording so mobile CPU/RAM stays 100% focused on capture.
+      // Local IndexedDB journaling already protects in-progress takes against crashes.
+      if (isRecordingRef.current || syncing || disposed || !navigator.onLine || !accessStatusRef.current.isLoggedIn
         || cloudWorkPausedRef.current || replacingProjectRef.current || cloudConflictRef.current || cloudVerificationPendingRef.current) return;
       syncing = true;
       try {

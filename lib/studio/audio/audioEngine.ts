@@ -2084,6 +2084,17 @@ export class AudioEngine {
     };
   }
 
+  private readonly pcmRecorderWorkletUrl = '/studio/pcm-recorder.js?v=2';
+
+  private getDefaultMicInputGain(): number {
+    if (this.proInterfaceMode) return 1.0;
+    const isIOS = typeof navigator !== 'undefined' && (
+      /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    );
+    return isIOS ? 1.35 : 1.65;
+  }
+
   private async setupPCMRecorder() {
     if (!this.ctx || !this.micInputGain) throw new Error('Micrófono no inicializado.');
     const ctx = this.ctx;
@@ -2093,7 +2104,7 @@ export class AudioEngine {
     this.recorderSilentGain.connect(ctx.destination);
     if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
       try {
-        this.recorderModule ??= ctx.audioWorklet.addModule('/studio/pcm-recorder.js');
+        this.recorderModule ??= ctx.audioWorklet.addModule(this.pcmRecorderWorkletUrl);
         await this.recorderModule;
         if (this.disposed || !this.isRecording) return;
         this.pcmRecorder = new AudioWorkletNode(ctx, 'rgodbeat-pcm-recorder', {
@@ -2267,8 +2278,8 @@ export class AudioEngine {
     this.micHighPassFilter.frequency.value = this.proInterfaceMode ? 20 : 35;
     this.micHighPassFilter.Q.value = 0.7071;
 
-    // Keep gain natural (1.0 unity on external interfaces, gentle 1.25 on built-in mics)
-    this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.25;
+    // Unified gain calculation: 1.0 unity on external interfaces, 1.35 on iOS mic, 1.65 on desktop mic
+    this.micInputGainValue = this.getDefaultMicInputGain();
     this.micInputGain = ctx.createGain();
     this.micInputGain.gain.setValueAtTime(this.micInputGainValue, ctx.currentTime);
 
@@ -2369,11 +2380,7 @@ export class AudioEngine {
       this.captureNextFrame = null;
       this.captureEndFrame = Infinity;
       this.captureStartFrame = Infinity;
-      const isIOSMic = typeof navigator !== 'undefined' && (
-        /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-      );
-      this.micInputGainValue = this.proInterfaceMode ? 1.0 : (isIOSMic ? 1.35 : 1.65);
+      this.micInputGainValue = this.getDefaultMicInputGain();
       this.micIsClipping = false;
       this.micClipTimestamp = 0;
       // Pre-warm mic input graph + AudioWorklet BEFORE count-in so beat 1 drops with zero stall after click 4
@@ -3425,7 +3432,7 @@ export class AudioEngine {
   public setProInterfaceMode(enabled: boolean): void {
     if (this.proInterfaceMode === enabled) return;
     this.proInterfaceMode = enabled;
-    this.micInputGainValue = enabled ? 1.0 : 1.65;
+    this.micInputGainValue = this.getDefaultMicInputGain();
     if (this.ctx && this.micInputGain) {
       this.micInputGain.gain.setTargetAtTime(this.micInputGainValue, this.ctx.currentTime, 0.015);
     }
@@ -3546,7 +3553,7 @@ export class AudioEngine {
       let captureReady = false;
       if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
         try {
-          this.recorderModule ??= ctx.audioWorklet.addModule('/studio/pcm-recorder.js');
+          this.recorderModule ??= ctx.audioWorklet.addModule(this.pcmRecorderWorkletUrl);
           await this.recorderModule;
           tempWorklet = new AudioWorkletNode(ctx, 'rgodbeat-pcm-recorder', {
             channelCount: 1,

@@ -198,7 +198,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                 type="button"
                 onClick={onCycleInputChannelMode}
                 disabled={isRecording}
-                className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer disabled:opacity-45 ${
+                className={`hidden sm:inline-flex px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer disabled:opacity-45 ${
                   inputChannelMode === 'stereo'
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : inputChannelMode === 'ch2'
@@ -220,7 +220,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                 type="button"
                 onClick={onToggleInputPreview}
                 disabled={isRecording}
-                className={`p-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer disabled:opacity-45 ${
+                className={`hidden sm:inline-flex p-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer disabled:opacity-45 ${
                   inputPreviewActive
                     ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
                     : 'text-zinc-500 hover:text-zinc-300'
@@ -278,7 +278,7 @@ export const RecordControlBar: React.FC<RecordControlBarProps> = ({
                 type="button"
                 onClick={onTogglePhoneMic}
                 disabled={isRecording}
-                className={`p-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                className={`hidden sm:inline-flex p-1 rounded-md text-[10px] font-mono font-bold transition-all cursor-pointer ${
                   preferPhoneMic
                     ? 'bg-purple-600 text-white border border-purple-400 shadow-sm shadow-purple-500/40'
                     : 'text-zinc-500 hover:text-zinc-300'
