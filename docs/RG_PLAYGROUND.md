@@ -50,9 +50,11 @@ Distinción explícita de conceptos:
 > Nota de auditoría: el endpoint preexistente `POST /api/rooms/snake` (usado únicamente en modo multijugador dentro de Rooms) se conservó intacto sin modificarlo. El modo standalone de RG Playground (`mode="solo"`) **no llama** a `/api/rooms/snake` ni toca `rg_coin_ledger`.
 
 ## 7. Estado actual
-- **Implementado**:
+- **Implementado (6 juegos activos, costo \$0, sin dependencias externas)**:
   - **RG Snake** (`/playground/snake` y multijugador en Rooms): arena 360°, pausa en solo, velocidad progresiva y récord local.
-  - **RG Daily Puzzle** (`/playground/daily-puzzle`): palabra musical diaria de 5 letras en 6 intentos, misma solución UTC para todos, teclado móvil y resultado compartible sin spoilers.
-  - **RG Rhythm** (`/playground/rhythm`): 4 pads táctiles (Kick, Snare, Hi-Hat, 808) sintetizados con Web Audio API, dificultad progresiva en BPM y 3 vidas.
-  - Catálogo modular RG Playground (`/playground`), integración con Rooms y Navbar.
-- **Preparado (sin desarrollar todavía)**: entradas `coming_soon` para `RG Pitch`, `RG Frequency` y `RG Harmony`.
+  - **RG Daily Puzzle** (`/playground/daily-puzzle`): palabra musical diaria de 5 letras en 6 intentos con pista musical visual, ejemplo en 2 segundos y cuadrícula compartible sin spoilers.
+  - **RG Rhythm** (`/playground/rhythm`): 4 pads MPC sintetizados con Web Audio API, dificultad progresiva en BPM y 3 vidas.
+  - **RG Pitch** (`/playground/pitch`): entrenamiento de oído (más aguda vs más grave) con progresión hasta micro-afinación en cents.
+  - **RG Frequency** (`/playground/frequency`): entrenamiento de EQ con comparación A/B (Original vs Con EQ) en 5 bandas.
+  - **RG Harmony** (`/playground/harmony`): reconocimiento de acordes (Mayor, Menor, Maj7, Sus4) con teclado visual.
+  - Catálogo visual minimalista RG Playground (`/playground`), integración con Rooms y Navbar.

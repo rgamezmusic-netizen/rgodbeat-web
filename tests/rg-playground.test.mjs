@@ -27,15 +27,52 @@ test('RG Playground catalog defines unique IDs, valid categories, and activates 
   const available = getAvailablePlaygroundGames();
   assert.deepEqual(
     available.map((g) => g.id),
-    ['snake', 'daily-puzzle', 'rg-rhythm']
+    ['snake', 'daily-puzzle', 'rg-rhythm', 'rg-pitch', 'rg-frequency', 'rg-harmony']
   );
 
   assert.equal(getPlaygroundGameById('snake')?.route, '/playground/snake');
   assert.equal(getPlaygroundGameById('daily-puzzle')?.route, '/playground/daily-puzzle');
   assert.equal(getPlaygroundGameById('rg-rhythm')?.route, '/playground/rhythm');
+  assert.equal(getPlaygroundGameById('rg-pitch')?.route, '/playground/pitch');
+  assert.equal(getPlaygroundGameById('rg-frequency')?.route, '/playground/frequency');
+  assert.equal(getPlaygroundGameById('rg-harmony')?.route, '/playground/harmony');
   assert.ok(getVisiblePlaygroundGames().length >= 6);
   assert.equal(getPlaygroundGamesByCategory('arcade_relax', { onlyAvailable: true }).length, 2);
-  assert.equal(getPlaygroundGamesByCategory('music_games', { onlyAvailable: true }).length, 1);
+  assert.equal(getPlaygroundGamesByCategory('music_games', { onlyAvailable: true }).length, 4);
+});
+
+test('RG Pitch, Frequency, and Harmony engines generate progressive valid rounds', async () => {
+  const { buildPitchRound, computePitchPoints } = await import(
+    '../lib/playground/games/pitch/engine.ts'
+  );
+  const { buildFrequencyRound, FREQUENCY_BANDS, computeFrequencyPoints } = await import(
+    '../lib/playground/games/frequency/engine.ts'
+  );
+  const { buildHarmonyRound, computeHarmonyPoints } = await import(
+    '../lib/playground/games/harmony/engine.ts'
+  );
+
+  const p1 = buildPitchRound(1, () => 0.2);
+  const p10 = buildPitchRound(10, () => 0.8);
+  assert.equal(p1.correctAnswer, p1.targetHz > p1.baseHz ? 'higher' : 'lower');
+  assert.equal(p10.correctAnswer, p10.targetHz > p10.baseHz ? 'higher' : 'lower');
+  assert.ok(Math.abs(p10.centsDelta) >= 20);
+  assert.ok(computePitchPoints(5, 3) > computePitchPoints(1, 0));
+
+  const f1 = buildFrequencyRound(1, () => 0.4);
+  const f10 = buildFrequencyRound(10, () => 0.9);
+  assert.ok(FREQUENCY_BANDS.some((b) => b.id === f1.targetBand.id));
+  assert.ok(f1.boostDb > f10.boostDb && f10.boostDb >= 6);
+  assert.ok(computeFrequencyPoints(5, 2) > computeFrequencyPoints(1, 0));
+
+  const h1 = buildHarmonyRound(1, () => 0.1);
+  const h5 = buildHarmonyRound(5, () => 0.7);
+  const h8 = buildHarmonyRound(8, () => 0.9);
+  assert.equal(h1.availableOptions.length, 2);
+  assert.equal(h5.availableOptions.length, 3);
+  assert.equal(h8.availableOptions.length, 4);
+  assert.equal(h8.notesHz.length, h8.target.intervals.length);
+  assert.ok(computeHarmonyPoints(6, 2) > computeHarmonyPoints(1, 0));
 });
 
 test('RG Daily Puzzle engine computes deterministic daily word, duplicate letters, and share text', async () => {

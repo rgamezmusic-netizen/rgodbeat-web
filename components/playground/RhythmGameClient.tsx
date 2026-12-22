@@ -8,131 +8,25 @@ import {
   evaluateRhythmHit,
 } from '@/lib/playground/games/rhythm/engine';
 import {
+  getEntertainmentRank,
   getLocalPlaygroundScoresSnapshot,
   getServerPlaygroundScoresSnapshot,
   recordLocalPlaygroundScore,
   subscribePlaygroundScores,
 } from '@/lib/playground/scores';
+import {
+  ensurePlaygroundAudio,
+  playStudioDrum,
+  playUiSfx,
+  triggerHaptic,
+} from '@/lib/playground/audio';
 import type { RhythmRoundContract } from '@/lib/playground/types';
+import { AudioVisualizerBar } from './AudioVisualizerBar';
 import { GameShell } from './GameShell';
 
 type RhythmPhase = 'idle' | 'listening' | 'repeating' | 'round_clear' | 'ended';
 
 const INITIAL_LIVES = 3;
-
-let rhythmAudioCtx: AudioContext | null = null;
-
-function ensureRhythmAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!rhythmAudioCtx) rhythmAudioCtx = new AudioCtx();
-    if (rhythmAudioCtx.state === 'suspended') {
-      void rhythmAudioCtx.resume();
-    }
-    return rhythmAudioCtx;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Pure Web Audio API drum synthesizer (0 KB external audio assets, zero mobile buffering delay).
- */
-function playRhythmPadSound(sound: 'kick' | 'snare' | 'hihat' | 'perc', muted: boolean) {
-  if (muted) return;
-  const ctx = ensureRhythmAudioContext();
-  if (!ctx) return;
-
-  const now = ctx.currentTime;
-
-  if (sound === 'kick') {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(155, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
-    gain.gain.setValueAtTime(0.45, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.19);
-    return;
-  }
-
-  if (sound === 'snare') {
-    const bufferSize = Math.floor(ctx.sampleRate * 0.12);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 900;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    noise.start(now);
-
-    const tone = ctx.createOscillator();
-    const toneGain = ctx.createGain();
-    tone.type = 'triangle';
-    tone.frequency.setValueAtTime(210, now);
-    tone.frequency.exponentialRampToValueAtTime(120, now + 0.08);
-    toneGain.gain.setValueAtTime(0.2, now);
-    toneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-    tone.connect(toneGain);
-    toneGain.connect(ctx.destination);
-    tone.start(now);
-    tone.stop(now + 0.1);
-    return;
-  }
-
-  if (sound === 'hihat') {
-    const bufferSize = Math.floor(ctx.sampleRate * 0.055);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 5500;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    noise.start(now);
-    return;
-  }
-
-  // 808 / bass synth stab
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(98, now);
-  osc.frequency.exponentialRampToValueAtTime(55, now + 0.22);
-  gain.gain.setValueAtTime(0.35, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.25);
-}
 
 export function RhythmGameClient() {
   const [phase, setPhase] = useState<RhythmPhase>('idle');
@@ -192,7 +86,7 @@ export function RhythmGameClient() {
         const id = window.setTimeout(() => {
           const pad = RHYTHM_PADS[step.padIndex];
           if (pad) {
-            playRhythmPadSound(pad.sound, mutedRef.current);
+            playStudioDrum(pad.sound, mutedRef.current);
             flashPad(pad.index, 185);
           }
         }, leadInMs + step.timeMs);
@@ -210,7 +104,8 @@ export function RhythmGameClient() {
 
   const startNewGame = useCallback(() => {
     // Unlock AudioContext synchronously inside user gesture (critical for iOS Safari)
-    ensureRhythmAudioContext();
+    ensurePlaygroundAudio();
+    triggerHaptic('tap');
     const firstRound = buildRhythmRound(1);
     setRoundSpec(firstRound);
     setScore(0);
@@ -229,16 +124,24 @@ export function RhythmGameClient() {
       won: finalScore >= 100,
     });
     setIsNewBest(brokeRecord);
+    if (brokeRecord) {
+      playUiSfx('new_best', mutedRef.current);
+      triggerHaptic('combo');
+    } else {
+      playUiSfx('miss', mutedRef.current);
+      triggerHaptic('miss');
+    }
   }, [clearScheduledTimers]);
 
   const handlePadPress = useCallback(
     (padIndex: number) => {
       if (phase !== 'repeating') return;
-      ensureRhythmAudioContext();
+      ensurePlaygroundAudio();
 
       const pad = RHYTHM_PADS[padIndex];
       if (!pad) return;
-      playRhythmPadSound(pad.sound, mutedRef.current);
+      playStudioDrum(pad.sound, mutedRef.current);
+      triggerHaptic('tap');
       flashPad(padIndex, 140);
 
       const expected = roundSpec.sequence[stepIndex];
@@ -262,6 +165,8 @@ export function RhythmGameClient() {
       if (!result.matched) {
         const nextLives = lives - 1;
         setLives(nextLives);
+        triggerHaptic('miss');
+        playUiSfx('miss', mutedRef.current);
         setFeedback({
           text:
             padIndex !== expected.padIndex
@@ -299,6 +204,8 @@ export function RhythmGameClient() {
         const totalWithBonus = nextScore + roundBonus;
         setScore(totalWithBonus);
         setPhase('round_clear');
+        playUiSfx('combo', mutedRef.current);
+        triggerHaptic('combo');
         setFeedback({ text: `RONDA ${roundSpec.round} SUPERADA +${roundBonus}`, tone: 'perfect' });
 
         const nextSpec = buildRhythmRound(roundSpec.round + 1);
@@ -403,21 +310,24 @@ export function RhythmGameClient() {
           </div>
         </div>
 
-        {/* Live Feedback Line */}
-        <div className="h-5 flex items-center justify-center">
-          {feedback && (
-            <span
-              className={`text-xs font-mono font-extrabold uppercase tracking-wider ${
-                feedback.tone === 'perfect'
-                  ? 'text-emerald-300'
-                  : feedback.tone === 'good'
-                    ? 'text-[#fbbf24]'
-                    : 'text-rose-400'
-              }`}
-            >
-              {feedback.text}
-            </span>
-          )}
+        {/* Live 60fps Audio-Reactive Visualizer + Feedback */}
+        <div className="space-y-1">
+          <AudioVisualizerBar accentColor="#fbbf24" height={30} />
+          <div className="h-5 flex items-center justify-center">
+            {feedback && (
+              <span
+                className={`text-xs font-mono font-extrabold uppercase tracking-wider ${
+                  feedback.tone === 'perfect'
+                    ? 'text-emerald-300'
+                    : feedback.tone === 'good'
+                      ? 'text-[#fbbf24]'
+                      : 'text-rose-400'
+                }`}
+              >
+                {feedback.text}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* 2x2 Tactile MPC Drum Pads */}
@@ -483,6 +393,12 @@ export function RhythmGameClient() {
                 <>
                   <Trophy className="w-8 h-8 text-[#fbbf24]" />
                   <div className="text-lg font-extrabold text-white">Game Over</div>
+                  <span
+                    className="text-[11px] font-mono font-black tracking-[0.2em]"
+                    style={{ color: getEntertainmentRank(score).color }}
+                  >
+                    RANGO: {getEntertainmentRank(score).label}
+                  </span>
                   {isNewBest && (
                     <span className="px-3 py-0.5 rounded-full bg-[#fbbf24]/20 border border-[#fbbf24]/60 text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#fbbf24]">
                       ¡Nuevo récord personal!

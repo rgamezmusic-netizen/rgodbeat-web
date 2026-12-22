@@ -107,6 +107,23 @@ export function readLocalPlaygroundScores(): PlaygroundScoreStoreMap {
   return getLocalPlaygroundScoresSnapshot();
 }
 
+export interface EntertainmentRank {
+  label: string;
+  color: string;
+}
+
+/**
+ * Purely local entertainment rank tier shown on Game Over screens to make beating your score fun.
+ * Completely independent from RGodBeat TOP 23 artist rankings.
+ */
+export function getEntertainmentRank(score: number): EntertainmentRank {
+  if (score >= 350) return { label: 'RG LEGEND', color: '#fbbf24' };
+  if (score >= 220) return { label: 'MASTER', color: '#34d399' };
+  if (score >= 120) return { label: 'PRODUCER', color: '#c084fc' };
+  if (score >= 50) return { label: 'BEATMAKER', color: '#38bdf8' };
+  return { label: 'ROOKIE', color: '#a1a1aa' };
+}
+
 export function getLocalPersonalBest(gameId: string): PlaygroundPersonalBest | null {
   const all = readLocalPlaygroundScores();
   return all[gameId] ?? null;

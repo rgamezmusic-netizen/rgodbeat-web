@@ -2,10 +2,10 @@
 
 import React, { useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Gamepad2, Lock, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowLeft, Gamepad2, MessageCircle, Sparkles } from 'lucide-react';
 import {
-  PLAYGROUND_GAMES,
-  getAvailablePlaygroundGames,
+  PLAYGROUND_CATEGORIES,
+  getPlaygroundGamesByCategory,
 } from '@/lib/playground/catalog';
 import {
   getLocalPlaygroundScoresSnapshot,
@@ -27,22 +27,17 @@ export function PlaygroundCatalogClient({
     getServerPlaygroundScoresSnapshot
   );
 
-  const availableGames = getAvailablePlaygroundGames();
-  const upcomingGames = PLAYGROUND_GAMES.filter((g) => g.status === 'coming_soon');
-
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 pb-16 pt-3 space-y-6">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pb-16 pt-3 space-y-7">
       {/* Ultra-Clean Minimal Header */}
       <header className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-2xl bg-[#a855f7]/15 border border-[#a855f7]/35 flex items-center justify-center">
             <Gamepad2 className="w-4.5 h-4.5 text-[#fbbf24]" />
           </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-              RG Playground
-            </h1>
-          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            RG Playground
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">
@@ -73,34 +68,34 @@ export function PlaygroundCatalogClient({
         </div>
       </header>
 
-      {/* Main Visual Grid — Only Playable Games Front & Center */}
-      <section aria-label="Juegos disponibles" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {availableGames.map((game) => (
-          <GameCard
-            key={game.id}
-            game={game}
-            personalBest={scores[game.id] ?? null}
-          />
-        ))}
-      </section>
+      {/* Clean Visual Category Grids */}
+      <div className="space-y-7">
+        {PLAYGROUND_CATEGORIES.map((category) => {
+          const games = getPlaygroundGamesByCategory(category.id, { onlyAvailable: true });
+          if (games.length === 0) return null;
 
-      {/* Subtle Compact Coming Soon Strip */}
-      {upcomingGames.length > 0 && (
-        <footer className="pt-2 flex items-center justify-center gap-2 flex-wrap text-[11px] font-mono text-zinc-500">
-          <span className="inline-flex items-center gap-1 text-zinc-600">
-            <Lock className="w-3 h-3" />
-            <span>Próximamente:</span>
-          </span>
-          {upcomingGames.map((g) => (
-            <span
-              key={g.id}
-              className="px-2.5 py-0.5 rounded-full bg-white/[0.03] border border-white/[0.06] text-zinc-500"
-            >
-              {g.name}
-            </span>
-          ))}
-        </footer>
-      )}
+          return (
+            <section key={category.id} className="space-y-3">
+              <h2
+                className="text-[11px] font-mono font-extrabold uppercase tracking-[0.2em]"
+                style={{ color: category.accentColor }}
+              >
+                {category.title}
+              </h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {games.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    personalBest={scores[game.id] ?? null}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

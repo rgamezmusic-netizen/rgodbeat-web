@@ -21,6 +21,7 @@ import {
   recordLocalPlaygroundScore,
   subscribePlaygroundScores,
 } from '@/lib/playground/scores';
+import { playUiSfx, triggerHaptic } from '@/lib/playground/audio';
 import type { DailyPuzzleLetterState, DailyPuzzleTile } from '@/lib/playground/types';
 import { GameShell } from './GameShell';
 
@@ -102,6 +103,7 @@ export function DailyPuzzleClient() {
       if (status !== 'playing') return;
 
       if (key === 'BACK' || key === 'Backspace') {
+        triggerHaptic('tap');
         setCurrentInput((prev) => prev.slice(0, -1));
         return;
       }
@@ -109,6 +111,7 @@ export function DailyPuzzleClient() {
       if (key === 'ENTER' || key === 'Enter') {
         const clean = normalizePuzzleInput(currentInput);
         if (clean.length < DAILY_PUZZLE_WORD_LENGTH) {
+          triggerHaptic('miss');
           flashNotice('Escribe una palabra de 5 letras.');
           return;
         }
@@ -122,6 +125,17 @@ export function DailyPuzzleClient() {
         setCurrentInput('');
         setStatus(nextStatus);
         saveDailyPuzzleState({ dayKey, guesses: nextGuesses, status: nextStatus });
+
+        if (won) {
+          playUiSfx('new_best');
+          triggerHaptic('combo');
+        } else if (lost) {
+          playUiSfx('miss');
+          triggerHaptic('miss');
+        } else {
+          playUiSfx('tap');
+          triggerHaptic('tap');
+        }
 
         if (won || lost) {
           const score = computeDailyPuzzleScore(won, nextGuesses.length);
@@ -137,6 +151,8 @@ export function DailyPuzzleClient() {
 
       const letter = normalizePuzzleInput(key);
       if (letter.length === 1) {
+        triggerHaptic('tap');
+        playUiSfx('tap');
         setCurrentInput((prev) =>
           prev.length < DAILY_PUZZLE_WORD_LENGTH ? prev + letter : prev
         );

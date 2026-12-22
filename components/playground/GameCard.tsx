@@ -102,12 +102,146 @@ function GameVisualStage({ game }: { game: PlaygroundGameEntry }) {
     );
   }
 
+  if (game.icon === 'pitch') {
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#070a10] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-center gap-5">
+          <span className="w-10 h-10 rounded-full border-2 border-[#a855f7]/60 bg-[#a855f7]/15 flex items-center justify-center text-xs font-mono font-bold text-[#e9d5ff] translate-y-3">
+            1
+          </span>
+          <span className="text-sky-300 font-mono text-lg font-black">↗</span>
+          <span className="w-11 h-11 rounded-full border-2 border-sky-400 bg-sky-400/20 shadow-[0_0_22px_rgba(56,189,248,0.5)] flex items-center justify-center text-xs font-mono font-bold text-white -translate-y-3">
+            2
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (game.icon === 'frequency') {
+    const bars = [
+      { h: 'h-7', color: '#a855f7' },
+      { h: 'h-10', color: '#38bdf8' },
+      { h: 'h-16', color: '#f472b6', peak: true },
+      { h: 'h-9', color: '#fbbf24' },
+      { h: 'h-6', color: '#34d399' },
+    ];
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#0a070d] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-end gap-2.5 h-20">
+          {bars.map((b, i) => (
+            <div
+              key={i}
+              style={{
+                backgroundColor: b.color,
+                boxShadow: b.peak ? `0 0 18px ${b.color}` : undefined,
+              }}
+              className={`w-3.5 rounded-full ${b.h}`}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (game.icon === 'harmony') {
+    const keys = [false, true, false, true, false, false, true, false];
+    const lit = new Set([0, 4, 7]);
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#0b0907] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-end gap-1.5 h-16">
+          {keys.map((black, i) => (
+            <div
+              key={i}
+              className={`rounded-b-md border ${
+                black ? 'w-3.5 h-10 bg-zinc-900 border-zinc-800' : 'w-4.5 h-16'
+              } ${
+                lit.has(i)
+                  ? 'bg-orange-400 border-amber-200 shadow-[0_0_16px_rgba(251,146,60,0.7)]'
+                  : black
+                    ? ''
+                    : 'bg-white/10 border-white/15'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }
 
 export function GameCard({ game, personalBest }: GameCardProps) {
   if (game.status !== 'available' || !game.route) {
-    return null;
+    if (game.icon === 'pitch') {
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#070a10] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-center gap-5">
+          <span className="w-10 h-10 rounded-full border-2 border-[#a855f7]/60 bg-[#a855f7]/15 flex items-center justify-center text-xs font-mono font-bold text-[#e9d5ff] translate-y-3">
+            1
+          </span>
+          <span className="text-sky-300 font-mono text-lg font-black">↗</span>
+          <span className="w-11 h-11 rounded-full border-2 border-sky-400 bg-sky-400/20 shadow-[0_0_22px_rgba(56,189,248,0.5)] flex items-center justify-center text-xs font-mono font-bold text-white -translate-y-3">
+            2
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (game.icon === 'frequency') {
+    const bars = [
+      { h: 'h-7', color: '#a855f7' },
+      { h: 'h-10', color: '#38bdf8' },
+      { h: 'h-16', color: '#f472b6', peak: true },
+      { h: 'h-9', color: '#fbbf24' },
+      { h: 'h-6', color: '#34d399' },
+    ];
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#0a070d] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-end gap-2.5 h-20">
+          {bars.map((b, i) => (
+            <div
+              key={i}
+              style={{
+                backgroundColor: b.color,
+                boxShadow: b.peak ? `0 0 18px ${b.color}` : undefined,
+              }}
+              className={`w-3.5 rounded-full ${b.h}`}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (game.icon === 'harmony') {
+    const keys = [false, true, false, true, false, false, true, false];
+    const lit = new Set([0, 4, 7]);
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#0b0907] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="flex items-end gap-1.5 h-16">
+          {keys.map((black, i) => (
+            <div
+              key={i}
+              className={`rounded-b-md border ${
+                black ? 'w-3.5 h-10 bg-zinc-900 border-zinc-800' : 'w-4.5 h-16'
+              } ${
+                lit.has(i)
+                  ? 'bg-orange-400 border-amber-200 shadow-[0_0_16px_rgba(251,146,60,0.7)]'
+                  : black
+                    ? ''
+                    : 'bg-white/10 border-white/15'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
   }
 
   return (
