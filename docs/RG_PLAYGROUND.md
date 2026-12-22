@@ -20,6 +20,8 @@ RG Playground es el módulo de entretenimiento interactivo dentro de RGodBeat. E
 - **Rutas Next.js App Router**:
   - `/playground` (`app/playground/page.tsx`): catálogo de RG Playground (soporta `?from=rooms` para regreso directo).
   - `/playground/snake` (`app/playground/snake/page.tsx`): juego RG Snake individual.
+  - `/playground/daily-puzzle` (`app/playground/daily-puzzle/page.tsx`): palabra musical diaria de 5 letras en 6 intentos.
+  - `/playground/rhythm` (`app/playground/rhythm/page.tsx`): juego de oído y precisión rítmica con 4 pads Web Audio.
 
 ## 3. Cómo registrar un juego nuevo
 1. Crea la lógica pura en `lib/playground/games/<slug>/` y el componente de UI aislado en `components/playground/`.
@@ -48,5 +50,9 @@ Distinción explícita de conceptos:
 > Nota de auditoría: el endpoint preexistente `POST /api/rooms/snake` (usado únicamente en modo multijugador dentro de Rooms) se conservó intacto sin modificarlo. El modo standalone de RG Playground (`mode="solo"`) **no llama** a `/api/rooms/snake` ni toca `rg_coin_ledger`.
 
 ## 7. Estado actual
-- **Implementado**: RG Snake (móvil + escritorio, pausa en solo, velocidad progresiva, récord local, multijugador en Rooms), catálogo modular RG Playground (`/playground`), ruta `/playground/snake`, integración con Rooms y Navbar.
-- **Preparado (sin desarrollar todavía)**: contratos TypeScript para `RG Daily Puzzle` y `RG Rhythm`; entradas `coming_soon` para `RG Daily Puzzle`, `RG Rhythm`, `RG Pitch`, `RG Frequency` y `RG Harmony`.
+- **Implementado**:
+  - **RG Snake** (`/playground/snake` y multijugador en Rooms): arena 360°, pausa en solo, velocidad progresiva y récord local.
+  - **RG Daily Puzzle** (`/playground/daily-puzzle`): palabra musical diaria de 5 letras en 6 intentos, misma solución UTC para todos, teclado móvil y resultado compartible sin spoilers.
+  - **RG Rhythm** (`/playground/rhythm`): 4 pads táctiles (Kick, Snare, Hi-Hat, 808) sintetizados con Web Audio API, dificultad progresiva en BPM y 3 vidas.
+  - Catálogo modular RG Playground (`/playground`), integración con Rooms y Navbar.
+- **Preparado (sin desarrollar todavía)**: entradas `coming_soon` para `RG Pitch`, `RG Frequency` y `RG Harmony`.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('RG Playground catalog defines unique IDs, valid categories, and only Snake as available', async () => {
+test('RG Playground catalog defines unique IDs, valid categories, and activates implemented games only', async () => {
   const {
     PLAYGROUND_CATEGORIES,
     PLAYGROUND_GAMES,
@@ -27,14 +27,94 @@ test('RG Playground catalog defines unique IDs, valid categories, and only Snake
   const available = getAvailablePlaygroundGames();
   assert.deepEqual(
     available.map((g) => g.id),
-    ['snake']
+    ['snake', 'daily-puzzle', 'rg-rhythm']
   );
 
   assert.equal(getPlaygroundGameById('snake')?.route, '/playground/snake');
+  assert.equal(getPlaygroundGameById('daily-puzzle')?.route, '/playground/daily-puzzle');
+  assert.equal(getPlaygroundGameById('rg-rhythm')?.route, '/playground/rhythm');
   assert.ok(getVisiblePlaygroundGames().length >= 6);
-  assert.ok(getPlaygroundGamesByCategory('arcade_relax').some((g) => g.id === 'snake'));
-  assert.ok(getPlaygroundGamesByCategory('music_games').some((g) => g.id === 'rg-rhythm'));
-  assert.equal(getPlaygroundGamesByCategory('music_games', { onlyAvailable: true }).length, 0);
+  assert.equal(getPlaygroundGamesByCategory('arcade_relax', { onlyAvailable: true }).length, 2);
+  assert.equal(getPlaygroundGamesByCategory('music_games', { onlyAvailable: true }).length, 1);
+});
+
+test('RG Daily Puzzle engine computes deterministic daily word, duplicate letters, and share text', async () => {
+  const {
+    buildDailyPuzzleShareText,
+    buildKeyboardStateMap,
+    computeDailyPuzzleScore,
+    evaluateDailyGuess,
+    getDailyWordForKey,
+    normalizePuzzleInput,
+  } = await import('../lib/playground/games/daily-puzzle/engine.ts');
+
+  const w1 = getDailyWordForKey('2026-12-22');
+  const w2 = getDailyWordForKey('2026-12-22');
+  assert.equal(w1, w2);
+  assert.equal(w1.length, 5);
+
+  assert.equal(normalizePuzzleInput('rítmo!'), 'RITMO');
+
+  // Duplicate letter handling: target "BEATS" has one 'E'; guessing "EEEEE" marks only index 1 correct
+  const dupRow = evaluateDailyGuess('EEEEE', 'BEATS');
+  assert.deepEqual(
+    dupRow.map((t) => t.state),
+    ['absent', 'correct', 'absent', 'absent', 'absent']
+  );
+
+  const exactRow = evaluateDailyGuess('BEATS', 'BEATS');
+  assert.deepEqual(
+    exactRow.map((t) => t.state),
+    ['correct', 'correct', 'correct', 'correct', 'correct']
+  );
+
+  const kb = buildKeyboardStateMap([dupRow, exactRow]);
+  assert.equal(kb.E, 'correct');
+
+  assert.equal(computeDailyPuzzleScore(true, 1), 100);
+  assert.equal(computeDailyPuzzleScore(true, 6), 25);
+  assert.equal(computeDailyPuzzleScore(false, 6), 0);
+
+  const share = buildDailyPuzzleShareText('2026-12-22', [exactRow], true);
+  assert.match(share, /2026-12-22 \(1\/6\)/);
+  assert.match(share, /🟩🟩🟩🟩🟩/);
+});
+
+test('RG Rhythm engine builds progressive rounds and grades timing accurately', async () => {
+  const { buildRhythmRound, evaluateRhythmHit } = await import(
+    '../lib/playground/games/rhythm/engine.ts'
+  );
+
+  const r1 = buildRhythmRound(1, () => 0.5);
+  const r6 = buildRhythmRound(6, () => 0.2);
+
+  assert.equal(r1.sequence.length, 3);
+  assert.equal(r1.sequence[0].padIndex, 0);
+  assert.equal(r1.sequence[0].timeMs, 0);
+  assert.ok(r6.bpm > r1.bpm);
+  assert.ok(r6.sequence.length > r1.sequence.length);
+  assert.ok(r6.toleranceMs < r1.toleranceMs && r6.toleranceMs >= 150);
+
+  // First tap anchors timing
+  const first = evaluateRhythmHit({ timeMs: 0, padIndex: 0 }, 0, 999, 250, true);
+  assert.equal(first.matched, true);
+  assert.equal(first.grade, 'perfect');
+
+  // Perfect timing on step 2
+  const perf = evaluateRhythmHit({ timeMs: 600, padIndex: 2 }, 2, 620, 250, false);
+  assert.equal(perf.matched, true);
+  assert.equal(perf.grade, 'perfect');
+
+  // Good timing within tolerance
+  const good = evaluateRhythmHit({ timeMs: 600, padIndex: 2 }, 2, 780, 250, false);
+  assert.equal(good.matched, true);
+  assert.equal(good.grade, 'good');
+
+  // Wrong pad or out-of-window timing misses
+  const wrongPad = evaluateRhythmHit({ timeMs: 600, padIndex: 2 }, 1, 600, 250, false);
+  assert.equal(wrongPad.matched, false);
+  const late = evaluateRhythmHit({ timeMs: 600, padIndex: 2 }, 2, 950, 250, false);
+  assert.equal(late.matched, false);
 });
 
 test('RG Playground local score store tracks personal bests safely and independently', async () => {
