@@ -3200,21 +3200,30 @@ export function RgRoomsClient({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowSnakeGame(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-mono font-bold transition-all cursor-pointer active:scale-95 ${
-              snakeInvite?.active
-                ? 'bg-[#a855f7]/25 border-[#fbbf24]/70 text-[#fbbf24] shadow-[0_0_16px_rgba(168,85,247,0.45)] animate-pulse'
-                : 'bg-white/[0.04] hover:bg-[#a855f7]/20 border-white/[0.1] hover:border-[#a855f7]/50 text-[#fbbf24]'
-            }`}
-          >
-            <Gamepad2 className="w-3.5 h-3.5" />
-            <span>Snake</span>
-            {snakeInvite?.active && (
-              <span className="text-[10px] text-white">{snakeInvite.playerCount}/6</span>
-            )}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSnakeGame(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-mono font-bold transition-all cursor-pointer active:scale-95 ${
+                snakeInvite?.active
+                  ? 'bg-[#a855f7]/25 border-[#fbbf24]/70 text-[#fbbf24] shadow-[0_0_16px_rgba(168,85,247,0.45)] animate-pulse'
+                  : 'bg-white/[0.04] hover:bg-[#a855f7]/20 border-white/[0.1] hover:border-[#a855f7]/50 text-[#fbbf24]'
+              }`}
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              <span>Snake</span>
+              {snakeInvite?.active && (
+                <span className="text-[10px] text-white">{snakeInvite.playerCount}/6</span>
+              )}
+            </button>
+            <Link
+              href="/playground?from=rooms"
+              title="Explorar RG Playground"
+              className="inline-flex items-center px-2.5 py-1 rounded-full border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.09] hover:border-[#a855f7]/40 text-[10px] font-mono text-zinc-400 hover:text-white transition-colors"
+            >
+              Playground
+            </Link>
+          </div>
         </div>
 
         <form

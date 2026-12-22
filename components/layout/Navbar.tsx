@@ -19,6 +19,7 @@ const destinations = [
   { href: "/studio", label: "STUDIO" },
   { href: "/services", label: "SERVICIOS" },
   { href: "/park", label: "THE PARK" },
+  { href: "/playground", label: "PLAYGROUND" },
   { href: "/about", label: "BIOGRAFÍA" },
 ];
 
