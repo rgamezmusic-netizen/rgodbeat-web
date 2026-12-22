@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Check, Copy, Delete, Share2, Trophy } from 'lucide-react';
+import { Check, Copy, Delete, HelpCircle, Share2, Trophy } from 'lucide-react';
 import {
   DAILY_PUZZLE_MAX_ATTEMPTS,
   DAILY_PUZZLE_WORD_LENGTH,
@@ -9,7 +9,7 @@ import {
   buildKeyboardStateMap,
   computeDailyPuzzleScore,
   evaluateDailyGuess,
-  getDailyWordForKey,
+  getDailyEntryForKey,
   getUtcDayKey,
   loadDailyPuzzleState,
   normalizePuzzleInput,
@@ -60,7 +60,8 @@ function keyStyle(state?: DailyPuzzleLetterState): string {
 
 export function DailyPuzzleClient() {
   const dayKey = useMemo(() => getUtcDayKey(), []);
-  const targetWord = useMemo(() => getDailyWordForKey(dayKey), [dayKey]);
+  const dailyEntry = useMemo(() => getDailyEntryForKey(dayKey), [dayKey]);
+  const targetWord = dailyEntry.word;
 
   const [guesses, setGuesses] = useState<string[]>(() => {
     const saved = loadDailyPuzzleState(dayKey);
@@ -73,6 +74,7 @@ export function DailyPuzzleClient() {
   const [currentInput, setCurrentInput] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const [showHelp, setShowHelp] = useState<boolean>(false);
 
   const localScores = useSyncExternalStore(
     subscribePlaygroundScores,
@@ -189,20 +191,56 @@ export function DailyPuzzleClient() {
       }
     >
       <div className="rounded-2xl sm:rounded-3xl bg-[#0e0d14] border border-emerald-400/25 shadow-[0_24px_80px_rgba(0,0,0,0.8)] p-3.5 sm:p-6 flex flex-col items-center gap-4">
-        {/* Compact instructions & color legend */}
-        <div className="w-full max-w-md flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 flex-wrap">
-          <span>Adivina la palabra musical de hoy</span>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-400" />
-              Exacta
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#fbbf24]" />
-              En otro lugar
-            </span>
+        {/* Compact Musical Clue + Visual Help Toggle */}
+        <div className="w-full max-w-md flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/12 border border-emerald-400/35 text-xs font-mono font-bold text-emerald-200">
+            <span>{dailyEntry.emoji}</span>
+            <span>Pista: {dailyEntry.clue}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            aria-label="Cómo se juega"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-zinc-300 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>¿Cómo jugar?</span>
+          </button>
         </div>
+
+        {/* 2-Second Visual Example (auto-shown before first guess or when toggled) */}
+        {(showHelp || (guesses.length === 0 && status === 'playing')) && (
+          <div className="w-full max-w-md rounded-2xl bg-black/45 border border-white/[0.08] px-3.5 py-2.5 flex flex-col items-center gap-2 text-center">
+            <div className="flex items-center gap-1.5">
+              {[
+                { l: 'R', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+                { l: 'I', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+                { l: 'T', cls: 'bg-[#fbbf24]/30 border-[#fbbf24] text-[#fef3c7]' },
+                { l: 'M', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+                { l: 'O', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+              ].map((ex, i) => (
+                <span
+                  key={i}
+                  className={`w-7 h-7 rounded-lg border text-xs font-mono font-extrabold flex items-center justify-center ${ex.cls}`}
+                >
+                  {ex.l}
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center justify-center gap-3 text-[10px] font-mono text-zinc-400 flex-wrap">
+              <span>
+                <strong className="text-emerald-300">Verde</strong>: sitio exacto
+              </span>
+              <span>
+                <strong className="text-[#fbbf24]">Dorado</strong>: otro sitio
+              </span>
+              <span>
+                <strong className="text-zinc-500">Gris</strong>: no está
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Toast notice */}
         <div className="h-5 flex items-center justify-center">

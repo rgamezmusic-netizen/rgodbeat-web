@@ -4,72 +4,77 @@ export const DAILY_PUZZLE_WORD_LENGTH = 5;
 export const DAILY_PUZZLE_MAX_ATTEMPTS = 6;
 export const DAILY_PUZZLE_STORAGE_KEY = 'rg_playground_daily_puzzle_v1';
 
+export interface DailyPuzzleWordEntry {
+  word: string;
+  clue: string;
+  emoji: string;
+}
+
 /**
- * Curated 5-letter music, production, rhythm & studio words (uppercase A-Z, no accents
- * so mobile keyboards in ES/EN type cleanly without dead-key friction).
+ * Curated 5-letter music, production, rhythm & studio words (uppercase A-Z, no accents)
+ * paired with a 1-word visual clue so anyone understands the puzzle in 2 seconds.
  */
-export const DAILY_PUZZLE_WORDS: readonly string[] = [
-  'BEATS',
-  'RITMO',
-  'PISTA',
-  'BAJOS',
-  'COROS',
-  'NOTAS',
-  'AUDIO',
-  'SONAR',
-  'VOCAL',
-  'MIXER',
-  'TEMPO',
-  'LOOPZ',
-  'SNARE',
-  'SYNTH',
-  'KICKS',
-  'CHORD',
-  'TONOS',
-  'PULSO',
-  'LETRA',
-  'VERSO',
-  'DISCO',
-  'GRABA',
-  'MICRO',
-  'CABLE',
-  'CANTO',
-  'CLAVE',
-  'DRUMS',
-  'TRACK',
-  'STEMS',
-  'DELAY',
-  'PITCH',
-  'SCALE',
-  'VOICE',
-  'SOUND',
-  'STAGE',
-  'ALBUM',
-  'VINIL',
-  'BANDA',
-  'FLOWS',
-  'BARRA',
-  'RIMAS',
-  'MUTES',
-  'SOLOS',
-  'FADER',
-  'GAINS',
-  'BOOTH',
-  'REMIX',
-  'SWING',
-  'GROOV',
-  'FUNKY',
-  'TRAPZ',
-  'SALSA',
-  'DANCE',
-  'RADIO',
-  'SHOWS',
-  'TOCAR',
-  'OIDOS',
-  'ARPAS',
-  'PIANO',
-  'VIOLA',
+export const DAILY_PUZZLE_WORD_ENTRIES: readonly DailyPuzzleWordEntry[] = [
+  { word: 'BEATS', clue: 'Producción', emoji: '🎛️' },
+  { word: 'RITMO', clue: 'Percusión', emoji: '🥁' },
+  { word: 'PISTA', clue: 'Producción', emoji: '🎛️' },
+  { word: 'BAJOS', clue: 'Graves', emoji: '🔊' },
+  { word: 'COROS', clue: 'Voz', emoji: '🎤' },
+  { word: 'NOTAS', clue: 'Melodía', emoji: '🎹' },
+  { word: 'AUDIO', clue: 'Estudio', emoji: '🎙️' },
+  { word: 'SONAR', clue: 'Música', emoji: '🎵' },
+  { word: 'VOCAL', clue: 'Voz', emoji: '🎤' },
+  { word: 'MIXER', clue: 'Mezcla', emoji: '🎚️' },
+  { word: 'TEMPO', clue: 'Percusión', emoji: '🥁' },
+  { word: 'SNARE', clue: 'Percusión', emoji: '🥁' },
+  { word: 'SYNTH', clue: 'Melodía', emoji: '🎹' },
+  { word: 'KICKS', clue: 'Percusión', emoji: '🥁' },
+  { word: 'CHORD', clue: 'Armonía', emoji: '🎹' },
+  { word: 'TONOS', clue: 'Melodía', emoji: '🎹' },
+  { word: 'PULSO', clue: 'Percusión', emoji: '🥁' },
+  { word: 'LETRA', clue: 'Voz', emoji: '✍️' },
+  { word: 'VERSO', clue: 'Voz', emoji: '🎤' },
+  { word: 'DISCO', clue: 'Lanzamiento', emoji: '💿' },
+  { word: 'GRABA', clue: 'Estudio', emoji: '🎙️' },
+  { word: 'MICRO', clue: 'Estudio', emoji: '🎙️' },
+  { word: 'CABLE', clue: 'Estudio', emoji: '🔌' },
+  { word: 'CANTO', clue: 'Voz', emoji: '🎤' },
+  { word: 'CLAVE', clue: 'Percusión', emoji: '🥁' },
+  { word: 'DRUMS', clue: 'Percusión', emoji: '🥁' },
+  { word: 'TRACK', clue: 'Producción', emoji: '🎛️' },
+  { word: 'STEMS', clue: 'Mezcla', emoji: '🎚️' },
+  { word: 'DELAY', clue: 'Efecto', emoji: '✨' },
+  { word: 'PITCH', clue: 'Afinación', emoji: '🎹' },
+  { word: 'SCALE', clue: 'Melodía', emoji: '🎹' },
+  { word: 'VOICE', clue: 'Voz', emoji: '🎤' },
+  { word: 'SOUND', clue: 'Estudio', emoji: '🔊' },
+  { word: 'STAGE', clue: 'En vivo', emoji: '🏟️' },
+  { word: 'ALBUM', clue: 'Lanzamiento', emoji: '💿' },
+  { word: 'VINIL', clue: 'Lanzamiento', emoji: '💿' },
+  { word: 'BANDA', clue: 'En vivo', emoji: '🎸' },
+  { word: 'FLOWS', clue: 'Voz', emoji: '🎤' },
+  { word: 'BARRA', clue: 'Voz', emoji: '✍️' },
+  { word: 'RIMAS', clue: 'Voz', emoji: '🎤' },
+  { word: 'MUTES', clue: 'Mezcla', emoji: '🎚️' },
+  { word: 'SOLOS', clue: 'En vivo', emoji: '🎸' },
+  { word: 'FADER', clue: 'Mezcla', emoji: '🎚️' },
+  { word: 'GAINS', clue: 'Mezcla', emoji: '🎚️' },
+  { word: 'BOOTH', clue: 'Estudio', emoji: '🎙️' },
+  { word: 'REMIX', clue: 'Producción', emoji: '🎛️' },
+  { word: 'SWING', clue: 'Percusión', emoji: '🥁' },
+  { word: 'FUNKY', clue: 'Género', emoji: '🕺' },
+  { word: 'SALSA', clue: 'Género', emoji: '💃' },
+  { word: 'DANCE', clue: 'Género', emoji: '🕺' },
+  { word: 'RADIO', clue: 'Difusión', emoji: '📻' },
+  { word: 'SHOWS', clue: 'En vivo', emoji: '🏟️' },
+  { word: 'TOCAR', clue: 'En vivo', emoji: '🎸' },
+  { word: 'OIDOS', clue: 'Mezcla', emoji: '🎧' },
+  { word: 'ARPAS', clue: 'Instrumento', emoji: '🎼' },
+  { word: 'PIANO', clue: 'Instrumento', emoji: '🎹' },
+  { word: 'VIOLA', clue: 'Instrumento', emoji: '🎻' },
 ] as const;
+
+export const DAILY_PUZZLE_WORDS: readonly string[] = DAILY_PUZZLE_WORD_ENTRIES.map((e) => e.word);
 
 export function getUtcDayKey(date: Date = new Date()): string {
   const y = date.getUTCFullYear();
@@ -79,16 +84,20 @@ export function getUtcDayKey(date: Date = new Date()): string {
 }
 
 /**
- * Deterministic daily word selection: everyone gets the exact same 5-letter word on a given UTC day.
+ * Deterministic daily word + visual clue selection: everyone gets the same word on a UTC day.
  */
-export function getDailyWordForKey(dayKey: string): string {
+export function getDailyEntryForKey(dayKey: string): DailyPuzzleWordEntry {
   let hash = 2166136261;
   for (let i = 0; i < dayKey.length; i++) {
     hash ^= dayKey.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  const index = Math.abs(hash) % DAILY_PUZZLE_WORDS.length;
-  return DAILY_PUZZLE_WORDS[index];
+  const index = Math.abs(hash) % DAILY_PUZZLE_WORD_ENTRIES.length;
+  return DAILY_PUZZLE_WORD_ENTRIES[index];
+}
+
+export function getDailyWordForKey(dayKey: string): string {
+  return getDailyEntryForKey(dayKey).word;
 }
 
 export function normalizePuzzleInput(raw: string): string {

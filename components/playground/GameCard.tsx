@@ -2,18 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import {
-  Activity,
-  AudioLines,
-  Gamepad2,
-  Grid2x2,
-  Lock,
-  Music2,
-  Play,
-  Sliders,
-  Trophy,
-  Users,
-} from 'lucide-react';
+import { Play, Trophy, Users } from 'lucide-react';
 import type { PlaygroundGameEntry, PlaygroundPersonalBest } from '@/lib/playground/types';
 
 interface GameCardProps {
@@ -21,118 +10,141 @@ interface GameCardProps {
   personalBest?: PlaygroundPersonalBest | null;
 }
 
-const DIFFICULTY_LABEL: Record<PlaygroundGameEntry['difficulty'], string> = {
-  facil: 'Fácil',
-  medio: 'Medio',
-  reto: 'Reto',
-};
-
-function renderGameIcon(icon: PlaygroundGameEntry['icon'], color: string) {
-  const cls = 'w-5 h-5';
-  const style = { color };
-  switch (icon) {
-    case 'snake':
-      return <Gamepad2 className={cls} style={style} />;
-    case 'puzzle':
-      return <Grid2x2 className={cls} style={style} />;
-    case 'rhythm':
-      return <Activity className={cls} style={style} />;
-    case 'pitch':
-      return <Music2 className={cls} style={style} />;
-    case 'frequency':
-      return <Sliders className={cls} style={style} />;
-    case 'harmony':
-      return <AudioLines className={cls} style={style} />;
-  }
-}
-
-export function GameCard({ game, personalBest }: GameCardProps) {
-  const isAvailable = game.status === 'available' && Boolean(game.route);
-
-  const cardBody = (
-    <div
-      className={`group relative h-full rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all ${
-        isAvailable
-          ? 'bg-[#111019] border-white/12 hover:border-[#a855f7]/60 hover:bg-[#151320] shadow-[0_12px_40px_rgba(0,0,0,0.45)]'
-          : 'bg-[#0c0c12]/80 border-white/[0.06] opacity-75'
-      }`}
-    >
-      <div className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-white/10 bg-white/[0.04] shrink-0"
-            style={{
-              boxShadow: isAvailable ? `0 0 24px ${game.accentColor}26` : undefined,
-            }}
-          >
-            {renderGameIcon(game.icon, isAvailable ? game.accentColor : '#71717a')}
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-zinc-400">
-              {DIFFICULTY_LABEL[game.difficulty]}
-            </span>
-            {isAvailable ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-bold text-emerald-300">
-                Disponible
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-[10px] font-mono text-zinc-500">
-                <Lock className="w-2.5 h-2.5" />
-                Próximamente
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-base font-extrabold text-white tracking-tight">{game.name}</h3>
-          <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{game.shortDescription}</p>
-        </div>
-      </div>
-
-      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
-        {isAvailable ? (
-          <>
-            <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400 min-w-0">
-              {personalBest && personalBest.bestScore > 0 ? (
-                <span className="inline-flex items-center gap-1 text-[#fbbf24]">
-                  <Trophy className="w-3.5 h-3.5 shrink-0" />
-                  <span>Récord: {personalBest.bestScore}</span>
-                </span>
-              ) : game.supportsRoomMultiplayer ? (
-                <span className="inline-flex items-center gap-1 text-zinc-400">
-                  <Users className="w-3.5 h-3.5 shrink-0" />
-                  <span>Solo y Rooms</span>
-                </span>
-              ) : (
-                <span>Juego rápido</span>
-              )}
-            </div>
-
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#a855f7] to-[#7c3aed] group-hover:from-[#c084fc] group-hover:to-[#a855f7] text-white text-[11px] font-mono font-extrabold uppercase tracking-wider shrink-0 transition-all">
-              <Play className="w-3 h-3" />
-              <span>Jugar</span>
-            </span>
-          </>
-        ) : (
-          <span className="text-[11px] font-mono text-zinc-500">En preparación</span>
-        )}
-      </div>
-    </div>
-  );
-
-  if (isAvailable && game.route) {
+/**
+ * Custom minimalist visual preview per game so visitors recognize each game in 1 second.
+ */
+function GameVisualStage({ game }: { game: PlaygroundGameEntry }) {
+  if (game.icon === 'snake') {
     return (
-      <Link href={game.route} className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a855f7] rounded-2xl">
-        {cardBody}
-      </Link>
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#08070e] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div
+          className="absolute inset-0 opacity-30"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle, rgba(168,85,247,0.55) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
+          }}
+        />
+        <svg viewBox="0 0 220 90" className="w-48 h-20 relative z-10" aria-hidden="true">
+          <path
+            d="M 24 62 Q 62 18, 108 46 T 178 36"
+            fill="none"
+            stroke="#a855f7"
+            strokeWidth="12"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+          <circle cx="182" cy="34" r="8" fill="#c084fc" />
+          <circle cx="185" cy="31" r="1.8" fill="#ffffff" />
+          <circle cx="185" cy="37" r="1.8" fill="#ffffff" />
+          <circle cx="204" cy="24" r="4.5" fill="#fbbf24" />
+          <circle cx="64" cy="26" r="3" fill="#e9d5ff" opacity="0.8" />
+          <circle cx="136" cy="70" r="3" fill="#34d399" opacity="0.85" />
+        </svg>
+      </div>
     );
   }
 
+  if (game.icon === 'puzzle') {
+    const miniTiles = [
+      { l: 'B', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+      { l: 'E', cls: 'bg-[#fbbf24]/25 border-[#fbbf24] text-[#fef3c7]' },
+      { l: 'A', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+      { l: 'T', cls: 'bg-emerald-500/25 border-emerald-400 text-emerald-100' },
+      { l: 'S', cls: 'bg-zinc-800 border-zinc-700 text-zinc-400' },
+      { l: 'R', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+      { l: 'I', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+      { l: 'T', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+      { l: 'M', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+      { l: 'O', cls: 'bg-emerald-500/30 border-emerald-400 text-emerald-100' },
+    ];
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#080a0c] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="grid grid-cols-5 gap-1.5">
+          {miniTiles.map((t, idx) => (
+            <span
+              key={idx}
+              className={`w-8 h-8 rounded-lg border text-xs font-mono font-extrabold flex items-center justify-center ${t.cls}`}
+            >
+              {t.l}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (game.icon === 'rhythm') {
+    const pads = [
+      { label: 'KICK', color: '#a855f7', lit: true },
+      { label: 'SNARE', color: '#fbbf24', lit: false },
+      { label: 'HAT', color: '#34d399', lit: false },
+      { label: '808', color: '#38bdf8', lit: true },
+    ];
+    return (
+      <div className="relative h-32 sm:h-36 w-full rounded-2xl bg-[#0a090f] border border-white/[0.07] overflow-hidden flex items-center justify-center">
+        <div className="grid grid-cols-2 gap-2 w-36">
+          {pads.map((p) => (
+            <div
+              key={p.label}
+              style={{
+                borderColor: p.lit ? p.color : 'rgba(255,255,255,0.12)',
+                boxShadow: p.lit ? `0 0 18px ${p.color}55` : undefined,
+              }}
+              className="h-11 rounded-xl border bg-white/[0.04] flex items-center justify-center gap-1.5 text-[10px] font-mono font-bold text-white"
+            >
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
+              <span>{p.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+export function GameCard({ game, personalBest }: GameCardProps) {
+  if (game.status !== 'available' || !game.route) {
+    return null;
+  }
+
   return (
-    <div aria-disabled="true" className="h-full select-none cursor-default">
-      {cardBody}
-    </div>
+    <Link
+      href={game.route}
+      className="group block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a855f7] rounded-3xl"
+    >
+      <div className="h-full rounded-3xl bg-[#111019] border border-white/10 group-hover:border-[#a855f7]/65 group-hover:-translate-y-0.5 p-3.5 sm:p-4 flex flex-col gap-3.5 shadow-[0_14px_44px_rgba(0,0,0,0.5)] transition-all">
+        <GameVisualStage game={game} />
+
+        <div className="px-1 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+              {game.name}
+            </h3>
+            <div className="mt-0.5 flex items-center gap-2 text-[11px] font-mono text-zinc-400">
+              {personalBest && personalBest.bestScore > 0 ? (
+                <span className="inline-flex items-center gap-1 text-[#fbbf24]">
+                  <Trophy className="w-3 h-3" />
+                  <span>{personalBest.bestScore}</span>
+                </span>
+              ) : game.supportsRoomMultiplayer ? (
+                <span className="inline-flex items-center gap-1">
+                  <Users className="w-3 h-3" />
+                  <span>Solo · Rooms</span>
+                </span>
+              ) : (
+                <span>{game.category === 'music_games' ? 'Ritmo' : 'Diario'}</span>
+              )}
+            </div>
+          </div>
+
+          <span className="w-10 h-10 rounded-full bg-gradient-to-br from-[#a855f7] to-[#7c3aed] group-hover:from-[#c084fc] group-hover:to-[#a855f7] text-white flex items-center justify-center shadow-[0_0_20px_rgba(168,85,247,0.4)] shrink-0 transition-all">
+            <Play className="w-4 h-4 ml-0.5" />
+          </span>
+        </div>
+      </div>
+    </Link>
   );
 }
