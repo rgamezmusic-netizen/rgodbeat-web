@@ -2316,8 +2316,15 @@ export class AudioEngine {
       && Number.isFinite((this.ctx as AudioContext & { outputLatency?: number }).outputLatency)
       ? (this.ctx as AudioContext & { outputLatency?: number }).outputLatency!
       : 0;
+    // iOS Safari / WebKit does not report ctx.outputLatency (returns 0/undefined), even though
+    // CoreAudio play-and-record speaker/wired + mic ADC round-trip is ~36-45ms on iPhone/iPad.
+    const isIOS = typeof navigator !== 'undefined' && (
+      /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    );
+    const effectiveOutput = output > 0 ? output : (isIOS ? 0.036 : 0);
     // Hardware round-trip compensation: negate reported output/base latency plus user fine offset
-    const hwCompensation = -(base + output);
+    const hwCompensation = -(base + effectiveOutput);
     return hwCompensation + this.recordingLatencyCompensation;
   }
 
@@ -2362,9 +2369,17 @@ export class AudioEngine {
       this.captureNextFrame = null;
       this.captureEndFrame = Infinity;
       this.captureStartFrame = Infinity;
-      this.micInputGainValue = this.proInterfaceMode ? 1.0 : 1.65;
+      const isIOSMic = typeof navigator !== 'undefined' && (
+        /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+      );
+      this.micInputGainValue = this.proInterfaceMode ? 1.0 : (isIOSMic ? 1.35 : 1.65);
       this.micIsClipping = false;
       this.micClipTimestamp = 0;
+      // Pre-warm mic input graph + AudioWorklet BEFORE count-in so beat 1 drops with zero stall after click 4
+      this.buildMicInputGraph(stream);
+      await this.setupPCMRecorder();
+      if (requestId !== this.recordingRequestId || !this.isRecording) return false;
       if (withCountIn && !wasPlaying) {
         const intervalSec = 60 / this.beatData.bpm;
         const countOriginCtx = this.ctx.currentTime + 0.03;
@@ -2384,10 +2399,6 @@ export class AudioEngine {
         }
       }
       this.callbacks.onCountInBeat(0);
-      if (requestId !== this.recordingRequestId || !this.isRecording) return false;
-      this.buildMicInputGraph(stream);
-
-      await this.setupPCMRecorder();
       if (requestId !== this.recordingRequestId || !this.isRecording) return false;
       this.clearTrackSources(trackId);
       if (!wasPlaying) await this.play(vocalTracks);
