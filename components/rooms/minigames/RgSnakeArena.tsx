@@ -443,6 +443,10 @@ export function RgSnakeArena({
   }, [isSolo, myId, artistName, readyPlayers]);
   const hostId = sortedPlayers[0]?.userId || myId;
   const isHost = isSolo || hostId === myId;
+  const isHostRef = useRef(isHost);
+  useEffect(() => {
+    isHostRef.current = isHost;
+  }, [isHost]);
 
   const stopLoop = useCallback(() => {
     if (tickTimerRef.current) {
@@ -532,7 +536,21 @@ export function RgSnakeArena({
         .sort((a, b) => a.joinedAt - b.joinedAt || a.userId.localeCompare(b.userId))
         .slice(0, SNAKE_MAX_PLAYERS)
         .map(({ userId, name, joinedAt: j, ready }) => ({ userId, name, joinedAt: j, ready }));
-      setReadyPlayers(list);
+      setReadyPlayers((prev) => {
+        if (
+          prev.length === list.length &&
+          prev.every(
+            (p, idx) =>
+              p.userId === list[idx].userId &&
+              p.name === list[idx].name &&
+              p.joinedAt === list[idx].joinedAt &&
+              Boolean(p.ready) === Boolean(list[idx].ready)
+          )
+        ) {
+          return prev;
+        }
+        return list;
+      });
     };
 
     const channel = supabase.channel(channelName, {
@@ -638,8 +656,20 @@ export function RgSnakeArena({
         if (incoming?.phase) {
           if (incoming.phase === 'playing') {
             setCountdown(null);
-            isReadyRef.current = false;
-            setIsReady(false);
+            if (isReadyRef.current) {
+              isReadyRef.current = false;
+              setIsReady(false);
+              void channel.track({
+                userId: myId,
+                name: cleanName,
+                joinedAt: myJoinedAtRef.current,
+                ready: false,
+              });
+            }
+            for (const entry of peers.values()) {
+              entry.ready = false;
+            }
+            flushPeers();
           }
           commitSnapshot(incoming);
         }
@@ -669,6 +699,13 @@ export function RgSnakeArena({
     return () => {
       clearInterval(heartbeat);
       stopLoop();
+      if (isHostRef.current && snapshotRef.current.phase === 'playing') {
+        void channel.send({
+          type: 'broadcast',
+          event: 'snake_state',
+          payload: EMPTY_SNAPSHOT,
+        });
+      }
       void channel.send({
         type: 'broadcast',
         event: 'snake_bye',
@@ -780,9 +817,24 @@ export function RgSnakeArena({
       shakeRef.current = 0;
       shieldSpawnedRef.current = false;
       isPausedRef.current = false;
+      isReadyRef.current = false;
+      setIsReady(false);
+      setCountdown(null);
       setIsPaused(false);
       setBoosting(false);
       setIsNewBest(false);
+      for (const entry of peersMapRef.current.values()) {
+        entry.ready = false;
+      }
+      setReadyPlayers((prev) => prev.map((p) => (p.ready ? { ...p, ready: false } : p)));
+      if (!isSolo && channelRef.current) {
+        void channelRef.current.track({
+          userId: myId,
+          name: (artistName || 'Artista').slice(0, 14),
+          joinedAt: myJoinedAtRef.current || Date.now(),
+          ready: false,
+        });
+      }
 
       const participants =
         sortedPlayers.length > 0
@@ -1052,10 +1104,29 @@ export function RgSnakeArena({
         if (phase === 'ended') stopLoop();
       }, SNAKE_TICK_MS);
     },
-    [sortedPlayers, artistName, myId, broadcastSnapshot, stopLoop]
+    [isSolo, sortedPlayers, artistName, myId, broadcastSnapshot, stopLoop]
   );
 
-  // Synced 3, 2, 1 countdown when 2+ players are in the Room lobby and everyone tapped "Listo ✓"
+  const startMatchRef = useRef(startMatch);
+  useEffect(() => {
+    startMatchRef.current = startMatch;
+  }, [startMatch]);
+
+  const handleSwitchPool = useCallback(
+    (nextPool: MatchPool) => {
+      if (nextPool === pool) return;
+      stopLoop();
+      isReadyRef.current = false;
+      setIsReady(false);
+      setCountdown(null);
+      commitSnapshot(EMPTY_SNAPSHOT);
+      setPool(nextPool);
+    },
+    [pool, stopLoop, commitSnapshot]
+  );
+
+  // Synced 3, 2, 1 countdown when 2+ players are in the Room lobby and everyone tapped "Listo ✓".
+  // Depends ONLY on the boolean `allReadyToStart` so peer heartbeats NEVER cancel/reset the 3s timer!
   const allReadyToStart =
     !isSolo &&
     snapshot.phase === 'lobby' &&
@@ -1080,9 +1151,7 @@ export function RgSnakeArena({
     const t2 = setTimeout(() => sendCount(1), 2000);
     const tGo = setTimeout(() => {
       sendCount(null);
-      isReadyRef.current = false;
-      setIsReady(false);
-      startMatch(false);
+      startMatchRef.current(false);
     }, 3000);
 
     return () => {
@@ -1092,7 +1161,7 @@ export function RgSnakeArena({
       clearTimeout(tGo);
       sendCount(null);
     };
-  }, [allReadyToStart, startMatch]);
+  }, [allReadyToStart]);
 
   // Desktop 8-way Keyboard controls (Arrows + WASD + Space Turbo + P/Esc Pause in solo)
   useEffect(() => {
@@ -1780,7 +1849,7 @@ export function RgSnakeArena({
             <div className="inline-flex p-0.5 rounded-full bg-white/[0.05] border border-white/[0.08] text-[10px] font-mono">
               <button
                 type="button"
-                onClick={() => setPool('room')}
+                onClick={() => handleSwitchPool('room')}
                 className={`px-2 py-1 rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   pool === 'room'
                     ? 'bg-[#a855f7] text-white font-bold'
@@ -1792,7 +1861,7 @@ export function RgSnakeArena({
               </button>
               <button
                 type="button"
-                onClick={() => setPool('global')}
+                onClick={() => handleSwitchPool('global')}
                 className={`px-2 py-1 rounded-full inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   pool === 'global'
                     ? 'bg-[#a855f7] text-white font-bold'
@@ -2066,11 +2135,21 @@ export function RgSnakeArena({
                   {pool === 'room' && (
                     <button
                       type="button"
-                      onClick={() => setPool('global')}
+                      onClick={() => handleSwitchPool('global')}
                       className="px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-mono text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Globe className="w-3 h-3 text-[#fbbf24]" />
                       <span>Plaza</span>
+                    </button>
+                  )}
+                  {isHost && sortedPlayers.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => startMatch(false)}
+                      className="px-3.5 py-1.5 rounded-full bg-[#fbbf24]/15 hover:bg-[#fbbf24]/25 border border-[#fbbf24]/50 text-[11px] font-mono font-bold text-[#fbbf24] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3" />
+                      <span>Iniciar ya</span>
                     </button>
                   )}
                   {isHost && sortedPlayers.length < 2 && (

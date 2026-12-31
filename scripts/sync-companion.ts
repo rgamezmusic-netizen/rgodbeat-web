@@ -39,7 +39,7 @@ export interface LocalSyncReport {
   error?: string;
 }
 const SELECT = "*, categories(name), beat_files(*), beat_licenses(*, license_types(*))";
-const SUBFOLDERS = ["01_MASTER", "02_MP3", "03_ARTWORK", "04_METADATA", "05_YOUTUBE", "06_BEATSTARS", "07_LICENSE", "08_STEMS", "09_EXCLUSIVE", "10_OTHER_FILES"];
+const SUBFOLDERS = ["01_MASTER", "02_MP3", "03_ARTWORK", "04_METADATA", "05_YOUTUBE", "06_BEATSTARS", "07_LICENSE"];
 
 export function getConfig() {
   const envFile = path.resolve(__dirname, "../.env.local");
