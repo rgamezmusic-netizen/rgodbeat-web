@@ -25,6 +25,7 @@ import {
   type VocalPresetDspProfile,
 } from './vocalPresets';
 import {
+  isLikelyExternalInterfaceLabel,
   linearToDbfs,
   type AudioHealthStatus,
   type AudioInputMeter,
@@ -32,6 +33,18 @@ import {
   type InputChannelMode,
   type LatencyCalibrationResult,
 } from './audioDevices';
+
+function isVocalFXTransparent(fx: VocalFX): boolean {
+  if (fx.presetId) return false;
+  if (fx.eq.lowCut || fx.eq.highCut) return false;
+  if (Math.abs(fx.eq.low) > 0.05 || Math.abs(fx.eq.mid) > 0.05 || Math.abs(fx.eq.high) > 0.05) return false;
+  if ((fx.comp?.amount ?? 0) > 0.005) return false;
+  if ((fx.deEsser?.amount ?? 0) > 0.005) return false;
+  if ((fx.saturation?.amount ?? 0) > 0.005) return false;
+  if ((fx.delay?.mix ?? 0) > 0.005 && fx.delay?.division !== 'OFF') return false;
+  if ((fx.reverb?.mix ?? 0) > 0.005) return false;
+  return true;
+}
 
 interface VocalChannelNodes {
   lowCut: BiquadFilterNode;
@@ -1128,6 +1141,7 @@ export class AudioEngine {
     }
 
     const satAmount = Math.max(0, Math.min(1, track.fx.saturation.amount));
+    nodes.saturation.oversample = satAmount <= 0.005 ? 'none' : '4x';
     nodes.saturation.curve =
       satAmount <= 0.005 ? null : makeVocalSaturationCurve(satAmount, profile.saturationMode);
 
@@ -1476,15 +1490,26 @@ export class AudioEngine {
           const sourceKey = `${track.id}-${clip.id}-${++this.vocalSourceId}`;
           const source = this.ctx.createBufferSource();
           source.buffer = playBuffer;
-          const gateNode = this.connectVocalClipWithNoiseGate(
-            this.ctx,
-            source,
-            playBuffer,
-            trackNodes.lowCut,
-            origin + begin,
-            begin - trackOffset,
-            end - begin
-          );
+          const isDry = isVocalFXTransparent(track.fx);
+          let gateNode: GainNode | null = null;
+          if (isDry) {
+            // 100% bit-transparent direct path: skips 3 DynamicsCompressorNodes (18ms lookahead),
+            // all filters, waveshaper, and hidden noise gate so studio mics (e.g. Apollo) stay pure.
+            source.connect(trackNodes.trackGain);
+          } else if (this.proInterfaceMode) {
+            // On studio interfaces (Apollo, Scarlett, etc.), preserve natural breaths & quiet tails.
+            source.connect(trackNodes.lowCut);
+          } else {
+            gateNode = this.connectVocalClipWithNoiseGate(
+              this.ctx,
+              source,
+              playBuffer,
+              trackNodes.lowCut,
+              origin + begin,
+              begin - trackOffset,
+              end - begin
+            );
+          }
           source.onended = () => {
             source.disconnect();
             gateNode?.disconnect();
@@ -2273,13 +2298,22 @@ export class AudioEngine {
     this.micChannelSplitter.channelInterpretation = 'discrete';
     this.micSource.connect(this.micChannelSplitter);
 
+    // Auto-detect external pro audio interface directly from the live MediaStreamTrack label
+    // (e.g. "Universal Audio Thunderbolt", "Apollo Twin") even before the user opens Settings.
+    const liveTrackLabel = stream.getAudioTracks()[0]?.label || '';
+    const isExternalHardware = this.proInterfaceMode || isLikelyExternalInterfaceLabel(liveTrackLabel);
+    if (isExternalHardware && !this.proInterfaceMode) {
+      this.proInterfaceMode = true;
+    }
+
     this.micHighPassFilter = ctx.createBiquadFilter();
     this.micHighPassFilter.type = 'highpass';
-    this.micHighPassFilter.frequency.value = this.proInterfaceMode ? 20 : 35;
+    this.micHighPassFilter.frequency.value = isExternalHardware ? 20 : 35;
     this.micHighPassFilter.Q.value = 0.7071;
 
-    // Unified gain calculation: 1.0 unity on external interfaces, 1.35 on iOS mic, 1.65 on desktop mic
-    this.micInputGainValue = this.getDefaultMicInputGain();
+    // Unified gain calculation: 1.0 unity (0 dB) on external interfaces (Apollo/Scarlett),
+    // 1.35 on iOS built-in mic, 1.65 on desktop built-in mic
+    this.micInputGainValue = isExternalHardware ? 1.0 : this.getDefaultMicInputGain();
     this.micInputGain = ctx.createGain();
     this.micInputGain.gain.setValueAtTime(this.micInputGainValue, ctx.currentTime);
 
